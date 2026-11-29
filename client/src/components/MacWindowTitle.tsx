@@ -24,7 +24,10 @@ export default function MacWindowTitle() {
   const { state, serverName } = useTasks();
   const title = macWindowTitle(state.mode, state.serverUrl, serverName);
   useEffect(() => {
-    MacMenu?.setWindowTitle(title).catch(() => {});
+    // A binary built before the call existed has no such function, and the
+    // window keeps its default title rather than taking the app down.
+    if (typeof MacMenu?.setWindowTitle !== 'function') return;
+    MacMenu.setWindowTitle(title).catch(() => {});
   }, [title]);
   return null;
 }
