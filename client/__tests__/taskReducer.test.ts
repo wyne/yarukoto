@@ -201,9 +201,9 @@ describe('navigation and saved-view records', () => {
     next = reduce({ ...next, viewPrefs: [{ ...next.viewPrefs[0], deletedAt: OLD }] }, {
       type: 'SET_VIEW_OPTIONS',
       key: 'inbox',
-      options: { groupBy: 'tag', sortBy: 'priority', arrangements: {} },
+      options: { groupBy: 'tag', sortBy: 'priority', arrangements: {}, layout: 'board' },
     });
-    expect(next.viewPrefs[0]).toMatchObject({ groupBy: 'tag', sortBy: 'priority', deletedAt: undefined });
+    expect(next.viewPrefs[0]).toMatchObject({ groupBy: 'tag', sortBy: 'priority', layout: 'board', deletedAt: undefined });
   });
 });
 

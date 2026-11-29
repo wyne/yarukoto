@@ -458,6 +458,7 @@ function applyAction(state: State, action: Action): State {
           groupBy: action.options.groupBy,
           sortBy: action.options.sortBy,
           arrangements: action.options.arrangements,
+          layout: action.options.layout,
         })),
       };
     case 'ADD_SAVED_FILTER':

@@ -12,6 +12,7 @@ export type {
   FolderDef,
   GroupBy,
   SortBy,
+  ViewLayout,
   ViewPref,
   SavedFilter,
   HouseholdDevice,

@@ -11,7 +11,7 @@ export type Priority = 'none' | 'low' | 'medium' | 'high';
  * the client hides the UI but keeps sending the field, since a wrongly stripped field
  * is unrecoverable and a wrongly hidden row is not. See AGENTS.md.
  */
-export const SERVER_FEATURES = ['taskReminders', 'savedFilters', 'household', 'taskRepeat', 'deleteAccount', 'eraseHousehold', 'taskHistory'] as const;
+export const SERVER_FEATURES = ['taskReminders', 'savedFilters', 'household', 'taskRepeat', 'deleteAccount', 'eraseHousehold', 'taskHistory', 'boardLayout'] as const;
 export type ServerFeature = (typeof SERVER_FEATURES)[number];
 
 export interface Subtask {
@@ -127,6 +127,10 @@ export type SortBy = 'manual' | 'date' | 'title' | 'tag' | 'priority';
 export const GROUP_BY_VALUES: GroupBy[] = ['none', 'list', 'date', 'tag', 'priority'];
 export const SORT_BY_VALUES: SortBy[] = ['manual', 'date', 'title', 'tag', 'priority'];
 
+/** How a view lays out its groups: stacked as sections, or side by side as columns. */
+export type ViewLayout = 'list' | 'board';
+export const VIEW_LAYOUT_VALUES: ViewLayout[] = ['list', 'board'];
+
 /**
  * Grouping + sort saved for one view, so each list remembers its own arrangement.
  * `id` is the view key — 'today', 'inbox:list:l_home', 'inbox:tag:dev' — which
@@ -147,6 +151,13 @@ export interface ViewPref extends Synced {
    * here is sorted by the comparator, exactly as before.
    */
   arrangements?: Record<string, Record<string, Record<string, number>>>;
+  /**
+   * Whether the view's groups are drawn as sections or as board columns. Absent
+   * means "not sent" — a build from before boards — and the server keeps what it
+   * has, so an older device changing a view's sort can't turn its board back
+   * into a list. Gated behind `boardLayout`.
+   */
+  layout?: ViewLayout;
 }
 
 /**

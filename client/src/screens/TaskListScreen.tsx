@@ -22,12 +22,10 @@ import { useSyncRefresh } from '../data/useSyncRefresh';
 import { DESKTOP_UI, FINE_POINTER, FLOATING_TAB_BAR, MAC_KEYS } from '../data/platform';
 import {
   GroupBy,
-  GroupDimension,
   INBOX_GROUP_KEY,
   SortBy,
   ViewOptions,
   groupByDay,
-  groupDropPatch,
   LATER_REPEATS_KEY,
   groupTasks,
   laterRepeatsGroup,
@@ -45,7 +43,7 @@ import { useSelection } from '../navigation/SelectionContext';
 import { showPalettePicker, useCommand } from '../navigation/MenuCommands';
 import { commandDef, formatShortcut } from '../navigation/commands';
 import { showKeyHint } from '../navigation/keyHint';
-import { clearDateLabel } from '../data/reminders';
+import { useGroupDrop } from '../components/useGroupDrop';
 import { showAddedNotice } from '../navigation/addedNotice';
 import { taskHome } from '../navigation/showTask';
 import { type ListStop, groupStop, listStops, rangeBetween, stepCursor, stepStop } from '../data/listCursor';
@@ -139,8 +137,6 @@ const TaskListBody = memo(
     scheduleToday,
     snoozeTask,
     scheduleNextWeek,
-    reorderTasks,
-    setArrangement,
     clearArrangement,
     deleteTasks,
     bulkUpdate,
@@ -855,75 +851,15 @@ const TaskListBody = memo(
   // landed.
   const canReorder = !selectionMode;
 
-  /**
-   * The tasks a drag of row `id` in `groupKey` carries. Grabbing a row that is
-   * part of a selection takes the selected rows in the same group along;
-   * selected rows under other groups stay where they are, and the badge on the
-   * lifted row counts only what is coming.
-   */
-  const movingIdsFor = (id: string, groupKey: string): string[] => {
-    const group = groups.find((g) => g.key === groupKey);
-    if (!group || !isSelected(id) || webSelection.length < 2) return [id];
-    return group.tasks.filter((t) => webSelection.includes(t.id)).map((t) => t.id);
-  };
-
-  /** What a drop into another group changes, or null when that group can't take it. */
-  const dropDimension: GroupDimension = byDay ? 'day' : options.groupBy;
-  const acceptsDrop = (from: string, to: string, id: string) => {
-    const dropNow = new Date();
-    const moving = movingIdsFor(id, from).map((m) => state.tasks.find((t) => t.id === m));
-    const accepted = moving.every((t) => !!t && groupDropPatch(t, from, to, dropDimension, dropNow) !== null);
-    // No date turns away a task whose repeat or reminders would go with the
-    // date; point at the button that says so.
-    if (!accepted && dropDimension === 'date' && to === 'nodate') {
-      const label = moving.map((t) => t && clearDateLabel(t)).find(Boolean);
-      if (label) showKeyHint(`Use “${label}” in the task`);
-    }
-    return accepted;
-  };
-
-  const handleReorder = (
-    groupKey: string,
-    nextIds: string[],
-    moved: { id: string; prevId: string | null; nextId: string | null },
-    fromGroupKey: string
-  ) => {
-    // Grabbing anything outside the selection drops the selection first, so a
-    // stray drag can never quietly rearrange rows you had picked out earlier.
-    const movingIds = movingIdsFor(moved.id, fromGroupKey);
-    if (movingIds.length === 1 && webSelection.length > 0 && !isSelected(moved.id)) {
-      clearSelection();
-    }
-
-    // The library reports the neighbours of the one row it dragged, which may
-    // themselves be moving. Re-derive them from the sequence with the whole
-    // group taken out, so they are the rows the group is landing between.
-    const moving = new Set(movingIds);
-    const remaining = nextIds.filter((id) => !moving.has(id));
-    const at = nextIds.slice(0, nextIds.indexOf(moved.id)).filter((id) => !moving.has(id)).length;
-    const prevId = remaining[at - 1] ?? null;
-    const nextId = remaining[at] ?? null;
-
-    // Custom order is a property of the tasks themselves. Every other sort
-    // records the arrangement against this view and group instead, leaving the
-    // tasks — and so every other view — untouched.
-    if (options.sortBy === 'manual') reorderTasks(movingIds, prevId, nextId);
-    else {
-      const sequence = [...remaining.slice(0, at), ...movingIds, ...remaining.slice(at)];
-      setArrangement(key, options.sortBy, groupKey, sequence);
-    }
-
-    // Landing in another group sets what that group stands for. Each task gets
-    // its own patch, since a tag swap keeps whatever other tags it has.
-    if (groupKey !== fromGroupKey) {
-      const dropNow = new Date();
-      for (const id of movingIds) {
-        const task = state.tasks.find((t) => t.id === id);
-        const patch = task && groupDropPatch(task, fromGroupKey, groupKey, dropDimension, dropNow);
-        if (patch) updateTask(id, patch);
-      }
-    }
-  };
+  const { movingIdsFor, acceptsDrop, handleReorder } = useGroupDrop({
+    groups,
+    dimension: byDay ? 'day' : options.groupBy,
+    viewKey: key,
+    sortBy: options.sortBy,
+    selection: webSelection,
+    isSelected,
+    clearSelection,
+  });
 
   /**
    * Nothing below the list is built until something has asked for it. See
@@ -945,7 +881,8 @@ const TaskListBody = memo(
     if (
       next.groupBy === options.groupBy &&
       next.sortBy === options.sortBy &&
-      next.arrangements === options.arrangements
+      next.arrangements === options.arrangements &&
+      next.layout === options.layout
     ) {
       return;
     }
