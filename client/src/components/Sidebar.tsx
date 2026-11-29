@@ -764,9 +764,15 @@ const Sidebar = React.memo(function Sidebar({ state, navigation, onNavigate }: P
   useCommand('nextView', () => stepView(1), answersViewKeys);
   useCommand('previousView', () => stepView(-1), answersViewKeys);
 
-  // The Mac's title bar already says Yarukoto, right above.
-  const showBrand = !MAC && !collapsed;
-  const hasToggle = wide && !inDrawer;
+  /**
+   * The Mac's title bar already says Yarukoto, so its sidebar is headed by the
+   * server it is showing instead: the name its owner gave it, else its host.
+   * The footer then reports only how the sync is going, not the server again.
+   */
+  const macServerHeader = MAC && data.mode === 'server';
+  const brandLabel = macServerHeader
+    ? serverName ?? (data.serverUrl.replace(/^https?:\/\//, '') || 'Yarukoto')
+    : 'Yarukoto';
 
   const sidebarStyle = [
     styles.sidebar,
@@ -783,10 +789,13 @@ const Sidebar = React.memo(function Sidebar({ state, navigation, onNavigate }: P
         focusKey={keyFocus}
         onKey={handleKey}
       >
-        {(showBrand || hasToggle) && (
-        <View style={[styles.brandRow, !showBrand && styles.brandRowBare, collapsed && styles.brandRowCollapsed]}>
-          {showBrand && <Text style={styles.brand}>Yarukoto</Text>}
-          {hasToggle && (
+        <View style={[styles.brandRow, collapsed && styles.brandRowCollapsed]}>
+          {!collapsed && (
+            <Text style={styles.brand} numberOfLines={1}>
+              {brandLabel}
+            </Text>
+          )}
+          {wide && !inDrawer && (
             <Pressable
               // No room to push the content aside, so the full sidebar comes over it.
               onPress={railOnly ? openDrawer : toggleCollapsed}
@@ -803,7 +812,6 @@ const Sidebar = React.memo(function Sidebar({ state, navigation, onNavigate }: P
             </Pressable>
           )}
         </View>
-        )}
 
         <Animated.ScrollView
           ref={scrollRef}
@@ -1010,7 +1018,8 @@ const Sidebar = React.memo(function Sidebar({ state, navigation, onNavigate }: P
           <SyncIndicator
             mode={data.mode}
             serverUrl={data.serverUrl}
-            serverName={serverName}
+            serverName={macServerHeader ? null : serverName}
+            fineLabel={macServerHeader ? 'Synced' : undefined}
             compact={collapsed}
           />
           <IconSettings size={18} color={colors.textTertiary} />
@@ -1405,10 +1414,6 @@ const useStyles = makeStyles((c) => ({
     minHeight: BRAND_LINE + 14,
     paddingRight: 12,
     paddingBottom: 14,
-  },
-  /** No wordmark to push it over, so the chevron keeps to the right edge itself. */
-  brandRowBare: {
-    justifyContent: 'flex-end',
   },
   /** The chevron over the rail's column of marks; see `RAIL_ROW_WIDTH`. */
   brandRowCollapsed: {
