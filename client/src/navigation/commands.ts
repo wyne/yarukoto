@@ -84,6 +84,12 @@ export type CommandId =
   | 'sortByTitle'
   | 'sortByTag'
   | 'sortByPriority'
+  | 'layoutList'
+  | 'layoutBoard'
+  | 'nextColumn'
+  | 'previousColumn'
+  | 'moveToNextColumn'
+  | 'moveToPreviousColumn'
   | 'keyboardShortcuts'
   | 'nextTask'
   | 'previousTask'
@@ -216,6 +222,8 @@ export const COMMANDS: readonly CommandDef[] = [
   { id: 'sortByTitle', title: 'Title', menu: 'view', group: 'arrange', submenu: 'Sort By', keywords: 'order arrange name alphabetical' },
   { id: 'sortByTag', title: 'Tag', menu: 'view', group: 'arrange', submenu: 'Sort By', keywords: 'order arrange' },
   { id: 'sortByPriority', title: 'Priority', menu: 'view', group: 'arrange', submenu: 'Sort By', keywords: 'order arrange' },
+  { id: 'layoutList', title: 'List', menu: 'view', group: 'arrange', submenu: 'Layout', keywords: 'rows sections' },
+  { id: 'layoutBoard', title: 'Board', menu: 'view', group: 'arrange', submenu: 'Layout', keywords: 'columns kanban' },
   // In sidebar order, so the number is the row. Not on the web: a browser keeps
   // ⌘1–9 (Ctrl+1–9) for its own tabs. The command menu already lists every view.
   { id: 'goAll', title: 'All', menu: 'view', group: 'go', shortcut: cmd('1'), hiddenFromPalette: true },
@@ -251,6 +259,8 @@ export const COMMANDS: readonly CommandDef[] = [
   { id: 'pageDown', title: 'Page Down', group: 'move', listKeys: [plain('pagedown')], list: true, hiddenFromPalette: true },
   { id: 'pageUp', title: 'Page Up', group: 'move', listKeys: [plain('pageup')], list: true, hiddenFromPalette: true },
   // Into the next group, or back to the start of this one and then the one before.
+  { id: 'nextColumn', title: 'Next Column', group: 'move', listKeys: [plain('l')], list: true, hiddenFromPalette: true },
+  { id: 'previousColumn', title: 'Previous Column', group: 'move', listKeys: [plain('h')], list: true, hiddenFromPalette: true },
   { id: 'nextGroup', title: 'Next Group', group: 'move', listKeys: [plain('}')], list: true, hiddenFromPalette: true },
   { id: 'previousGroup', title: 'Previous Group', group: 'move', listKeys: [plain('{')], list: true, hiddenFromPalette: true },
   // A row's worth of scrolling, leaving the cursor where it is until it would go off screen.
@@ -287,6 +297,8 @@ export const COMMANDS: readonly CommandDef[] = [
 
   // Each opens a picker in the command menu, for the tasks the list's commands act on.
   // ⇧⌘M as in Things. Neither on the web, where ⇧⌘T reopens a closed tab.
+  { id: 'moveToNextColumn', title: 'Move to Next Column', menu: 'task', group: 'column', shortcut: cmd('right', 'shift'), yieldsToText: true, list: true, web: true, keywords: 'board' },
+  { id: 'moveToPreviousColumn', title: 'Move to Previous Column', menu: 'task', group: 'column', shortcut: cmd('left', 'shift'), yieldsToText: true, list: true, web: true, keywords: 'board' },
   { id: 'moveToList', title: 'Move to List…', menu: 'task', group: 'organize', shortcut: cmd('m', 'shift'), list: true, picker: true, keywords: 'list folder file' },
   { id: 'editTags', title: 'Edit Tags…', menu: 'task', group: 'organize', shortcut: cmd('t', 'shift'), list: true, picker: true, keywords: 'tag label add remove' },
 

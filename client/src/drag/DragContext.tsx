@@ -9,6 +9,8 @@ export interface DragPayload {
   /** Present when one pickup carries a task selection. */
   taskIds?: string[];
   title: string;
+  /** The board column the drag started in, so a drop knows what the cards are leaving. */
+  groupKey?: string;
 }
 
 /** Normalizes old single-task sources and selection-aware sources for drop targets. */

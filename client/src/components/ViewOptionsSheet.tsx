@@ -13,8 +13,10 @@ import {
   GroupBy,
   SORT_BY_OPTIONS,
   SortBy,
+  ViewLayout,
   ViewOptions,
   hasArrangement,
+  layoutOf,
   sortLabel,
 } from '../data/viewOptions';
 
@@ -29,7 +31,14 @@ interface Props {
   anchor?: PopoverAnchor | null;
   /** False where the view already sections itself, as a multi-day Today does by day. */
   showGroupBy?: boolean;
+  /** Offers List and Board, where the window and the server can both have a board. */
+  showLayout?: boolean;
 }
+
+const LAYOUT_OPTIONS: { value: ViewLayout; label: string }[] = [
+  { value: 'list', label: 'List' },
+  { value: 'board', label: 'Board' },
+];
 
 export default function ViewOptionsSheet({
   visible,
@@ -39,6 +48,7 @@ export default function ViewOptionsSheet({
   onRestore,
   anchor,
   showGroupBy = true,
+  showLayout = false,
 }: Props) {
   const hoverBg = useHoverBg();
   const styles = useStyles();
@@ -96,6 +106,10 @@ export default function ViewOptionsSheet({
 
   const body = (
     <>
+      {showLayout &&
+        renderRow<ViewLayout>('Layout', LAYOUT_OPTIONS, layoutOf(displayedValue), (layout) =>
+          updateValue({ ...displayedValue, layout })
+        )}
       {showGroupBy &&
         renderRow<GroupBy>('Group by', GROUP_BY_OPTIONS, displayedValue.groupBy, (groupBy) =>
           updateValue({ ...displayedValue, groupBy })

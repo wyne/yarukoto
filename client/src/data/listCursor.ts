@@ -89,3 +89,39 @@ export function groupStop(stops: readonly ListStop[], at: number, direction: 1 |
   const start = groupStart(stops, at);
   return start < at || start === 0 ? start : groupStart(stops, start - 1);
 }
+
+/**
+ * ↑ and ↓ on a board: a step within the cursor's column, stopping at its ends
+ * rather than running on into the next column, which sits beside it rather
+ * than below.
+ */
+export function columnStep(stops: readonly ListStop[], at: number, delta: number): number {
+  if (at < 0 || at >= stops.length) return stepStop(stops, at, delta);
+  const start = groupStart(stops, at);
+  let end = at;
+  while (end < stops.length - 1 && stops[end + 1].groupKey === stops[at].groupKey) end++;
+  return Math.min(end, Math.max(start, at + delta));
+}
+
+/**
+ * ← and → on a board: the stop at the same height in the next column with
+ * anything in it, or the last one there when that column is shorter. -1 at
+ * either end of the board, where the key goes on to the sidebar or the pane.
+ */
+export function columnJump(stops: readonly ListStop[], at: number, direction: 1 | -1): number {
+  if (stops.length === 0) return -1;
+  if (at < 0 || at >= stops.length) return direction > 0 ? 0 : groupStart(stops, stops.length - 1);
+  const start = groupStart(stops, at);
+  const row = at - start;
+  if (direction > 0) {
+    let next = at;
+    while (next < stops.length && stops[next].groupKey === stops[at].groupKey) next++;
+    if (next >= stops.length) return -1;
+    let end = next;
+    while (end < stops.length - 1 && stops[end + 1].groupKey === stops[next].groupKey) end++;
+    return Math.min(end, next + row);
+  }
+  if (start === 0) return -1;
+  const prevStart = groupStart(stops, start - 1);
+  return Math.min(start - 1, prevStart + row);
+}

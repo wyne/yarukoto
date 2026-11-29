@@ -52,6 +52,8 @@ export interface RowRenderInfo {
   drag?: () => void;
   /** `ROW_*` bits for this row. */
   mark: number;
+  /** Drawn as a board card, which has no grip beside it to leave room for. */
+  board?: boolean;
 }
 
 type Item =

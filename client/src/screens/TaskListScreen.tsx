@@ -21,11 +21,17 @@ import { hapticSelect } from '../data/haptics';
 import { useSyncRefresh } from '../data/useSyncRefresh';
 import { DESKTOP_UI, FINE_POINTER, FLOATING_TAB_BAR, MAC_KEYS } from '../data/platform';
 import {
+  BoardColumn,
+  COMPLETED_KEY,
+  EmptyGroups,
   GroupBy,
   INBOX_GROUP_KEY,
   SortBy,
+  ViewLayout,
   ViewOptions,
+  boardColumns,
   groupByDay,
+  layoutOf,
   LATER_REPEATS_KEY,
   groupTasks,
   laterRepeatsGroup,
@@ -44,9 +50,10 @@ import { showPalettePicker, useCommand } from '../navigation/MenuCommands';
 import { commandDef, formatShortcut } from '../navigation/commands';
 import { showKeyHint } from '../navigation/keyHint';
 import { useGroupDrop } from '../components/useGroupDrop';
+import BoardView from '../components/BoardView';
 import { showAddedNotice } from '../navigation/addedNotice';
 import { taskHome } from '../navigation/showTask';
-import { type ListStop, groupStop, listStops, rangeBetween, stepCursor, stepStop } from '../data/listCursor';
+import { type ListStop, columnJump, columnStep, groupStop, listStops, rangeBetween, stepCursor, stepStop } from '../data/listCursor';
 import TaskRow from '../components/TaskRow';
 import ListKeys from '../components/ListKeys';
 import {
@@ -142,6 +149,8 @@ const TaskListBody = memo(
     bulkUpdate,
     getViewOptions,
     setViewOptions,
+    supportsFeature,
+    addTaskFromQuickAdd,
   } = useTasks();
   const now = new Date();
 
@@ -343,14 +352,29 @@ const TaskListBody = memo(
     return { active: a, completed: c };
   }, [state.tasks, mode, filter, untriagedOnly, folderListIds, days]);
 
+  /**
+   * Drawn as a board: chosen for this view, and on a desktop, whose window has
+   * the width for columns side by side. A phone shows the same view as a list.
+   */
+  const board = DESKTOP_UI && layoutOf(options) === 'board';
+  /**
+   * The empty columns a board keeps, so there is somewhere to drop into: the
+   * lists this view can hold, and Inbox when it can hold unfiled tasks.
+   */
+  const keepEmpty = useMemo((): EmptyGroups | undefined => {
+    if (!board) return undefined;
+    if (filter?.type === 'list') return { lists: state.lists.filter((l) => l.id === filter.value), inbox: false };
+    if (filter?.type === 'folder') return { lists: folderLists, inbox: false };
+    return { lists: state.lists, inbox: true };
+  }, [board, filter, state.lists, folderLists]);
   const groups = useMemo(() => {
     // Today only ever holds what is due soon, so there is nothing to set aside.
     const { soon, later } = mode === 'today' ? { soon: active, later: [] } : splitLaterRepeats(active, now);
     const main = byDay
       ? groupByDay(soon, options, now, days)
-      : groupTasks(soon, options, { lists: state.lists, folders: state.folders, now });
+      : groupTasks(soon, options, { lists: state.lists, folders: state.folders, now }, keepEmpty);
     return [...main, ...laterRepeatsGroup(later)];
-  }, [active, mode, options, state.lists, state.folders, byDay, days]);
+  }, [active, mode, options, state.lists, state.folders, byDay, days, keepEmpty]);
   /** The dimension the rows are grouped by, which day sections set aside. */
   const groupDimension: GroupBy = byDay ? 'none' : options.groupBy;
   const grouped = byDay || options.groupBy !== 'none';
@@ -527,7 +551,16 @@ const TaskListBody = memo(
     clearSelection();
     setFoldStop(stop.groupKey);
   };
-  const stepStopBy = (delta: number) => moveToStop(stops[stepStop(stops, stopAt, delta)]);
+  // On a board ↑ and ↓ stay in the cursor's column, which sits beside the next one, not above it.
+  const stepStopBy = (delta: number) =>
+    moveToStop(stops[board ? columnStep(stops, stopAt, delta) : stepStop(stops, stopAt, delta)]);
+  /** ← and → on a board: the next column over, or false at the board's edge. */
+  const stepColumn = (direction: 1 | -1): boolean => {
+    const to = columnJump(stops, stopAt, direction);
+    if (to === -1) return false;
+    moveToStop(stops[to]);
+    return true;
+  };
   const stepTo = (delta: 1 | -1) => stepStopBy(delta);
   /**
    * Folds or unfolds the cursor's group, as vim's `zc` and `zo`. Folding puts the
@@ -710,7 +743,7 @@ const TaskListBody = memo(
     if (taskPane) focusPane('pane', { mounting: true });
   };
   useCommand('editTask', () => (onFoldStop ? fold(false) : editCursor()), keyboardList && (!!cursor || onFoldStop));
-  useCommand('focusTaskPane', editCursor, keyboardList && !!cursor);
+  useCommand('focusTaskPane', () => (board && stepColumn(1) ? undefined : editCursor()), keyboardList && (!!cursor || (board && hasRows)));
   // A narrow window keeps its sidebar in the drawer: the key opens it and the
   // keyboard follows once it has mounted.
   const focusSidebar = () => {
@@ -718,7 +751,9 @@ const TaskListBody = memo(
     openDrawer();
     if (!focusPane('sidebar')) focusPane('sidebar', { mounting: true });
   };
-  useCommand('focusSidebar', focusSidebar, keyboardList);
+  useCommand('focusSidebar', () => (board && stepColumn(-1) ? undefined : focusSidebar()), keyboardList);
+  useCommand('nextColumn', () => stepColumn(1), keyboardList && board && hasRows);
+  useCommand('previousColumn', () => stepColumn(-1), keyboardList && board && hasRows);
   const hasStops = keyboardList && stops.length > 0;
   useCommand('firstTask', () => stepStopBy(-stops.length), hasStops);
   useCommand('lastTask', () => stepStopBy(stops.length), hasStops);
@@ -794,6 +829,30 @@ const TaskListBody = memo(
   // Pickers in the command menu, for the tasks the commands act on now: what
   // was chosen in the list before the menu came up.
   useCommand('moveToList', () => showPalettePicker({ kind: 'moveToList', taskIds: commandTargets }), hasTargets);
+  /**
+   * Moves the cursor's card, and the selected cards in its column with it, to
+   * the next column over that takes them, as a drag there would. Lands at the
+   * end of that column.
+   */
+  const moveToColumn = (direction: 1 | -1) => {
+    const stop = stops[stopAt];
+    if (!stop?.taskId) return;
+    const id = stop.taskId;
+    const from = stop.groupKey;
+    const at = columns.findIndex((c) => c.key === from);
+    for (let i = at + direction; i >= 0 && i < columns.length; i += direction) {
+      const to = columns[i];
+      if (!accepts(from, to.key, id)) continue;
+      const moving = movingIdsFor(id, from);
+      const remaining = to.tasks.map((t) => t.id).filter((t) => !moving.includes(t));
+      actOnTargets(() =>
+        handleReorder(to.key, [...remaining, ...moving], { id, prevId: remaining[remaining.length - 1] ?? null, nextId: null }, from)
+      );
+      return;
+    }
+  };
+  useCommand('moveToNextColumn', () => moveToColumn(1), board && hasTargets);
+  useCommand('moveToPreviousColumn', () => moveToColumn(-1), board && hasTargets);
   useCommand('editTags', () => showPalettePicker({ kind: 'editTags', taskIds: commandTargets }), hasTargets);
 
   const exitSelection = () => {
@@ -851,8 +910,15 @@ const TaskListBody = memo(
   // landed.
   const canReorder = !selectionMode;
 
-  const { movingIdsFor, acceptsDrop, handleReorder } = useGroupDrop({
-    groups,
+  /** The board's columns: the groups, then Completed. Only built for a board. */
+  const columns = useMemo(
+    () => (board ? boardColumns(groups, completed, byDay ? 'day' : options.groupBy, now) : []),
+    // A column's prefill reads the day, so it is rebuilt at midnight, not with each render's clock.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [board, groups, completed, byDay, options.groupBy, toISODate(now)]
+  );
+  const { movingIdsFor, accepts, acceptsDrop, handleReorder } = useGroupDrop({
+    groups: board ? columns : groups,
     dimension: byDay ? 'day' : options.groupBy,
     viewKey: key,
     sortBy: options.sortBy,
@@ -877,7 +943,16 @@ const TaskListBody = memo(
   const restoreSort = () => clearArrangement(key, options.sortBy);
 
   /** What choosing in Group & sort does, for the sheet and for View ▸ Group By / Sort By alike. */
-  const changeViewOptions = (next: ViewOptions) => {
+  const changeViewOptions = (requested: ViewOptions) => {
+    // A board is columns of groups, so it needs a grouping. Turning one on in an
+    // ungrouped view groups it by priority, whose columns all take a drop; picking
+    // None in a board goes back to the list, since there would be one column.
+    let next = requested;
+    if (!byDay && layoutOf(next) === 'board' && next.groupBy === 'none') {
+      next = layoutOf(options) === 'board' && options.groupBy !== 'none'
+        ? { ...next, layout: 'list' }
+        : { ...next, groupBy: 'priority' };
+    }
     if (
       next.groupBy === options.groupBy &&
       next.sortBy === options.sortBy &&
@@ -904,6 +979,11 @@ const TaskListBody = memo(
   useCommand('sortByTitle', sortBy('title'), true, options.sortBy === 'title');
   useCommand('sortByTag', sortBy('tag'), true, options.sortBy === 'tag');
   useCommand('sortByPriority', sortBy('priority'), true, options.sortBy === 'priority');
+  /** Whether this window and the server can both have a board. */
+  const canBoard = DESKTOP_UI && supportsFeature('boardLayout');
+  const setLayout = (layout: ViewLayout) => () => changeViewOptions({ ...options, layout });
+  useCommand('layoutList', setLayout('list'), canBoard, !board);
+  useCommand('layoutBoard', setLayout('board'), canBoard, board);
 
   /**
    * A row and the divider under it, for the virtualized list, which lays them
@@ -963,7 +1043,7 @@ const TaskListBody = memo(
   };
 
   const renderVirtualRow = useCallback(
-    (task: Task, { groupKey, drag, mark }: RowRenderInfo) => {
+    (task: Task, { groupKey, drag, mark, board: asCard }: RowRenderInfo) => {
       const selected = (mark & ROW_SELECTED) !== 0;
       const active = (mark & ROW_HIGHLIGHTED) !== 0 && !selected;
       if (groupKey === null) {
@@ -974,6 +1054,7 @@ const TaskListBody = memo(
             now={rowNow}
             selectionMode={selectionMode}
             active={active}
+            stacked={asCard}
             showContext={rowContext}
             selected={selected}
             onPress={() =>
@@ -1000,7 +1081,8 @@ const TaskListBody = memo(
             selectionMode={selectionMode}
             active={active}
             muted={(mark & ROW_MUTED) !== 0}
-            handleGutter={handleGutter}
+            handleGutter={handleGutter && !asCard}
+            stacked={asCard}
             showContext={rowContext}
             hideListId={
               groupByDimension === 'list' && groupKey !== INBOX_GROUP_KEY ? groupKey : filterHideListId
@@ -1051,6 +1133,29 @@ const TaskListBody = memo(
     (id: string, groupKey: string) => live.current.movingIdsFor(id, groupKey).length,
     []
   );
+
+  /** Completed folds as the list's Completed section does, so the two agree. */
+  const isColumnFolded = useCallback(
+    (key: string) => (key === COMPLETED_KEY ? sections.completedCollapsed : sections.isGroupCollapsed(key)),
+    [sections.completedCollapsed, sections.isGroupCollapsed]
+  );
+  const toggleColumn = (key: string) => (key === COMPLETED_KEY ? sections.toggleCompleted() : sections.toggleGroup(key));
+  /**
+   * Adds a task from a column's foot: the view's own defaults, then what the
+   * column stands for on top, which is the narrower of the two.
+   */
+  const addInColumn = (column: BoardColumn, text: string) => {
+    const prefill = column.prefill ?? {};
+    const defaults: QuickAddDefaults = { ...quickAddDefaults };
+    if ('listId' in prefill) defaults.listId = prefill.listId;
+    if (prefill.priority) defaults.priority = prefill.priority;
+    if (prefill.tags) defaults.tags = [...new Set([...(defaults.tags ?? []), ...prefill.tags])];
+    if ('dueDate' in prefill) {
+      if (prefill.dueDate) defaults.dueDate = prefill.dueDate;
+      else delete defaults.dueDate;
+    }
+    onAdded(addTaskFromQuickAdd(text, defaults));
+  };
 
   // The Agenda's title is its range, and choosing another range is done on the
   // title itself, so the two can never disagree.
@@ -1155,6 +1260,24 @@ const TaskListBody = memo(
       )}
 
       <ListKeys focusKey={keyFocus}>
+        {board ? (
+          <BoardView
+            columns={columns}
+            isColumnFolded={isColumnFolded}
+            toggleColumn={toggleColumn}
+            renderCard={renderVirtualRow}
+            cardMark={rowMark}
+            movingIdsFor={movingIdsFor}
+            accepts={accepts}
+            acceptsDrop={acceptsDrop}
+            onReorder={handleReorder}
+            onAdd={addInColumn}
+            dragEnabled={canReorder}
+            revealTaskId={cursor}
+            cursorColumn={onFoldStop ? foldStop : null}
+            emptyText="Nothing here. Nice work."
+          />
+        ) : (
         <VirtualTaskList
           ref={listRef}
           groups={groups}
@@ -1187,6 +1310,7 @@ const TaskListBody = memo(
             wide && styles.paneWide,
           ]}
         />
+        )}
       </ListKeys>
 
       {!DESKTOP_UI && canQuickAdd && (
@@ -1254,6 +1378,7 @@ const TaskListBody = memo(
         onRestore={restoreSort}
         anchor={optionsAnchor}
         showGroupBy={!byDay}
+        showLayout={canBoard}
       />
       )}
 

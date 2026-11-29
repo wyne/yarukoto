@@ -40,11 +40,18 @@ export function useGroupDrop({ groups, dimension, viewKey, sortBy, selection, is
     return group.tasks.filter((t) => selection.includes(t.id)).map((t) => t.id);
   };
 
-  /** Whether group `to` takes what a drag of `id` out of `from` is carrying. */
-  const acceptsDrop = (from: string, to: string, id: string) => {
+  /** Whether group `to` takes what a drag of `id` out of `from` is carrying. Asks only. */
+  const accepts = (from: string, to: string, id: string) => {
+    if (from === to) return true;
     const now = new Date();
     const moving = movingIdsFor(id, from).map((m) => state.tasks.find((t) => t.id === m));
-    const accepted = moving.every((t) => !!t && columnDrop(t, from, to, dimension, now) !== null);
+    return moving.every((t) => !!t && columnDrop(t, from, to, dimension, now) !== null);
+  };
+
+  /** `accepts`, for a drop being made: a refusal that has a reason says where to go instead. */
+  const acceptsDrop = (from: string, to: string, id: string) => {
+    const moving = movingIdsFor(id, from).map((m) => state.tasks.find((t) => t.id === m));
+    const accepted = from !== to && accepts(from, to, id);
     // No date turns away a task whose repeat or reminders would go with the
     // date; point at the button that says so.
     if (!accepted && dimension === 'date' && to === 'nodate') {
@@ -112,5 +119,5 @@ export function useGroupDrop({ groups, dimension, viewKey, sortBy, selection, is
     }
   };
 
-  return { movingIdsFor, acceptsDrop, handleReorder };
+  return { movingIdsFor, accepts, acceptsDrop, handleReorder };
 }

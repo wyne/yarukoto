@@ -1,4 +1,4 @@
-import { groupStop, listStops, rangeBetween, stepCursor, stepStop } from '../src/data/listCursor';
+import { columnJump, columnStep, groupStop, listStops, rangeBetween, stepCursor, stepStop } from '../src/data/listCursor';
 
 const ids = ['a', 'b', 'c', 'd'];
 
@@ -73,5 +73,41 @@ describe('listStops', () => {
     expect(groupStop(stops, 0, -1)).toBe(0);
     expect(groupStop(stops, -1, 1)).toBe(0);
     expect(groupStop(stops, -1, -1)).toBe(3);
+  });
+});
+
+describe('board columns', () => {
+  // Three columns: a (3 cards), b (1 card), c (2 cards).
+  const stops = [
+    { taskId: 'a1', groupKey: 'a' },
+    { taskId: 'a2', groupKey: 'a' },
+    { taskId: 'a3', groupKey: 'a' },
+    { taskId: 'b1', groupKey: 'b' },
+    { taskId: 'c1', groupKey: 'c' },
+    { taskId: 'c2', groupKey: 'c' },
+  ];
+
+  test('↑ and ↓ stay inside the column', () => {
+    expect(columnStep(stops, 1, 1)).toBe(2);
+    expect(columnStep(stops, 2, 1)).toBe(2);
+    expect(columnStep(stops, 3, 1)).toBe(3);
+    expect(columnStep(stops, 4, -1)).toBe(4);
+    expect(columnStep(stops, 0, -5)).toBe(0);
+    expect(columnStep(stops, -1, 1)).toBe(0);
+  });
+
+  test('← and → keep the height, or land on the last card of a shorter column', () => {
+    expect(columnJump(stops, 1, 1)).toBe(3);
+    expect(columnJump(stops, 3, 1)).toBe(4);
+    expect(columnJump(stops, 5, -1)).toBe(3);
+    expect(columnJump(stops, 3, -1)).toBe(0);
+    expect(columnJump(stops, 4, -1)).toBe(3);
+  });
+
+  test('say there is nowhere to go at either end of the board', () => {
+    expect(columnJump(stops, 5, 1)).toBe(-1);
+    expect(columnJump(stops, 0, -1)).toBe(-1);
+    expect(columnJump([], 0, 1)).toBe(-1);
+    expect(columnJump(stops, -1, 1)).toBe(0);
   });
 });
