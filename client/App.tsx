@@ -19,6 +19,7 @@ import { RootStackParamList } from './src/navigation/types';
 import { DateTimePickerProvider, navigationRef } from './src/navigation/DateTimePickerContext';
 import { DragProvider } from './src/drag/DragContext';
 import MacTitleStrip from './src/components/MacTitleStrip';
+import MacWindowTitle from './src/components/MacWindowTitle';
 import { MAC } from './src/data/platform';
 
 /**
@@ -92,6 +93,7 @@ function Chrome() {
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <RootNavigator />
       {MAC && <MacTitleStrip />}
+      {MAC && <MacWindowTitle />}
       <AppMenuBar />
     </NavigationContainer>
   );

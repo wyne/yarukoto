@@ -13,8 +13,6 @@ interface Props {
   serverUrl: string;
   /** What the server's owner called it, shown in place of the host when set. */
   serverName?: string | null;
-  /** What to say when all is well, where something nearby already names the server. */
-  fineLabel?: string;
   /** Collapsed sidebar shows the dot alone. */
   compact?: boolean;
 }
@@ -38,14 +36,11 @@ function describe(
   status: SyncStatus,
   serverUrl: string,
   serverName: string | null,
-  fineLabel: string | undefined,
   now: Date
 ): { color: string; label: string; detail?: string } {
   const colors = useColors();
   const host = serverUrl.replace(/^https?:\/\//, '');
-  const fine = fineLabel
-    ? { label: fineLabel }
-    : serverName
+  const fine = serverName
     ? { label: serverName, detail: host || undefined }
     : { label: host || 'Connected' };
   const stale = status.lastSyncedAt ? elapsedShort(now, status.lastSyncedAt) : null;
@@ -79,14 +74,14 @@ function describe(
   }
 }
 
-export default function SyncIndicator({ mode, serverUrl, serverName = null, fineLabel, compact }: Props) {
+export default function SyncIndicator({ mode, serverUrl, serverName = null, compact }: Props) {
   const styles = useStyles();
   // Read here rather than passed in, so a status change re-renders the indicator
   // alone and not the sidebar or sheet around it.
   const status = useSyncStatus();
   // Recomputed on each render, which the 5s sync cycle already triggers — so the
   // elapsed time stays current without a timer of its own.
-  const { color, label, detail } = describe(mode, status, serverUrl, serverName, fineLabel, new Date());
+  const { color, label, detail } = describe(mode, status, serverUrl, serverName, new Date());
 
   // A slow pulse while syncing, so the indicator reads as live without being a
   // spinner competing for attention.

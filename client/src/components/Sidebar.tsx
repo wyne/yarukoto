@@ -764,15 +764,6 @@ const Sidebar = React.memo(function Sidebar({ state, navigation, onNavigate }: P
   useCommand('nextView', () => stepView(1), answersViewKeys);
   useCommand('previousView', () => stepView(-1), answersViewKeys);
 
-  /**
-   * The Mac's title bar already says Yarukoto, so its sidebar is headed by the
-   * server it is showing instead: the name its owner gave it, else its host.
-   * The footer then reports only how the sync is going, not the server again.
-   */
-  const macServerHeader = MAC && data.mode === 'server';
-  const brandLabel = macServerHeader
-    ? serverName ?? (data.serverUrl.replace(/^https?:\/\//, '') || 'Yarukoto')
-    : 'Yarukoto';
 
   const sidebarStyle = [
     styles.sidebar,
@@ -790,11 +781,7 @@ const Sidebar = React.memo(function Sidebar({ state, navigation, onNavigate }: P
         onKey={handleKey}
       >
         <View style={[styles.brandRow, collapsed && styles.brandRowCollapsed]}>
-          {!collapsed && (
-            <Text style={styles.brand} numberOfLines={1}>
-              {brandLabel}
-            </Text>
-          )}
+          {!collapsed && <Text style={styles.brand}>Yarukoto</Text>}
           {wide && !inDrawer && (
             <Pressable
               // No room to push the content aside, so the full sidebar comes over it.
@@ -1018,8 +1005,7 @@ const Sidebar = React.memo(function Sidebar({ state, navigation, onNavigate }: P
           <SyncIndicator
             mode={data.mode}
             serverUrl={data.serverUrl}
-            serverName={macServerHeader ? null : serverName}
-            fineLabel={macServerHeader ? 'Synced' : undefined}
+            serverName={serverName}
             compact={collapsed}
           />
           <IconSettings size={18} color={colors.textTertiary} />
