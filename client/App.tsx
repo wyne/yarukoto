@@ -18,6 +18,9 @@ import { AppMenuBar } from './src/navigation/MenuCommands';
 import { RootStackParamList } from './src/navigation/types';
 import { DateTimePickerProvider, navigationRef } from './src/navigation/DateTimePickerContext';
 import { DragProvider } from './src/drag/DragContext';
+import MacTitleStrip from './src/components/MacTitleStrip';
+import MacWindowTitle from './src/components/MacWindowTitle';
+import { MAC } from './src/data/platform';
 
 /**
  * Web URLs. Without this the address bar never moves off `/`, so a reload — or a
@@ -89,6 +92,8 @@ function Chrome() {
     <NavigationContainer ref={navigationRef} linking={linking} theme={navTheme}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <RootNavigator />
+      {MAC && <MacTitleStrip />}
+      {MAC && <MacWindowTitle />}
       <AppMenuBar />
     </NavigationContainer>
   );
