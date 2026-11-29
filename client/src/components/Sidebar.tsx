@@ -32,6 +32,7 @@ import { BrowseParams, InboxParams, NativeTaskViewParams } from '../navigation/t
 import { NATIVE_LIST_DESTINATIONS, tabNavigation } from '../navigation/destinations';
 import { filterTasks } from '../data/taskFilter';
 import {
+  RAIL_CENTERING,
   SIDEBAR_COLLAPSED_WIDTH,
   SIDEBAR_WIDTH,
   useDrawerState,
@@ -114,7 +115,8 @@ const ROW_INSET = 12;
 /**
  * A rail row is exactly as wide as the mark column of a full row with its inset
  * on both sides, so a centred mark lands where the full row draws it: collapsing
- * and expanding move the labels and nothing else.
+ * and expanding move the labels and nothing else. (On the Mac the rail is wider
+ * than its marks, and they shift over by `RAIL_CENTERING` to stay centred.)
  */
 const RAIL_ROW_WIDTH = ROW_INSET * 2 + ICON_SIZE;
 /** Line height of the wordmark, which the brand row keeps with or without it. */
@@ -1402,13 +1404,14 @@ const useStyles = makeStyles((c) => ({
   },
   /** The chevron over the rail's column of marks; see `RAIL_ROW_WIDTH`. */
   brandRowCollapsed: {
-    paddingLeft: SCROLL_INSET + ROW_INSET + (ICON_SIZE - CHEVRON_SIZE) / 2,
+    paddingLeft: SCROLL_INSET + ROW_INSET + (ICON_SIZE - CHEVRON_SIZE) / 2 + RAIL_CENTERING,
     paddingRight: 0,
   },
   rowCollapsed: {
     justifyContent: 'center',
     paddingHorizontal: 0,
     width: RAIL_ROW_WIDTH,
+    marginLeft: RAIL_CENTERING,
   },
   footerCollapsed: {
     justifyContent: 'center',
