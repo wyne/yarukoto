@@ -135,6 +135,13 @@ function listForFeatures(list: ListDef, features: readonly ServerFeature[]): Lis
   return compatible;
 }
 
+/** A view's layout means nothing to a server that can't keep it, so it isn't offered one. */
+function viewPrefForFeatures(pref: ViewPref, features: readonly ServerFeature[]): ViewPref {
+  if (hasServerFeature(features, 'boardLayout')) return pref;
+  const { layout: _unsupported, ...compatible } = pref;
+  return compatible;
+}
+
 /**
  * Sends every dirty record except tasks whose detail editor is still open.
  * Held tasks remain in the outbox, so pulls cannot overwrite them and the next
@@ -152,7 +159,7 @@ export async function pushDirty(
     .map((task) => taskForFeatures(task, supportedFeatures));
   const lists = state.lists.filter((l) => outbox.has(l.id)).map((list) => listForFeatures(list, supportedFeatures));
   const folders = state.folders.filter((f) => outbox.has(f.id));
-  const viewPrefs = state.viewPrefs.filter((v) => outbox.has(v.id));
+  const viewPrefs = state.viewPrefs.filter((v) => outbox.has(v.id)).map((pref) => viewPrefForFeatures(pref, supportedFeatures));
   const savedFilters = state.savedFilters.filter((f) => outbox.has(f.id));
   // A whole collection rather than a field, so there is no row for an older
   // server to overwrite: it would ignore the key. It is left off anyway when the

@@ -103,7 +103,6 @@ export default function SchedulePane({ width = SCHEDULE_PANE_WIDTH, showRightBor
   const tasks = useMemo(
     () =>
       sortTasks(filterTasks(state.tasks, criteria, { lists: state.lists, now }), {
-        groupBy: 'none',
         sortBy,
         arrangements: {},
       }),

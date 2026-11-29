@@ -1,16 +1,29 @@
-import { FolderDef, GroupBy, ListDef, Priority, SortBy, Task, ViewPref } from './types';
+import { FolderDef, GroupBy, ListDef, Priority, SortBy, Task, ViewLayout, ViewPref } from './types';
 import { DueBucket, addDays, dueBucket, startOfDay, toISODate } from '@yarukoto/domain/dates';
 import { orderedLists } from './selectors';
 import { clearDateLabel } from './reminders';
 import { fromISODate, monthDayLabel, weekdayShort } from './dateUtils';
 
-export type { GroupBy, SortBy };
+export type { GroupBy, SortBy, ViewLayout };
 
 export interface ViewOptions {
   groupBy: GroupBy;
   sortBy: SortBy;
   /** See `ViewPref.arrangements`. */
   arrangements: Arrangements;
+  /**
+   * See `ViewPref.layout`. Absent until it is known — a view never saved, or a
+   * record cached before boards — and read through `layoutOf`. Left absent
+   * rather than defaulted, so an edit to the sort or grouping never sends a
+   * layout nobody chose: the server would take that as the newer value and
+   * overwrite a board set on another device.
+   */
+  layout?: ViewLayout;
+}
+
+/** The layout a view is drawn with: a list unless a board was chosen. */
+export function layoutOf(options: Pick<ViewOptions, 'layout'>): ViewLayout {
+  return options.layout ?? 'list';
 }
 
 /** `sortBy → group key → task id → position within that group.` */
@@ -48,8 +61,13 @@ export function viewKey(mode: string, filter?: { type: string; value: string }):
 export function viewOptionsFor(prefs: ViewPref[], key: string): ViewOptions {
   const pref = prefs.find((p) => p.id === key && !p.deletedAt);
   if (!pref) return DEFAULT_VIEW_OPTIONS;
-  // A server predating the column omits the field entirely.
-  return { groupBy: pref.groupBy, sortBy: pref.sortBy, arrangements: pref.arrangements ?? {} };
+  // A server predating either column omits the field entirely.
+  return {
+    groupBy: pref.groupBy,
+    sortBy: pref.sortBy,
+    arrangements: pref.arrangements ?? {},
+    ...(pref.layout ? { layout: pref.layout } : {}),
+  };
 }
 
 /** Human-readable name of the sort a view is arranged against, for the restore prompt. */
@@ -134,7 +152,11 @@ function comparator(sortBy: SortBy): ((a: Task, b: Task) => number) | null {
  * matching the view — lead the group, matching where a new task already appears
  * under the Custom order.
  */
-export function sortTasks(tasks: Task[], options: ViewOptions, groupKey = UNGROUPED_KEY): Task[] {
+export function sortTasks(
+  tasks: Task[],
+  options: Pick<ViewOptions, 'sortBy' | 'arrangements'>,
+  groupKey = UNGROUPED_KEY
+): Task[] {
   const byOrder = (a: Task, b: Task) => a.order - b.order;
   const cmp = comparator(options.sortBy);
   const natural = cmp ? (a: Task, b: Task) => cmp(a, b) || byOrder(a, b) : byOrder;
@@ -203,6 +225,20 @@ interface GroupContext {
 }
 
 /**
+ * Which groups to keep even with nothing in them, for a board, where an empty
+ * column is still somewhere to drop a card.
+ *
+ * Priorities and date groups are a fixed set, so they all stay. Lists are the
+ * view's to say: a folder view's columns are the lists in that folder, and only
+ * a view that can hold unfiled tasks has an Inbox column. Tags are open-ended,
+ * so only No tag is kept; a tag column is there while something carries the tag.
+ */
+export interface EmptyGroups {
+  lists: ListDef[];
+  inbox: boolean;
+}
+
+/**
  * Which stretch of time a task's due date falls in.
  *
  * Exported because the Browse filter offers the same vocabulary it groups by —
@@ -228,9 +264,15 @@ const DATE_BUCKET_ORDER = ['overdue', 'today', 'tomorrow', 'week', 'later', 'nod
 /**
  * Splits tasks into display groups. Grouping by tag is the one case where a task can
  * appear more than once — a task tagged #dev #docs shows under both.
- * Empty groups are dropped. `sortBy` orders tasks within each group.
+ * Empty groups are dropped unless `keepEmpty` says to keep them. `sortBy` orders
+ * tasks within each group.
  */
-export function groupTasks(tasks: Task[], options: ViewOptions, ctx: GroupContext): TaskGroup[] {
+export function groupTasks(
+  tasks: Task[],
+  options: ViewOptions,
+  ctx: GroupContext,
+  keepEmpty?: EmptyGroups
+): TaskGroup[] {
   const { groupBy } = options;
 
   if (groupBy === 'none') {
@@ -244,6 +286,8 @@ export function groupTasks(tasks: Task[], options: ViewOptions, ctx: GroupContex
     g.tasks.push(task);
     buckets.set(key, g);
   };
+
+  if (keepEmpty) seedEmptyGroups(buckets, groupBy, keepEmpty);
 
   for (const t of tasks) {
     switch (groupBy) {
@@ -307,6 +351,25 @@ export function groupTasks(tasks: Task[], options: ViewOptions, ctx: GroupContex
       );
     default:
       return groups;
+  }
+}
+
+function seedEmptyGroups(buckets: Map<string, TaskGroup>, groupBy: GroupBy, keep: EmptyGroups): void {
+  const seed = (key: string, label: string, color?: string) => buckets.set(key, { key, label, tasks: [], color });
+  switch (groupBy) {
+    case 'list':
+      if (keep.inbox) seed(INBOX_GROUP_KEY, 'Inbox');
+      for (const list of keep.lists) if (!list.deletedAt) seed(list.id, list.name, list.color);
+      break;
+    case 'date':
+      for (const key of DATE_BUCKET_ORDER) seed(key, DATE_BUCKET_LABELS[key as DueBucket]);
+      break;
+    case 'tag':
+      seed(UNTAGGED_KEY, 'No tag');
+      break;
+    case 'priority':
+      for (const p of Object.keys(PRIORITY_RANK) as Priority[]) seed(`p:${p}`, PRIORITY_LABEL[p]);
+      break;
   }
 }
 
@@ -406,7 +469,10 @@ export function groupDropPatch(
     case 'tag': {
       const leaving = from.startsWith('tag:') ? from.slice(4) : null;
       const joining = to.startsWith('tag:') ? to.slice(4) : null;
-      if (leaving === null && from !== UNTAGGED_KEY) return null;
+      if (leaving === null && from !== UNTAGGED_KEY && from !== OUTSIDE_KEY) return null;
+      // From outside there is no one tag being moved, so No tag would mean
+      // dropping all of them, which a drop gives no sign of.
+      if (from === OUTSIDE_KEY && to === UNTAGGED_KEY && task.tags.length > 0) return null;
       if (joining === null && to !== UNTAGGED_KEY) return null;
       const tags = task.tags.filter((tag) => tag !== leaving);
       if (joining !== null && !tags.includes(joining)) tags.push(joining);
@@ -415,6 +481,105 @@ export function groupDropPatch(
     default:
       return null;
   }
+}
+
+/**
+ * The `from` of a task that isn't leaving another group: one being created in a
+ * column, or one coming back out of Completed. Nothing it carries belongs to a
+ * group, so under tags it gains the column's tag and loses none, and No tag
+ * takes it only if it has none to lose.
+ */
+export const OUTSIDE_KEY = '__outside';
+
+/** The board's last column: what the list shows folded at its foot. */
+export const COMPLETED_KEY = '__completed';
+
+/** A column of a board: a group, plus what landing in it means. */
+export interface BoardColumn extends TaskGroup {
+  /**
+   * What a task created in this column starts with, or null when the column
+   * can't take a new one — a stretch of time like Overdue, Upcoming repeats, and
+   * Completed. Derived from `groupDropPatch`, so a column and a drop onto it can
+   * never disagree about what the column stands for.
+   */
+  prefill: Partial<Task> | null;
+}
+
+/**
+ * A board's columns: the view's groups, empties kept, and then Completed.
+ *
+ * The groups are whatever the list would show as sections, so a board and a list
+ * of the same view agree on every key — which is what lets an order dragged out
+ * in one hold in the other.
+ */
+export function boardColumns(
+  groups: TaskGroup[],
+  completed: Task[],
+  dimension: GroupDimension,
+  now: Date
+): BoardColumn[] {
+  return [
+    ...groups.map((g) => ({ ...g, prefill: columnPrefill(g.key, dimension, now) })),
+    { key: COMPLETED_KEY, label: 'Completed', tasks: completed, headed: true, prefill: null },
+  ];
+}
+
+const BLANK_TASK: Task = {
+  id: '',
+  title: '',
+  notes: '',
+  priority: 'none',
+  listId: null,
+  tags: [],
+  subtasks: [],
+  completed: false,
+  createdAt: '',
+  updatedAt: '',
+  order: 0,
+};
+
+function columnPrefill(key: string, dimension: GroupDimension, now: Date): Partial<Task> | null {
+  if (key === COMPLETED_KEY) return null;
+  if (dimension === 'none') return key === UNGROUPED_KEY ? {} : null;
+  return groupDropPatch(BLANK_TASK, OUTSIDE_KEY, key, dimension, now);
+}
+
+/** What dropping a card on a board does, beyond where it ends up in the order. */
+export interface ColumnDrop {
+  /** Complete the task, through the same action as its checkbox, so a repeat rolls on. */
+  complete?: boolean;
+  /** Mark the completed task not completed before `patch` applies. */
+  reopen?: boolean;
+  patch: Partial<Task>;
+}
+
+/**
+ * The change a card takes on when dragged from column `from` to column `to`, or
+ * null when `to` can't take it.
+ *
+ * Every column but Completed is a group, and answers exactly as `groupDropPatch`
+ * does in the list. Completed is the one column that stands for a state rather
+ * than a field: landing in it completes the task, and leaving it reopens the task
+ * into the column it lands in, as though the task were new there. A completed
+ * task can't go somewhere a new one couldn't, so a stretch of time turns it away.
+ */
+export function columnDrop(
+  task: Task,
+  from: string,
+  to: string,
+  dimension: GroupDimension,
+  now: Date
+): ColumnDrop | null {
+  if (from === to) return null;
+  if (to === COMPLETED_KEY) return task.completed ? null : { complete: true, patch: {} };
+  if (from === COMPLETED_KEY) {
+    if (!task.completed) return null;
+    if (dimension === 'none') return to === UNGROUPED_KEY ? { reopen: true, patch: {} } : null;
+    const patch = groupDropPatch(task, OUTSIDE_KEY, to, dimension, now);
+    return patch ? { reopen: true, patch } : null;
+  }
+  const patch = groupDropPatch(task, from, to, dimension, now);
+  return patch ? { patch } : null;
 }
 
 /** Days from today each date group stands for; null clears the date. Ranges are absent. */

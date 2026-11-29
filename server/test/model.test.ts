@@ -56,6 +56,7 @@ test('unknown view preferences fall back to supported values', () => {
     group_by: 'future-group',
     sort_by: 'future-sort',
     arrangements: '[]',
+    layout: 'future-layout',
     updated_at: '2026-09-27T12:00:00.000Z',
     deleted_at: null,
   };
@@ -65,6 +66,7 @@ test('unknown view preferences fall back to supported values', () => {
     groupBy: 'none',
     sortBy: 'manual',
     arrangements: {},
+    layout: 'list',
     updatedAt: row.updated_at,
     deletedAt: undefined,
   });

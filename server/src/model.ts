@@ -8,6 +8,8 @@ import {
   SavedFilter,
   SortBy,
   Task,
+  VIEW_LAYOUT_VALUES,
+  ViewLayout,
   ViewPref,
 } from '@yarukoto/domain/types';
 import { normalizeCriteria } from '@yarukoto/domain/taskFilter';
@@ -64,6 +66,7 @@ export interface ViewPrefRow {
   group_by: string;
   sort_by: string;
   arrangements: string;
+  layout: string;
   updated_at: string;
   deleted_at: string | null;
 }
@@ -183,6 +186,10 @@ function asSortBy(value: string): SortBy {
   return SORT_BY_VALUES.includes(value as SortBy) ? (value as SortBy) : 'manual';
 }
 
+function asLayout(value: string): ViewLayout {
+  return VIEW_LAYOUT_VALUES.includes(value as ViewLayout) ? (value as ViewLayout) : 'list';
+}
+
 /**
  * Arrangements are opaque to the server — it stores and returns them without
  * interpreting the keys. Unparseable JSON degrades to "nothing arranged" rather
@@ -203,6 +210,7 @@ export function viewPrefFromRow(row: ViewPrefRow): ViewPref {
     groupBy: asGroupBy(row.group_by),
     sortBy: asSortBy(row.sort_by),
     arrangements: asArrangements(row.arrangements),
+    layout: asLayout(row.layout),
     updatedAt: row.updated_at,
     deletedAt: row.deleted_at ?? undefined,
   };

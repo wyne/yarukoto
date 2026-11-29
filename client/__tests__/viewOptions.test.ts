@@ -1,4 +1,8 @@
 import {
+  boardColumns,
+  columnDrop,
+  COMPLETED_KEY,
+  OUTSIDE_KEY,
   arrangementFor,
   arrangementFrom,
   dateBucket,
@@ -39,6 +43,9 @@ describe('saved view options', () => {
     expect(viewOptionsFor([
       { id: 'inbox', groupBy: 'list', sortBy: 'date', updatedAt: 'now' },
     ], 'inbox')).toEqual({ groupBy: 'list', sortBy: 'date', arrangements: {} });
+    expect(viewOptionsFor([
+      { id: 'inbox', groupBy: 'priority', sortBy: 'manual', layout: 'board', updatedAt: 'now' },
+    ], 'inbox').layout).toBe('board');
     expect(sortLabel('manual')).toBe('Custom');
   });
 
@@ -235,5 +242,96 @@ describe('groupDropPatch', () => {
     expect(groupDropPatch(t, 'p:high', LATER_REPEATS_KEY, 'priority', at)).toBeNull();
     expect(groupDropPatch(t, UNGROUPED_KEY, LATER_REPEATS_KEY, 'none', at)).toBeNull();
     expect(groupDropPatch(t, 'p:high', 'p:high', 'priority', at)).toBeNull();
+  });
+});
+
+describe('board columns', () => {
+  const at = new Date(2026, 8, 27, 12);
+  const ctx = { lists: [list('l_home', { name: 'Home', order: 1 }), list('l_work', { name: 'Work', order: 0 })], folders: [], now: at };
+  const keys = (groups: { key: string }[]) => groups.map((g) => g.key);
+
+  it('keeps every priority and date group, even empty ones, when asked', () => {
+    const tasks = [task('a', { priority: 'high' })];
+    expect(keys(groupTasks(tasks, options({ groupBy: 'priority' }), ctx))).toEqual(['p:high']);
+    expect(keys(groupTasks(tasks, options({ groupBy: 'priority' }), ctx, { lists: [], inbox: true }))).toEqual([
+      'p:high', 'p:medium', 'p:low', 'p:none',
+    ]);
+    expect(keys(groupTasks(tasks, options({ groupBy: 'date' }), ctx, { lists: [], inbox: true }))).toEqual([
+      'overdue', 'today', 'tomorrow', 'week', 'later', 'nodate',
+    ]);
+  });
+
+  it('keeps the lists the view says it can hold, in sidebar order, and Inbox only when asked', () => {
+    const tasks = [task('a', { listId: 'l_home' })];
+    const deleted = list('l_gone', { deletedAt: '2026-09-01T00:00:00.000Z' });
+    expect(keys(groupTasks(tasks, options({ groupBy: 'list' }), ctx, { lists: [...ctx.lists, deleted], inbox: true }))).toEqual([
+      INBOX_GROUP_KEY, 'l_work', 'l_home',
+    ]);
+    expect(keys(groupTasks(tasks, options({ groupBy: 'list' }), ctx, { lists: [ctx.lists[0]], inbox: false }))).toEqual(['l_home']);
+  });
+
+  it('keeps No tag, but only the tags something carries', () => {
+    const tasks = [task('a', { tags: ['dev'] })];
+    expect(keys(groupTasks(tasks, options({ groupBy: 'tag' }), ctx, { lists: [], inbox: true }))).toEqual(['tag:dev', UNTAGGED_KEY]);
+  });
+
+  it('ends with Completed and says what a new task in each column starts with', () => {
+    const groups = groupTasks([], options({ groupBy: 'date' }), ctx, { lists: [], inbox: true });
+    const done = task('d', { completed: true });
+    const columns = boardColumns([...groups, ...laterRepeatsGroup([task('r')])], [done], 'date', at);
+    expect(keys(columns)).toEqual(['overdue', 'today', 'tomorrow', 'week', 'later', 'nodate', LATER_REPEATS_KEY, COMPLETED_KEY]);
+    const prefill = Object.fromEntries(columns.map((c) => [c.key, c.prefill]));
+    expect(prefill.today).toEqual({ dueDate: '2026-09-27' });
+    expect(prefill.tomorrow).toEqual({ dueDate: '2026-09-28' });
+    expect(prefill.overdue).toBeNull();
+    expect(prefill.later).toBeNull();
+    expect(prefill[LATER_REPEATS_KEY]).toBeNull();
+    expect(prefill[COMPLETED_KEY]).toBeNull();
+    expect(columns[columns.length - 1].tasks).toEqual([done]);
+  });
+
+  it('prefills a tag column with its tag and a list column with its list', () => {
+    const tagGroups = groupTasks([task('a', { tags: ['dev'] })], options({ groupBy: 'tag' }), ctx, { lists: [], inbox: true });
+    expect(boardColumns(tagGroups, [], 'tag', at).map((c) => c.prefill)).toEqual([{ tags: ['dev'] }, { tags: [] }, null]);
+    const listGroups = groupTasks([], options({ groupBy: 'list' }), ctx, { lists: ctx.lists, inbox: true });
+    expect(boardColumns(listGroups, [], 'list', at).map((c) => c.prefill)).toEqual([
+      { listId: null }, { listId: 'l_work' }, { listId: 'l_home' }, null,
+    ]);
+  });
+});
+
+describe('columnDrop', () => {
+  const at = new Date(2026, 8, 27, 12);
+  const open = task('o', { tags: ['dev'], priority: 'low' });
+  const done = task('d', { tags: ['dev'], completed: true, completedAt: '2026-09-26T10:00:00.000Z' });
+
+  it('answers like groupDropPatch between ordinary columns', () => {
+    expect(columnDrop(open, 'p:low', 'p:high', 'priority', at)).toEqual({ patch: { priority: 'high' } });
+    expect(columnDrop(open, 'today', 'later', 'date', at)).toBeNull();
+    expect(columnDrop(open, 'p:low', 'p:low', 'priority', at)).toBeNull();
+  });
+
+  it('completes a task dropped into Completed', () => {
+    expect(columnDrop(open, 'p:low', COMPLETED_KEY, 'priority', at)).toEqual({ complete: true, patch: {} });
+    expect(columnDrop(done, COMPLETED_KEY, COMPLETED_KEY, 'priority', at)).toBeNull();
+  });
+
+  it('reopens a task dragged out of Completed into the column it lands in', () => {
+    expect(columnDrop(done, COMPLETED_KEY, 'p:high', 'priority', at)).toEqual({ reopen: true, patch: { priority: 'high' } });
+    expect(columnDrop(done, COMPLETED_KEY, 'today', 'date', at)).toEqual({ reopen: true, patch: { dueDate: '2026-09-27' } });
+    // Gains the column's tag without losing the one it already had.
+    expect(columnDrop(done, COMPLETED_KEY, 'tag:home', 'tag', at)).toEqual({ reopen: true, patch: { tags: ['dev', 'home'] } });
+    expect(columnDrop(done, COMPLETED_KEY, UNGROUPED_KEY, 'none', at)).toEqual({ reopen: true, patch: {} });
+  });
+
+  it('turns a completed task away from where a new one could not go', () => {
+    expect(columnDrop(done, COMPLETED_KEY, 'overdue', 'date', at)).toBeNull();
+    expect(columnDrop(done, COMPLETED_KEY, LATER_REPEATS_KEY, 'date', at)).toBeNull();
+  });
+
+  it('treats a task from outside any group as leaving no tag behind', () => {
+    expect(groupDropPatch(open, OUTSIDE_KEY, 'tag:home', 'tag', at)).toEqual({ tags: ['dev', 'home'] });
+    expect(groupDropPatch(open, OUTSIDE_KEY, UNTAGGED_KEY, 'tag', at)).toBeNull();
+    expect(groupDropPatch(task('u'), OUTSIDE_KEY, UNTAGGED_KEY, 'tag', at)).toEqual({ tags: [] });
   });
 });

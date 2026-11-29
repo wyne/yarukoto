@@ -209,7 +209,6 @@ export default function AddExistingTaskSheet({ visible, onClose }: SheetProps) {
   const tasks = useMemo(
     () =>
       sortTasks(filterTasks(state.tasks, criteria, { lists: state.lists, now }), {
-        groupBy: 'none',
         sortBy,
         arrangements: {},
       }),

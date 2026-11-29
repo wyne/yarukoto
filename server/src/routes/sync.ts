@@ -293,12 +293,16 @@ function upsertViewPref(db: Database.Database, pref: ViewPref, ownerId: string):
     | { updated_at: string }
     | undefined;
   if (existing && existing.updated_at >= pref.updatedAt) return read();
-  // Arrangements travel as JSON, like a task's tags and subtasks.
+  // Arrangements travel as JSON, like a task's tags and subtasks. A push from
+  // a build that predates boards has no `layout`, which means "not sent": it
+  // keeps the stored layout rather than resetting the view to a list.
+  const hasLayout = Object.prototype.hasOwnProperty.call(pref, 'layout');
   db.prepare(
-    `INSERT INTO view_prefs (owner_id, id, group_by, sort_by, arrangements, updated_at, deleted_at, server_updated_at)
-     VALUES (@ownerId, @id, @groupBy, @sortBy, @arrangements, @updatedAt, @deletedAt, @serverUpdatedAt)
+    `INSERT INTO view_prefs (owner_id, id, group_by, sort_by, arrangements, layout, updated_at, deleted_at, server_updated_at)
+     VALUES (@ownerId, @id, @groupBy, @sortBy, @arrangements, @layout, @updatedAt, @deletedAt, @serverUpdatedAt)
      ON CONFLICT(owner_id, id) DO UPDATE SET group_by = excluded.group_by, sort_by = excluded.sort_by,
        arrangements = excluded.arrangements,
+       layout = CASE WHEN @hasLayout THEN excluded.layout ELSE view_prefs.layout END,
        updated_at = excluded.updated_at, deleted_at = excluded.deleted_at,
        server_updated_at = excluded.server_updated_at`
   ).run({
@@ -309,6 +313,8 @@ function upsertViewPref(db: Database.Database, pref: ViewPref, ownerId: string):
     updatedAt: pref.updatedAt,
     deletedAt: pref.deletedAt ?? null,
     arrangements: JSON.stringify(pref.arrangements ?? {}),
+    layout: hasLayout && typeof pref.layout === 'string' ? pref.layout : 'list',
+    hasLayout: hasLayout ? 1 : 0,
     serverUpdatedAt: new Date().toISOString(),
   });
   // Read back so an unrecognised grouping or sort is normalised the same way a
