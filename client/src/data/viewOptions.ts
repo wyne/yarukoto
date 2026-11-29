@@ -11,15 +11,26 @@ export interface ViewOptions {
   sortBy: SortBy;
   /** See `ViewPref.arrangements`. */
   arrangements: Arrangements;
-  /** See `ViewPref.layout`. */
-  layout: ViewLayout;
+  /**
+   * See `ViewPref.layout`. Absent until it is known — a view never saved, or a
+   * record cached before boards — and read through `layoutOf`. Left absent
+   * rather than defaulted, so an edit to the sort or grouping never sends a
+   * layout nobody chose: the server would take that as the newer value and
+   * overwrite a board set on another device.
+   */
+  layout?: ViewLayout;
+}
+
+/** The layout a view is drawn with: a list unless a board was chosen. */
+export function layoutOf(options: Pick<ViewOptions, 'layout'>): ViewLayout {
+  return options.layout ?? 'list';
 }
 
 /** `sortBy → group key → task id → position within that group.` */
 export type Arrangements = Record<string, Record<string, Record<string, number>>>;
 
 /** 'manual' keeps the existing drag order, so a view looks unchanged until the user picks something. */
-export const DEFAULT_VIEW_OPTIONS: ViewOptions = { groupBy: 'none', sortBy: 'manual', arrangements: {}, layout: 'list' };
+export const DEFAULT_VIEW_OPTIONS: ViewOptions = { groupBy: 'none', sortBy: 'manual', arrangements: {} };
 
 export const GROUP_BY_OPTIONS: { value: GroupBy; label: string }[] = [
   { value: 'none', label: 'None' },
@@ -55,7 +66,7 @@ export function viewOptionsFor(prefs: ViewPref[], key: string): ViewOptions {
     groupBy: pref.groupBy,
     sortBy: pref.sortBy,
     arrangements: pref.arrangements ?? {},
-    layout: pref.layout ?? 'list',
+    ...(pref.layout ? { layout: pref.layout } : {}),
   };
 }
 

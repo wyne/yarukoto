@@ -10,7 +10,7 @@ jest.mock('../modules/notification-actions/src/NotificationActionsModule', () =>
 jest.mock('../src/data/storage', () => ({}));
 
 import { reduceTaskState } from '../src/data/TaskContext';
-import { DEFAULT_VIEW_OPTIONS } from '../src/data/viewOptions';
+import { DEFAULT_VIEW_OPTIONS, viewOptionsFor } from '../src/data/viewOptions';
 import { folder, list, task } from '../test/fixtures';
 import type { SavedFilter, Task } from '../src/data/types';
 
@@ -204,6 +204,25 @@ describe('navigation and saved-view records', () => {
       options: { groupBy: 'tag', sortBy: 'priority', arrangements: {}, layout: 'board' },
     });
     expect(next.viewPrefs[0]).toMatchObject({ groupBy: 'tag', sortBy: 'priority', layout: 'board', deletedAt: undefined });
+  });
+
+  test('never writes a layout nobody chose', () => {
+    // A record cached before boards: another device may already have made this
+    // view a board, so a sort change here must leave the layout unsent.
+    const cached = { id: 'inbox', groupBy: 'priority' as const, sortBy: 'manual' as const, arrangements: {}, updatedAt: OLD };
+    let next = reduce(state({ viewPrefs: [cached] }), {
+      type: 'SET_VIEW_OPTIONS', key: 'inbox', options: viewOptionsFor([cached], 'inbox'),
+    });
+    expect(next.viewPrefs[0]).not.toHaveProperty('layout');
+    next = reduce(state(), { type: 'SET_VIEW_OPTIONS', key: 'today', options: DEFAULT_VIEW_OPTIONS });
+    expect(next.viewPrefs[0]).not.toHaveProperty('layout');
+    next = reduce(state(), { type: 'SET_ARRANGEMENT', key: 'today', sortBy: 'title', groupKey: 'all', ids: ['a'] });
+    expect(next.viewPrefs[0]).not.toHaveProperty('layout');
+    // A layout that is known stays through an edit that doesn't mention it.
+    next = reduce(state({ viewPrefs: [{ ...cached, layout: 'board' }] }), {
+      type: 'SET_VIEW_OPTIONS', key: 'inbox', options: { groupBy: 'tag', sortBy: 'title', arrangements: {} },
+    });
+    expect(next.viewPrefs[0].layout).toBe('board');
   });
 });
 

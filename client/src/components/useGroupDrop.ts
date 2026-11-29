@@ -26,7 +26,7 @@ interface Options {
  * place is what stops the two layouts from drifting apart.
  */
 export function useGroupDrop({ groups, dimension, viewKey, sortBy, selection, isSelected, clearSelection }: Options) {
-  const { state, updateTask, toggleComplete, reorderTasks, setArrangement } = useTasks();
+  const { state, updateTask, toggleComplete, completeTasks, reorderTasks, setArrangement } = useTasks();
 
   /**
    * The tasks a drag of row `id` in `groupKey` carries. Grabbing a row that is
@@ -96,15 +96,19 @@ export function useGroupDrop({ groups, dimension, viewKey, sortBy, selection, is
     // its own change, since a tag swap keeps whatever other tags it has.
     if (groupKey !== fromGroupKey) {
       const now = new Date();
+      const completing: string[] = [];
       for (const id of movingIds) {
         const task = state.tasks.find((t) => t.id === id);
         const drop = task && columnDrop(task, fromGroupKey, groupKey, dimension, now);
         if (!drop) continue;
-        if (drop.complete || drop.reopen) {
+        if (drop.complete) completing.push(id);
+        else if (drop.reopen) {
           toggleComplete(id);
           if (Object.keys(drop.patch).length > 0) updateTask(id, drop.patch);
         } else updateTask(id, drop.patch);
       }
+      // One action, so one Undo puts back every card dropped together.
+      if (completing.length > 0) completeTasks(completing);
     }
   };
 

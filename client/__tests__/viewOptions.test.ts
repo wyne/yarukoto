@@ -42,7 +42,7 @@ describe('saved view options', () => {
     ], 'inbox')).toBe(DEFAULT_VIEW_OPTIONS);
     expect(viewOptionsFor([
       { id: 'inbox', groupBy: 'list', sortBy: 'date', updatedAt: 'now' },
-    ], 'inbox')).toEqual({ groupBy: 'list', sortBy: 'date', arrangements: {}, layout: 'list' });
+    ], 'inbox')).toEqual({ groupBy: 'list', sortBy: 'date', arrangements: {} });
     expect(viewOptionsFor([
       { id: 'inbox', groupBy: 'priority', sortBy: 'manual', layout: 'board', updatedAt: 'now' },
     ], 'inbox').layout).toBe('board');

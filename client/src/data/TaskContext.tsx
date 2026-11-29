@@ -458,7 +458,8 @@ function applyAction(state: State, action: Action): State {
           groupBy: action.options.groupBy,
           sortBy: action.options.sortBy,
           arrangements: action.options.arrangements,
-          layout: action.options.layout,
+          // Only a layout someone chose is written; see `ViewOptions.layout`.
+          ...(action.options.layout ? { layout: action.options.layout } : {}),
         })),
       };
     case 'ADD_SAVED_FILTER':
@@ -624,11 +625,11 @@ export interface QuickAddDefaults {
 export interface PendingUndo {
   kind: 'complete' | 'delete';
   /**
-   * A repeating task that rolled on: the series as it was, and the completed
+   * Each repeating task that rolled on: the series as it was, and the completed
    * copy left behind. Undo puts the first back and trashes the second.
    */
-  repeat?: { before: Task; occurrenceId: string };
-  /** One for a completion; for a trashing, every task the toast would put back. */
+  repeats?: { before: Task; occurrenceId: string }[];
+  /** Every task the toast would put back: completed together, or trashed together. */
   taskIds: string[];
   title: string;
   /** Distinguishes repeat actions on the same task so the toast re-animates. */
@@ -678,6 +679,8 @@ interface TaskContextValue {
     literal?: readonly QuickAddRange[]
   ) => string | undefined;
   toggleComplete: (id: string) => void;
+  /** Completes several tasks as one action, which one undo reverses. */
+  completeTasks: (ids: string[]) => void;
   /** Moves a repeating task to its next date without completing this one. */
   skipOccurrence: (id: string) => void;
   /** Complete a task as of a past moment — a notification action taken while
@@ -917,34 +920,58 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
 
   const [pendingUndo, setPendingUndo] = useState<PendingUndo | null>(null);
 
+  /**
+   * Completes these tasks as one action, with one undo that puts them all back.
+   * Tasks already completed are left alone.
+   */
+  const completeTasks = useCallback(
+    (ids: string[]) => {
+      const tasks = ids
+        .map((id) => state.tasks.find((t) => t.id === id))
+        .filter((t): t is Task => !!t && !t.completed);
+      if (tasks.length === 0) return;
+      const at = new Date().toISOString();
+      const repeats: { before: Task; occurrenceId: string }[] = [];
+      const dirty: string[] = [];
+      for (const task of tasks) {
+        // Worked out here as well as in the reducer — the same pure function on
+        // the same row and moment — so the completed copy can be marked dirty and
+        // offered for undo.
+        const rolled = completeRepeating(task, at, toISODate(new Date(at)));
+        dispatch({ type: 'TOGGLE_COMPLETE', id: task.id, at });
+        dirty.push(task.id);
+        if (rolled) {
+          repeats.push({ before: task, occurrenceId: rolled.occurrence.id });
+          dirty.push(rolled.occurrence.id);
+        }
+      }
+      markDirty(dirty);
+      ding.pause();
+      ding.seekTo(0).then(() => ding.play());
+      setPendingUndo({
+        kind: 'complete',
+        taskIds: tasks.map((t) => t.id),
+        title: tasks.length === 1 ? tasks[0].title : `${tasks.length} tasks`,
+        token: Date.now(),
+        ...(repeats.length > 0 ? { repeats } : {}),
+      });
+    },
+    [state.tasks, ding, markDirty]
+  );
+
   // Only completing offers an undo — un-completing is already its own undo.
   const toggleComplete = useCallback(
     (id: string) => {
       const task = state.tasks.find((t) => t.id === id);
-      const at = new Date().toISOString();
-      // Worked out here as well as in the reducer — the same pure function on
-      // the same row and moment — so the completed copy can be marked dirty and
-      // offered for undo.
-      const rolled = task ? completeRepeating(task, at, toISODate(new Date(at))) : null;
-      dispatch({ type: 'TOGGLE_COMPLETE', id, at });
-      markDirty(rolled ? [id, rolled.occurrence.id] : [id]);
       if (task && !task.completed) {
-        ding.pause();
-        ding.seekTo(0).then(() => ding.play());
+        completeTasks([id]);
+        return;
       }
-      setPendingUndo(
-        task && !task.completed
-          ? {
-              kind: 'complete',
-              taskIds: [id],
-              title: task.title,
-              token: Date.now(),
-              ...(rolled ? { repeat: { before: task, occurrenceId: rolled.occurrence.id } } : {}),
-            }
-          : null
-      );
+      dispatch({ type: 'TOGGLE_COMPLETE', id, at: new Date().toISOString() });
+      markDirty([id]);
+      setPendingUndo(null);
     },
-    [state.tasks, ding, markDirty]
+    [state.tasks, completeTasks, markDirty]
   );
 
   const skipOccurrence = useCallback(
@@ -982,21 +1009,25 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
 
   const undo = useCallback(() => {
     setPendingUndo((current) => {
-      if (current?.kind === 'complete' && current.repeat) {
-        // The series back where it was, and the completed copy into the trash.
-        const before = current.repeat.before;
-        dispatch({
-          type: 'UPDATE_TASK',
-          id: before.id,
-          patch: { dueDate: before.dueDate, repeat: before.repeat, subtasks: before.subtasks, completed: false, completedAt: undefined },
-        });
-        dispatch({ type: 'DELETE_TASKS', ids: [current.repeat.occurrenceId] });
-        markDirty([before.id, current.repeat.occurrenceId]);
-      } else if (current?.kind === 'complete') {
-        // Set the flag directly rather than toggling, so this stays correct even if
-        // the task was un-completed by other means in the meantime.
-        dispatch({ type: 'UPDATE_TASK', id: current.taskIds[0], patch: { completed: false, completedAt: undefined } });
-        markDirty(current.taskIds);
+      if (current?.kind === 'complete') {
+        const repeats = current.repeats ?? [];
+        const rolled = new Set(repeats.map((r) => r.before.id));
+        for (const { before, occurrenceId } of repeats) {
+          // The series back where it was, and the completed copy into the trash.
+          dispatch({
+            type: 'UPDATE_TASK',
+            id: before.id,
+            patch: { dueDate: before.dueDate, repeat: before.repeat, subtasks: before.subtasks, completed: false, completedAt: undefined },
+          });
+          dispatch({ type: 'DELETE_TASKS', ids: [occurrenceId] });
+        }
+        for (const id of current.taskIds) {
+          if (rolled.has(id)) continue;
+          // Set the flag directly rather than toggling, so this stays correct even if
+          // the task was un-completed by other means in the meantime.
+          dispatch({ type: 'UPDATE_TASK', id, patch: { completed: false, completedAt: undefined } });
+        }
+        markDirty([...current.taskIds, ...repeats.map((r) => r.occurrenceId)]);
       } else if (current?.kind === 'delete') {
         dispatch({ type: 'RESTORE_TASKS', ids: current.taskIds });
         markDirty(current.taskIds);
@@ -1677,6 +1708,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       setListShared,
       addTaskFromQuickAdd,
       toggleComplete,
+      completeTasks,
       skipOccurrence,
       completeAt,
       undo,
@@ -1728,6 +1760,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       setListShared,
       addTaskFromQuickAdd,
       toggleComplete,
+      completeTasks,
       skipOccurrence,
       completeAt,
       undo,
