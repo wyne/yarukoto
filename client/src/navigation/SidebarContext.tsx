@@ -3,23 +3,13 @@ import { Platform } from 'react-native';
 import { Easing, useSharedValue, withTiming } from 'react-native-reanimated';
 import type { SharedValue } from 'react-native-reanimated';
 import { useWindowSelector } from '../components/useWindowSelector';
-import { FINE_POINTER, MAC } from '../data/platform';
+import { FINE_POINTER } from '../data/platform';
 import { loadSidebarRail, loadSidebarWidth, saveSidebarRail, saveSidebarWidth } from '../data/storage';
 
 /** Narrower on the desktop, where the rows are denser and a window has less to give. */
 export const SIDEBAR_WIDTH = FINE_POINTER ? 280 : 300;
-/** The rail's width where nothing sits over it. */
-const RAIL_WIDTH = 64;
-/**
- * Icon-only rail when the pinned sidebar is collapsed.
- *
- * Wider on the Mac, where the window buttons sit over the top of the sidebar
- * (the title bar is hidden): at the usual width the rail ended under the green
- * one, cutting it in half. Wide enough to take all three with a margin.
- */
-export const SIDEBAR_COLLAPSED_WIDTH = MAC ? 88 : RAIL_WIDTH;
-/** How far the rail's marks move right to stay centred in a wider rail. */
-export const RAIL_CENTERING = (SIDEBAR_COLLAPSED_WIDTH - RAIL_WIDTH) / 2;
+/** Icon-only rail when the pinned sidebar is collapsed. */
+export const SIDEBAR_COLLAPSED_WIDTH = 64;
 
 /**
  * The range the pinned sidebar can be dragged across.

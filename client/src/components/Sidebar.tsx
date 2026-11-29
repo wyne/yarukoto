@@ -32,7 +32,6 @@ import { BrowseParams, InboxParams, NativeTaskViewParams } from '../navigation/t
 import { NATIVE_LIST_DESTINATIONS, tabNavigation } from '../navigation/destinations';
 import { filterTasks } from '../data/taskFilter';
 import {
-  RAIL_CENTERING,
   SIDEBAR_COLLAPSED_WIDTH,
   SIDEBAR_WIDTH,
   useDrawerState,
@@ -115,8 +114,7 @@ const ROW_INSET = 12;
 /**
  * A rail row is exactly as wide as the mark column of a full row with its inset
  * on both sides, so a centred mark lands where the full row draws it: collapsing
- * and expanding move the labels and nothing else. (On the Mac the rail is wider
- * than its marks, and they shift over by `RAIL_CENTERING` to stay centred.)
+ * and expanding move the labels and nothing else.
  */
 const RAIL_ROW_WIDTH = ROW_INSET * 2 + ICON_SIZE;
 /** Line height of the wordmark, which the brand row keeps with or without it. */
@@ -766,6 +764,10 @@ const Sidebar = React.memo(function Sidebar({ state, navigation, onNavigate }: P
   useCommand('nextView', () => stepView(1), answersViewKeys);
   useCommand('previousView', () => stepView(-1), answersViewKeys);
 
+  // The Mac's title bar already says Yarukoto, right above.
+  const showBrand = !MAC && !collapsed;
+  const hasToggle = wide && !inDrawer;
+
   const sidebarStyle = [
     styles.sidebar,
     { width: collapsed ? SIDEBAR_COLLAPSED_WIDTH : fullWidth },
@@ -781,9 +783,10 @@ const Sidebar = React.memo(function Sidebar({ state, navigation, onNavigate }: P
         focusKey={keyFocus}
         onKey={handleKey}
       >
-        <View style={[styles.brandRow, collapsed && styles.brandRowCollapsed]}>
-          {!collapsed && <Text style={styles.brand}>Yarukoto</Text>}
-          {wide && !inDrawer && (
+        {(showBrand || hasToggle) && (
+        <View style={[styles.brandRow, !showBrand && styles.brandRowBare, collapsed && styles.brandRowCollapsed]}>
+          {showBrand && <Text style={styles.brand}>Yarukoto</Text>}
+          {hasToggle && (
             <Pressable
               // No room to push the content aside, so the full sidebar comes over it.
               onPress={railOnly ? openDrawer : toggleCollapsed}
@@ -800,6 +803,7 @@ const Sidebar = React.memo(function Sidebar({ state, navigation, onNavigate }: P
             </Pressable>
           )}
         </View>
+        )}
 
         <Animated.ScrollView
           ref={scrollRef}
@@ -1402,16 +1406,19 @@ const useStyles = makeStyles((c) => ({
     paddingRight: 12,
     paddingBottom: 14,
   },
+  /** No wordmark to push it over, so the chevron keeps to the right edge itself. */
+  brandRowBare: {
+    justifyContent: 'flex-end',
+  },
   /** The chevron over the rail's column of marks; see `RAIL_ROW_WIDTH`. */
   brandRowCollapsed: {
-    paddingLeft: SCROLL_INSET + ROW_INSET + (ICON_SIZE - CHEVRON_SIZE) / 2 + RAIL_CENTERING,
+    paddingLeft: SCROLL_INSET + ROW_INSET + (ICON_SIZE - CHEVRON_SIZE) / 2,
     paddingRight: 0,
   },
   rowCollapsed: {
     justifyContent: 'center',
     paddingHorizontal: 0,
     width: RAIL_ROW_WIDTH,
-    marginLeft: RAIL_CENTERING,
   },
   footerCollapsed: {
     justifyContent: 'center',
