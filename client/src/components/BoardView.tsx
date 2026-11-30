@@ -1,5 +1,5 @@
 import React, { memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Platform, Pressable, ScrollView, Text, TextInput, View, type ViewToken } from 'react-native';
+import { FlatList, Platform, type RefreshControlProps, Pressable, ScrollView, Text, TextInput, View, type ViewToken } from 'react-native';
 import { makeStyles } from '../theme/styles';
 import { fonts } from '../theme/typography';
 import { useAccent, useColors } from '../theme/ThemeContext';
@@ -63,6 +63,12 @@ interface Props {
   emptyText: string;
   /** Room left under each column's last card, for a phone's tab bar and add button. */
   bottomInset?: number;
+  /** Pull to refresh on the one column a narrow board shows. */
+  refreshControl?: React.ReactElement<RefreshControlProps>;
+  /** A column picked from a narrow board's strip, so the keyboard can start from it. */
+  onPickColumn?: (key: string) => void;
+  /** Told when the board switches between columns side by side and one at a time. */
+  onNarrowChange?: (narrow: boolean) => void;
 }
 
 /**
@@ -93,6 +99,9 @@ export default function BoardView({
   cursorColumn,
   emptyText,
   bottomInset = 0,
+  refreshControl,
+  onPickColumn,
+  onNarrowChange,
 }: Props) {
   const styles = useStyles();
   // Two views can draw the same columns and cards, so every target is named
@@ -153,12 +162,24 @@ export default function BoardView({
   // time, picked from a strip of their names above it. The keyboard's column
   // picks it too, so l and h still step through them in a narrow window.
   const narrow = viewport.width > 0 && viewport.width < NARROW_BOARD_WIDTH;
+  useEffect(() => onNarrowChange?.(narrow), [narrow, onNarrowChange]);
   const [picked, setPicked] = useState<string | null>(null);
   useEffect(() => {
     if (revealColumn) setPicked(revealColumn);
   }, [revealColumn]);
   const shown =
     columns.find((c) => c.key === picked) ?? columns.find((c) => c.tasks.length > 0) ?? columns[0];
+  const pickColumn = useCallback(
+    (key: string) => {
+      setPicked(key);
+      onPickColumn?.(key);
+    },
+    [onPickColumn]
+  );
+  // Cards a narrow column has scrolled out of sight stay mounted and measured,
+  // some of them up behind the strip; this keeps a drop on a name from landing
+  // on one of them.
+  const singleRef = useRef<View>(null);
 
   if (narrow && shown) {
     return (
@@ -169,9 +190,11 @@ export default function BoardView({
         style={styles.board}
         onLayout={(e) => setViewport({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}
       >
-        <ColumnStrip columns={columns} shown={shown.key} onPick={setPicked} onDrop={dropInto} accepts={accepts} />
-        <View style={styles.single}>
+        <ColumnStrip columns={columns} shown={shown.key} onPick={pickColumn} onDrop={dropInto} accepts={accepts} />
+        <View ref={singleRef} collapsable={false} style={styles.single}>
           <Column
+            // Its own instance per column, so a half-typed task stays with the column it was typed in.
+            key={shown.key}
             column={shown}
             fill
             bottomInset={bottomInset}
@@ -184,7 +207,8 @@ export default function BoardView({
             onAdd={onAdd}
             dragEnabled={dragEnabled}
             revealTaskId={!revealGroupKey || revealGroupKey === shown.key ? revealTaskId : null}
-            clipTo={null}
+            clipTo={singleRef as unknown as React.RefObject<Measurable | null>}
+            refreshControl={refreshControl}
           />
         </View>
         {!hasCards && <Text style={styles.empty}>{emptyText}</Text>}
@@ -405,10 +429,11 @@ interface ColumnProps {
   onAdd: Props['onAdd'];
   dragEnabled: boolean;
   revealTaskId?: string | null;
-  clipTo: React.RefObject<Measurable | null> | null;
+  clipTo: React.RefObject<Measurable | null>;
   /** The only column on screen, as wide as the board, with the strip above it for picking another. */
   fill?: boolean;
   bottomInset?: number;
+  refreshControl?: React.ReactElement<RefreshControlProps>;
 }
 
 /** Whether a drag in flight could land in this column. True when nothing is being dragged. */
@@ -432,6 +457,7 @@ function Column({
   clipTo,
   fill = false,
   bottomInset = 0,
+  refreshControl,
 }: ColumnProps) {
   const styles = useStyles();
   const colors = useColors();
@@ -544,6 +570,7 @@ function Column({
             }
           }}
           extraData={revealTaskId}
+          refreshControl={refreshControl}
           ListFooterComponent={
             column.prefill ? <AddCard onAdd={(text) => onAdd(column, text)} /> : null
           }
@@ -568,7 +595,7 @@ function FoldedColumn({
   onUnfold: () => void;
   onDrop: (payload: DragPayload, to: string, beforeId: string | null) => void;
   accepts: Props['accepts'];
-  clipTo: React.RefObject<Measurable | null> | null;
+  clipTo: React.RefObject<Measurable | null>;
 }) {
   const styles = useStyles();
   const accent = useAccent();
@@ -615,7 +642,7 @@ interface CardProps {
   movingIdsFor: Props['movingIdsFor'];
   onDrop: (payload: DragPayload, to: string, beforeId: string | null) => void;
   dragEnabled: boolean;
-  clipTo: React.RefObject<Measurable | null> | null;
+  clipTo: React.RefObject<Measurable | null>;
 }
 
 /**

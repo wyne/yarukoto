@@ -409,9 +409,13 @@ const TaskListBody = memo(
     (groupKey: string) => grouped || groupKey === LATER_REPEATS_KEY,
     [grouped]
   );
+  // A board showing one column at a time has nothing folded: every column is
+  // a name in its strip, and the cursor can go into any of them.
+  const [boardNarrow, setBoardNarrow] = useState(false);
   const isFolded = useCallback(
-    (groupKey: string) => headed(groupKey) && sections.isGroupCollapsed(groupKey),
-    [headed, sections.isGroupCollapsed]
+    (groupKey: string) =>
+      headed(groupKey) && !(board && boardNarrow) && sections.isGroupCollapsed(groupKey),
+    [headed, board, boardNarrow, sections.isGroupCollapsed]
   );
   /** Whether any group on screen can fold. */
   const foldable = grouped || groups.some((g) => g.key === LATER_REPEATS_KEY);
@@ -485,6 +489,7 @@ const TaskListBody = memo(
    * selecting never needs a mode to be entered first.
    */
   const pressRow = (id: string, groupKey?: string) => {
+    setPickedEmpty(false);
     closeOpenSwipeRow();
     claimKeyboard();
     setFoldStop(null);
@@ -534,7 +539,12 @@ const TaskListBody = memo(
       ),
     [groups, isFolded]
   );
-  const cursor = !onFoldStop && anchorId && navIds.includes(anchorId) ? anchorId : null;
+  // A narrow board's column picked from its strip that has no cards to put the
+  // cursor on: the cursor is off the board until it moves, rather than left on
+  // a card in a column out of sight.
+  const [pickedEmpty, setPickedEmpty] = useState(false);
+  const cursor =
+    !onFoldStop && !pickedEmpty && anchorId && navIds.includes(anchorId) ? anchorId : null;
   // The cursor leaves a header when it lands on a task by any other route.
   useEffect(() => setFoldStop(null), [anchorId]);
   /** The cursor's places, with folded groups' headers among the tasks; see ListStop. */
@@ -570,6 +580,7 @@ const TaskListBody = memo(
   /** Puts the cursor on a stop: a task as `moveCursor` does, or a folded group's header. */
   const moveToStop = (stop: ListStop | undefined) => {
     if (!stop) return;
+    setPickedEmpty(false);
     if (stop.taskId) {
       setFoldStop(null);
       setCursorGroup(stop.groupKey);
@@ -578,6 +589,16 @@ const TaskListBody = memo(
     }
     clearSelection();
     setFoldStop(stop.groupKey);
+  };
+  /** A column picked from a narrow board's strip: the cursor goes to its first card, so keys act on what is shown. */
+  const pickColumn = (key: string) => {
+    // A phone has no keyboard cursor to bring along.
+    if (!DESKTOP_UI) return;
+    const stop = stops.find((s) => s.groupKey === key);
+    if (stop) return moveToStop(stop);
+    clearSelection();
+    setFoldStop(null);
+    setPickedEmpty(true);
   };
   // On a board ↑ and ↓ stay in the cursor's column, which sits beside the next one, not above it.
   const stepStopBy = (delta: number) =>
@@ -1085,6 +1106,7 @@ const TaskListBody = memo(
             onPress={() =>
               live.current.selectionMode ? live.current.toggleSelected(task.id) : live.current.openTask(task.id)
             }
+            onLongPress={drag}
             onToggleComplete={() => live.current.toggleComplete(task.id)}
             onToday={() => live.current.scheduleToday(task.id)}
             onLater={() => live.current.snoozeTask(task.id)}
@@ -1306,6 +1328,9 @@ const TaskListBody = memo(
             cursorColumn={onFoldStop ? foldStop : null}
             emptyText="Nothing here. Nice work."
             bottomInset={FLOATING_TAB_BAR && !wide ? bottomChrome : DESKTOP_UI ? 0 : 96}
+            refreshControl={refreshControl}
+            onPickColumn={pickColumn}
+            onNarrowChange={setBoardNarrow}
           />
         ) : (
         <VirtualTaskList
