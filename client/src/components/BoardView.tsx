@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Platform, Pressable, ScrollView, Text, TextInput, View, type ViewToken } from 'react-native';
 import { makeStyles } from '../theme/styles';
 import { fonts } from '../theme/typography';
@@ -43,8 +43,15 @@ interface Props {
   /** Adds a task titled `text` in this column, which says what it starts with. */
   onAdd: (column: BoardColumn, text: string) => void;
   dragEnabled: boolean;
+  /**
+   * Whether this board's screen is the one in front. A visited view stays
+   * mounted behind the others, and only the board on screen takes drops.
+   */
+  active: boolean;
   /** The keyboard's cursor, scrolled into sight when it moves onto a card that isn't. */
   revealTaskId?: string | null;
+  /** The column of the cursor's card, which a task under two tags has two of. */
+  revealGroupKey?: string | null;
   /** The column the cursor is in, when it is on a folded column rather than a card. */
   cursorColumn?: string | null;
   emptyText: string;
@@ -72,11 +79,17 @@ export default function BoardView({
   onReorder,
   onAdd,
   dragEnabled,
+  active,
   revealTaskId,
+  revealGroupKey,
   cursorColumn,
   emptyText,
 }: Props) {
   const styles = useStyles();
+  // Two views can draw the same columns and cards, so every target is named
+  // within this board, or one view's would replace the other's.
+  const scopeId = useId();
+  const scope = useMemo(() => ({ id: scopeId, active }), [scopeId, active]);
   const boardRef = useRef<ScrollView>(null);
   const columnX = useRef(new Map<string, { x: number; width: number }>()).current;
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
@@ -112,7 +125,7 @@ export default function BoardView({
 
   // The cursor's column, brought into sight when the keyboard moves it there.
   const revealColumn =
-    cursorColumn ?? (revealTaskId ? columns.find((c) => c.tasks.some((t) => t.id === revealTaskId))?.key : undefined);
+    cursorColumn ?? revealGroupKey ?? (revealTaskId ? columns.find((c) => c.tasks.some((t) => t.id === revealTaskId))?.key : undefined);
   useEffect(() => {
     if (!revealColumn) return;
     const at = columnX.get(revealColumn);
@@ -128,6 +141,7 @@ export default function BoardView({
   const rootRef = useClickAfterDragSwallowed();
 
   return (
+    <BoardScope.Provider value={scope}>
     <NextCardProvider columns={columns}>
     <View
       ref={rootRef}
@@ -171,7 +185,7 @@ export default function BoardView({
                   onDrop={dropInto}
                   onAdd={onAdd}
                   dragEnabled={dragEnabled}
-                  revealTaskId={revealTaskId}
+                  revealTaskId={!revealGroupKey || revealGroupKey === column.key ? revealTaskId : null}
                   clipTo={boardRef as unknown as React.RefObject<Measurable | null>}
                 />
               )}
@@ -182,6 +196,7 @@ export default function BoardView({
       {!hasCards && <Text style={styles.empty}>{emptyText}</Text>}
     </View>
     </NextCardProvider>
+    </BoardScope.Provider>
   );
 }
 
@@ -261,10 +276,11 @@ function Column({
   const completed = column.key === COMPLETED_KEY;
 
   // Behind the cards, so a drop below the last one, or into an empty column, lands at the end.
+  const scope = useContext(BoardScope);
   const { ref, onLayout, isOver } = useDropTarget(
-    `board/column:${column.key}`,
+    `board/${scope.id}/column:${column.key}`,
     (payload) => onDrop(payload, column.key, null),
-    dragEnabled,
+    dragEnabled && scope.active,
     clipTo
   );
 
@@ -273,12 +289,33 @@ function Column({
   const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken<Task>[] }) => {
     viewable.current = new Set(viewableItems.map((v) => v.item.id));
   }).current;
+  // A card past the rows the list has measured can't be scrolled to by index
+  // yet. Jump by the average card height instead, and try again once the cards
+  // around it have rendered; the request is kept until an attempt lands.
+  const revealRequest = useRef<{ index: number; viewPosition: number; animated: boolean } | null>(null);
+  const revealTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retryReveal = useCallback(() => {
+    revealTimer.current = null;
+    if (!revealRequest.current) return;
+    listRef.current?.scrollToIndex(revealRequest.current);
+    // A failed attempt synchronously schedules another pass after measurement.
+    if (revealTimer.current === null) revealRequest.current = null;
+  }, []);
+  useEffect(
+    () => () => {
+      if (revealTimer.current !== null) clearTimeout(revealTimer.current);
+    },
+    []
+  );
   useEffect(() => {
     if (!revealTaskId || viewable.current.has(revealTaskId)) return;
     const index = column.tasks.findIndex((t) => t.id === revealTaskId);
     if (index === -1) return;
-    listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
-  }, [revealTaskId, column.tasks]);
+    if (revealTimer.current !== null) clearTimeout(revealTimer.current);
+    revealTimer.current = null;
+    revealRequest.current = { index, viewPosition: 0.5, animated: false };
+    retryReveal();
+  }, [revealTaskId, column.tasks, retryReveal]);
 
   const renderItem = useCallback(
     ({ item }: { item: Task }) => (
@@ -322,7 +359,12 @@ function Column({
           contentContainerStyle={styles.cards}
           onViewableItemsChanged={onViewableItemsChanged}
           viewabilityConfig={VIEWABILITY}
-          onScrollToIndexFailed={() => undefined}
+          onScrollToIndexFailed={({ averageItemLength, index }) => {
+            listRef.current?.scrollToOffset({ offset: averageItemLength * index, animated: false });
+            if (revealRequest.current && revealTimer.current === null) {
+              revealTimer.current = setTimeout(retryReveal, 50);
+            }
+          }}
           extraData={revealTaskId}
           ListFooterComponent={
             column.prefill ? <AddCard onAdd={(text) => onAdd(column, text)} /> : null
@@ -353,10 +395,11 @@ function FoldedColumn({
   const styles = useStyles();
   const accent = useAccent();
   const { dragging, takes } = useColumnTakesDrag(column.key, accepts);
+  const scope = useContext(BoardScope);
   const { ref, onLayout, isOver } = useDropTarget(
-    `board/column:${column.key}`,
+    `board/${scope.id}/column:${column.key}`,
     (payload) => onDrop(payload, column.key, null),
-    true,
+    scope.active,
     clipTo
   );
   return (
@@ -426,14 +469,15 @@ const BoardCard = memo(function BoardCard({
   const isSource = useDragSource(task.id);
 
   const after = (point: Point, r: Rect) => point.y > r.y + r.height / 2;
+  const scope = useContext(BoardScope);
   const target = useDropTarget(
-    `board/card:${groupKey}:${task.id}`,
+    `board/${scope.id}/card:${groupKey}:${task.id}`,
     (dropped, point, r) => {
       if (after(point, r)) {
         onDrop(dropped, groupKey, nextIdRef.current);
       } else onDrop(dropped, groupKey, task.id);
     },
-    dragEnabled && !completed,
+    dragEnabled && !completed && scope.active,
     clipTo
   );
   // The card after this one, for a drop on this card's lower half. Read at drop time.
@@ -469,6 +513,9 @@ const BoardCard = memo(function BoardCard({
     </View>
   );
 });
+
+/** Which board a target belongs to, and whether that board is the one on screen. */
+const BoardScope = React.createContext<{ id: string; active: boolean }>({ id: '', active: true });
 
 /**
  * The id of the card after `taskId` in its column, which a drop on its lower

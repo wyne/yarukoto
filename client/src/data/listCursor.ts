@@ -42,7 +42,13 @@ export interface ListStop {
  */
 export function listStops(
   groups: readonly { key: string; tasks: readonly { id: string }[] }[],
-  isFolded: (groupKey: string) => boolean
+  isFolded: (groupKey: string) => boolean,
+  /**
+   * A stop for every card, as on a board. A list stops once at a task listed
+   * under two tags; a board draws a card in each column, and each card is a
+   * place the cursor can be.
+   */
+  everyCard = false
 ): ListStop[] {
   const seen = new Set<string>();
   const stops: ListStop[] = [];
@@ -53,12 +59,21 @@ export function listStops(
       continue;
     }
     for (const task of group.tasks) {
-      if (seen.has(task.id)) continue;
+      if (!everyCard && seen.has(task.id)) continue;
       seen.add(task.id);
       stops.push({ taskId: task.id, groupKey: group.key });
     }
   }
   return stops;
+}
+
+/**
+ * The stop for task `taskId`: the one in `groupKey` when it has one there, as
+ * the card the cursor was put on, or else its first. -1 when it has none.
+ */
+export function cardStop(stops: readonly ListStop[], taskId: string, groupKey: string | null): number {
+  const exact = groupKey === null ? -1 : stops.findIndex((s) => s.taskId === taskId && s.groupKey === groupKey);
+  return exact !== -1 ? exact : stops.findIndex((s) => s.taskId === taskId);
 }
 
 /** Where `stepCursor` would go, by index into the stops. -1 for nowhere. */

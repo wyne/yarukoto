@@ -53,7 +53,7 @@ import { useGroupDrop } from '../components/useGroupDrop';
 import BoardView from '../components/BoardView';
 import { showAddedNotice } from '../navigation/addedNotice';
 import { taskHome } from '../navigation/showTask';
-import { type ListStop, columnJump, columnStep, groupStop, listStops, rangeBetween, stepCursor, stepStop } from '../data/listCursor';
+import { type ListStop, cardStop, columnJump, columnStep, groupStop, listStops, rangeBetween, stepCursor, stepStop } from '../data/listCursor';
 import TaskRow from '../components/TaskRow';
 import ListKeys from '../components/ListKeys';
 import {
@@ -127,7 +127,7 @@ const sameFilter = (a?: TaskListFilter, b?: TaskListFilter) =>
   a === b || (!!a && !!b && a.type === b.type && a.value === b.value && a.label === b.label);
 
 const TaskListBody = memo(
-  function TaskListBody({ mode, filter, detail, selection }: BodyProps) {
+  function TaskListBody({ mode, filter, detail, selection, focused }: BodyProps) {
   const colors = useColors();
   const styles = useStyles();
   const accent = useAccent();
@@ -177,6 +177,12 @@ const TaskListBody = memo(
    * clears it.
    */
   const [foldStop, setFoldStop] = useState<string | null>(null);
+  /**
+   * The column the cursor's card is in, on a board. A task with two tags is a
+   * card in both tag columns, and the cursor is on one of them; anywhere it
+   * no longer fits, the task's first card stands in.
+   */
+  const [cursorGroup, setCursorGroup] = useState<string | null>(null);
   /**
    * How far ahead Today looks. Past one day it is sectioned by day, and those
    * sections stand in for Group by, which is set aside rather than changed so
@@ -355,18 +361,24 @@ const TaskListBody = memo(
   /**
    * Drawn as a board: chosen for this view, and on a desktop, whose window has
    * the width for columns side by side. A phone shows the same view as a list.
+   * A server that no longer advertises boards gets the list, whose controls are
+   * all still there; the chosen layout stays saved for when support returns.
    */
-  const board = DESKTOP_UI && layoutOf(options) === 'board';
+  const canBoard = DESKTOP_UI && supportsFeature('boardLayout');
+  const board = canBoard && layoutOf(options) === 'board';
   /**
    * The empty columns a board keeps, so there is somewhere to drop into: the
-   * lists this view can hold, and Inbox when it can hold unfiled tasks.
+   * lists this view can hold, and Inbox when it can hold unfiled tasks. Inbox
+   * holds only unfiled tasks, so a list column there would lose every card
+   * dropped or added into it.
    */
   const keepEmpty = useMemo((): EmptyGroups | undefined => {
     if (!board) return undefined;
+    if (untriagedOnly) return { lists: [], inbox: true };
     if (filter?.type === 'list') return { lists: state.lists.filter((l) => l.id === filter.value), inbox: false };
     if (filter?.type === 'folder') return { lists: folderLists, inbox: false };
     return { lists: state.lists, inbox: true };
-  }, [board, filter, state.lists, folderLists]);
+  }, [board, untriagedOnly, filter, state.lists, folderLists]);
   const groups = useMemo(() => {
     // Today only ever holds what is due soon, so there is nothing to set aside.
     const { soon, later } = mode === 'today' ? { soon: active, later: [] } : splitLaterRepeats(active, now);
@@ -458,10 +470,11 @@ const TaskListBody = memo(
    * task and makes it the new anchor. Matches how a file list behaves, and means
    * selecting never needs a mode to be entered first.
    */
-  const pressRow = (id: string) => {
+  const pressRow = (id: string, groupKey?: string) => {
     closeOpenSwipeRow();
     claimKeyboard();
     setFoldStop(null);
+    setCursorGroup(groupKey ?? null);
     if (!DESKTOP_UI) {
       if (selectionMode) return toggleSelected(id);
       setAnchor(id);
@@ -512,13 +525,13 @@ const TaskListBody = memo(
   useEffect(() => setFoldStop(null), [anchorId]);
   /** The cursor's places, with folded groups' headers among the tasks; see ListStop. */
   const stops = useMemo(
-    () => listStops(groups, isFolded),
-    [groups, isFolded]
+    () => listStops(groups, isFolded, board),
+    [groups, isFolded, board]
   );
   const stopAt = onFoldStop
     ? stops.findIndex((s) => s.taskId === null && s.groupKey === foldStop)
     : cursor
-      ? stops.findIndex((s) => s.taskId === cursor)
+      ? cardStop(stops, cursor, board ? cursorGroup : null)
       : -1;
   // The selection is held above the screen, so only what this view shows of it
   // counts: a key must never act on a task you can't see.
@@ -545,6 +558,7 @@ const TaskListBody = memo(
     if (!stop) return;
     if (stop.taskId) {
       setFoldStop(null);
+      setCursorGroup(stop.groupKey);
       moveCursor(stop.taskId);
       return;
     }
@@ -848,6 +862,8 @@ const TaskListBody = memo(
       actOnTargets(() =>
         handleReorder(to.key, [...remaining, ...moving], { id, prevId: remaining[remaining.length - 1] ?? null, nextId: null }, from)
       );
+      // The cursor goes with the card, so the same key moves it on again.
+      setCursorGroup(to.key);
       return;
     }
   };
@@ -946,9 +962,10 @@ const TaskListBody = memo(
   const changeViewOptions = (requested: ViewOptions) => {
     // A board is columns of groups, so it needs a grouping. Turning one on in an
     // ungrouped view groups it by priority, whose columns all take a drop; picking
-    // None in a board goes back to the list, since there would be one column.
+    // None in a board goes back to the list, since there would be one column. Where
+    // boards aren't offered the saved layout is left alone for when they return.
     let next = requested;
-    if (!byDay && layoutOf(next) === 'board' && next.groupBy === 'none') {
+    if (canBoard && !byDay && layoutOf(next) === 'board' && next.groupBy === 'none') {
       next = layoutOf(options) === 'board' && options.groupBy !== 'none'
         ? { ...next, layout: 'list' }
         : { ...next, groupBy: 'priority' };
@@ -980,7 +997,6 @@ const TaskListBody = memo(
   useCommand('sortByTag', sortBy('tag'), true, options.sortBy === 'tag');
   useCommand('sortByPriority', sortBy('priority'), true, options.sortBy === 'priority');
   /** Whether this window and the server can both have a board. */
-  const canBoard = DESKTOP_UI && supportsFeature('boardLayout');
   const setLayout = (layout: ViewLayout) => () => changeViewOptions({ ...options, layout });
   useCommand('layoutList', setLayout('list'), canBoard, !board);
   useCommand('layoutBoard', setLayout('board'), canBoard, board);
@@ -1034,7 +1050,10 @@ const TaskListBody = memo(
       // being the task that is open.
       return (openTaskId === id ? ROW_HIGHLIGHTED : 0) | (selectedIds.includes(id) ? ROW_SELECTED : 0);
     }
-    const lit = highlighted(id);
+    // On a board the cursor's tint is on its own card, not on the task's card
+    // under another tag.
+    const elsewhere = board && id === cursor && stops[stopAt]?.groupKey !== groupKey;
+    const lit = elsewhere ? isSelected(id) : highlighted(id);
     return (
       (lit ? ROW_HIGHLIGHTED : 0) |
       (isSelected(id) ? ROW_SELECTED : 0) |
@@ -1091,7 +1110,7 @@ const TaskListBody = memo(
               groupByDimension === 'tag' && groupKey.startsWith('tag:') ? groupKey.slice(4) : filterHideTag
             }
             selected={selected}
-            onPress={() => live.current.pressRow(task.id)}
+            onPress={() => live.current.pressRow(task.id, asCard ? groupKey : undefined)}
             onLongPress={drag}
             onToggleComplete={() => live.current.toggleComplete(task.id)}
             onToday={() => live.current.scheduleToday(task.id)}
@@ -1273,7 +1292,9 @@ const TaskListBody = memo(
             onReorder={handleReorder}
             onAdd={addInColumn}
             dragEnabled={canReorder}
+            active={focused}
             revealTaskId={cursor}
+            revealGroupKey={stops[stopAt]?.groupKey ?? null}
             cursorColumn={onFoldStop ? foldStop : null}
             emptyText="Nothing here. Nice work."
           />

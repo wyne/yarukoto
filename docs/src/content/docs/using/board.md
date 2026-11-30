@@ -29,7 +29,7 @@ recent enough to keep the layout; with an older one, the option doesn't appear.
   reminders depend on its date; the task's own button for clearing the date says what will go.
 
 Grouped by tag, a board shows the tags you already use. Empty lists still get a column, so you
-can drag into them.
+can drag into them, except in Inbox, which only holds tasks that aren't in a list yet.
 
 ## Keyboard
 

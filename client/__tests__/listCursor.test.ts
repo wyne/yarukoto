@@ -1,4 +1,4 @@
-import { columnJump, columnStep, groupStop, listStops, rangeBetween, stepCursor, stepStop } from '../src/data/listCursor';
+import { cardStop, columnJump, columnStep, groupStop, listStops, rangeBetween, stepCursor, stepStop } from '../src/data/listCursor';
 
 const ids = ['a', 'b', 'c', 'd'];
 
@@ -109,5 +109,35 @@ describe('board columns', () => {
     expect(columnJump(stops, 0, -1)).toBe(-1);
     expect(columnJump([], 0, 1)).toBe(-1);
     expect(columnJump(stops, -1, 1)).toBe(0);
+  });
+});
+
+describe('a task under two tags on a board', () => {
+  const groups = [
+    { key: 'tag:alpha', tasks: [{ id: 'both' }, { id: 'a' }] },
+    { key: 'tag:beta', tasks: [{ id: 'both' }] },
+  ];
+  const open = () => false;
+
+  test('the list stops at it once', () => {
+    expect(listStops(groups, open).map((s) => s.groupKey)).toEqual(['tag:alpha', 'tag:alpha']);
+  });
+
+  test('the board stops at each of its cards, so l reaches the second column', () => {
+    const stops = listStops(groups, open, true);
+    expect(stops).toEqual([
+      { taskId: 'both', groupKey: 'tag:alpha' },
+      { taskId: 'a', groupKey: 'tag:alpha' },
+      { taskId: 'both', groupKey: 'tag:beta' },
+    ]);
+    expect(columnJump(stops, 1, 1)).toBe(2);
+  });
+
+  test('the cursor resolves to the card it was put on, or the first when that column lost it', () => {
+    const stops = listStops(groups, open, true);
+    expect(cardStop(stops, 'both', 'tag:beta')).toBe(2);
+    expect(cardStop(stops, 'both', 'tag:gone')).toBe(0);
+    expect(cardStop(stops, 'both', null)).toBe(0);
+    expect(cardStop(stops, 'missing', 'tag:beta')).toBe(-1);
   });
 });
