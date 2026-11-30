@@ -30,6 +30,7 @@ import {
   ViewLayout,
   ViewOptions,
   boardColumns,
+  resolveLayoutChange,
   groupByDay,
   layoutOf,
   LATER_REPEATS_KEY,
@@ -370,6 +371,12 @@ const TaskListBody = memo(
   // device that doesn't offer columns, and then the list is drawn; the saved
   // layout is kept for when the view is grouped again.
   const board = canBoard && layoutOf(options) === 'board' && (byDay || options.groupBy !== 'none');
+  /** The layout on screen, which the options sheet shows rather than the one saved. */
+  const shownLayout: ViewLayout = board ? 'board' : 'list';
+  const shownOptions = useMemo(
+    () => (canBoard && layoutOf(options) !== shownLayout ? { ...options, layout: shownLayout } : options),
+    [canBoard, options, shownLayout]
+  );
   /**
    * The empty columns a board keeps, so there is somewhere to drop into: the
    * lists this view can hold, and Inbox when it can hold unfiled tasks. Inbox
@@ -966,16 +973,9 @@ const TaskListBody = memo(
 
   /** What choosing in Group & sort does, for the sheet and for View ▸ Group By / Sort By alike. */
   const changeViewOptions = (requested: ViewOptions) => {
-    // A board is columns of groups, so it needs a grouping. Turning one on in an
-    // ungrouped view groups it by priority, whose columns all take a drop; picking
-    // None in a board goes back to the list, since there would be one column. Where
-    // boards aren't offered the saved layout is left alone for when they return.
-    let next = requested;
-    if (canBoard && !byDay && layoutOf(next) === 'board' && next.groupBy === 'none') {
-      next = layoutOf(options) === 'board' && options.groupBy !== 'none'
-        ? { ...next, layout: 'list' }
-        : { ...next, groupBy: 'priority' };
-    }
+    // Where columns are offered, what a change means for the layout is settled
+    // by resolveLayoutChange; elsewhere the saved layout passes through as is.
+    const next = canBoard ? resolveLayoutChange(requested, options, shownLayout, byDay) : requested;
     if (
       next.groupBy === options.groupBy &&
       next.sortBy === options.sortBy &&
@@ -989,8 +989,8 @@ const TaskListBody = memo(
     // or persist. A new grouping dimension gets a clean expanded view.
     if (next.groupBy !== options.groupBy) sections.expandAllGroups();
   };
-  const groupBy = (value: GroupBy) => () => changeViewOptions({ ...options, groupBy: value });
-  const sortBy = (value: SortBy) => () => changeViewOptions({ ...options, sortBy: value });
+  const groupBy = (value: GroupBy) => () => changeViewOptions({ ...shownOptions, groupBy: value });
+  const sortBy = (value: SortBy) => () => changeViewOptions({ ...shownOptions, sortBy: value });
   // Day sections are the grouping while Today covers several days.
   useCommand('groupByNone', groupBy('none'), !byDay, options.groupBy === 'none');
   useCommand('groupByList', groupBy('list'), !byDay, options.groupBy === 'list');
@@ -1003,7 +1003,7 @@ const TaskListBody = memo(
   useCommand('sortByTag', sortBy('tag'), true, options.sortBy === 'tag');
   useCommand('sortByPriority', sortBy('priority'), true, options.sortBy === 'priority');
   /** Whether this window and the server can both have a board. */
-  const setLayout = (layout: ViewLayout) => () => changeViewOptions({ ...options, layout });
+  const setLayout = (layout: ViewLayout) => () => changeViewOptions({ ...shownOptions, layout });
   useCommand('layoutList', setLayout('list'), canBoard, !board);
   useCommand('layoutBoard', setLayout('board'), canBoard, board);
 
@@ -1383,7 +1383,7 @@ const TaskListBody = memo(
       <ViewOptionsSheet
         visible={optionsOpen}
         onClose={() => setOptionsOpen(false)}
-        value={options}
+        value={shownOptions}
         onChange={changeViewOptions}
         onRestore={restoreSort}
         anchor={optionsAnchor}

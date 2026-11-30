@@ -16,6 +16,7 @@ import {
   hasArrangement,
   LATER_REPEATS_KEY,
   laterRepeatsGroup,
+  resolveLayoutChange,
   splitLaterRepeats,
   sortLabel,
   sortTasks,
@@ -340,5 +341,53 @@ describe('columnDrop', () => {
     expect(groupDropPatch(open, OUTSIDE_KEY, 'tag:home', 'tag', at)).toEqual({ tags: ['dev', 'home'] });
     expect(groupDropPatch(open, OUTSIDE_KEY, UNTAGGED_KEY, 'tag', at)).toBeNull();
     expect(groupDropPatch(task('u'), OUTSIDE_KEY, UNTAGGED_KEY, 'tag', at)).toEqual({ tags: [] });
+  });
+});
+
+describe('resolveLayoutChange', () => {
+  const ungroupedColumns = options({ layout: 'board', groupBy: 'none' });
+
+  test('choosing Columns in an ungrouped view groups it by priority', () => {
+    const saved = options({ groupBy: 'none' });
+    expect(resolveLayoutChange({ ...saved, layout: 'board' }, saved, 'list', false)).toEqual({
+      ...saved,
+      layout: 'board',
+      groupBy: 'priority',
+    });
+  });
+
+  test('picking None in columns goes back to the list', () => {
+    const saved = options({ layout: 'board', groupBy: 'tag' });
+    expect(resolveLayoutChange({ ...saved, groupBy: 'none' }, saved, 'board', false)).toEqual({
+      ...saved,
+      groupBy: 'none',
+      layout: 'list',
+    });
+  });
+
+  test('a sort edit on Columns saved with no grouping keeps the saved layout and the grouping', () => {
+    // The sheet shows List here, so the edit hands List back.
+    const requested = { ...ungroupedColumns, layout: 'list' as const, sortBy: 'title' as const };
+    expect(resolveLayoutChange(requested, ungroupedColumns, 'list', false)).toEqual({
+      ...ungroupedColumns,
+      sortBy: 'title',
+    });
+  });
+
+  test('choosing Columns there groups it, since Columns is what the person picked', () => {
+    const requested = { ...ungroupedColumns, layout: 'board' as const };
+    expect(resolveLayoutChange(requested, ungroupedColumns, 'list', false).groupBy).toBe('priority');
+  });
+
+  test('a view with no layout chosen gets none written by an unrelated edit', () => {
+    const saved = options({});
+    const result = resolveLayoutChange({ ...saved, layout: 'list', sortBy: 'date' }, saved, 'list', false);
+    expect('layout' in result).toBe(false);
+    expect(result.sortBy).toBe('date');
+  });
+
+  test('a multi-day Agenda is grouped by its days, so None leaves the layout alone', () => {
+    const saved = options({ layout: 'board', groupBy: 'none' });
+    expect(resolveLayoutChange({ ...saved, sortBy: 'title' }, saved, 'board', true)).toEqual({ ...saved, sortBy: 'title' });
   });
 });
