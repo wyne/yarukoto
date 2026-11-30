@@ -18,6 +18,9 @@ export const BOARD_COLUMN_WIDTH = 280;
 /** A folded column: wide enough for its count and its name written down the side. */
 const FOLDED_WIDTH = 40;
 const COLUMN_GAP = 12;
+/** How much of a folded strip its name may run down before it is cut short. */
+const FOLDED_LABEL_RUN = 180;
+const FOLDED_LABEL_LINE = 16;
 
 interface Props {
   columns: BoardColumn[];
@@ -417,12 +420,14 @@ function FoldedColumn({
         isOver && takes && { borderColor: accent },
       ]}
     >
-      <Text style={styles.count}>{column.tasks.length}</Text>
+      <Text style={[styles.count, styles.foldedCount]}>{column.tasks.length}</Text>
       {!!column.color && <View style={[styles.swatch, { backgroundColor: column.color }]} />}
       <View style={styles.foldedLabelWrap}>
-        <Text style={[styles.label, styles.foldedLabel]} numberOfLines={1}>
-          {column.label}
-        </Text>
+        <View style={styles.foldedLabel}>
+          <Text style={[styles.label, styles.foldedLabelText]} numberOfLines={1}>
+            {column.label}
+          </Text>
+        </View>
       </View>
     </Pressable>
   );
@@ -697,15 +702,31 @@ const useStyles = makeStyles((c) => ({
   foldedCurrent: {
     backgroundColor: c.selectedRowBg,
   },
+  /**
+   * The strip's name, written down the side from just under the count. The
+   * label is laid out across, centred on this box, and turned a quarter: its
+   * start then sits at the box's top, where the column's name would be.
+   */
   foldedLabelWrap: {
     width: FOLDED_WIDTH,
-    height: 200,
-    alignItems: 'center',
-    justifyContent: 'flex-start',
+    height: FOLDED_LABEL_RUN,
   },
   foldedLabel: {
-    width: 200,
-    transform: [{ rotate: '90deg' }, { translateX: 92 }],
+    position: 'absolute',
+    width: FOLDED_LABEL_RUN,
+    height: FOLDED_LABEL_LINE,
+    left: (FOLDED_WIDTH - FOLDED_LABEL_RUN) / 2,
+    top: (FOLDED_LABEL_RUN - FOLDED_LABEL_LINE) / 2,
+    justifyContent: 'center',
+    transform: [{ rotate: '90deg' }],
+  },
+  foldedLabelText: {
+    flexShrink: 0,
+    lineHeight: FOLDED_LABEL_LINE,
+  },
+  /** In a column's header the count pushes the chevron over; in a strip it stays its own size. */
+  foldedCount: {
+    flex: 0,
   },
   add: {
     flexDirection: 'row',
