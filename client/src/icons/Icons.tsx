@@ -511,3 +511,39 @@ export function IconRepeat({ size = 18, color: colorProp, strokeWidth = 1.6 }: I
     </Svg>
   );
 }
+
+/** Rows stacked down the page — the list layout. */
+export function IconRows({ size = 20, color: colorProp, strokeWidth = 1.7 }: IconProps) {
+  const c = useColors();
+  const color = colorProp ?? c.textTertiary;
+  return (
+    <Svg width={size} height={size} viewBox="0 0 20 20" fill="none">
+      <Rect x={3} y={3.5} width={14} height={5} rx={1.5} stroke={color} strokeWidth={strokeWidth} />
+      <Rect x={3} y={11.5} width={14} height={5} rx={1.5} stroke={color} strokeWidth={strokeWidth} />
+    </Svg>
+  );
+}
+
+/** A circle struck through — no grouping. */
+export function IconNone({ size = 20, color: colorProp, strokeWidth = 1.7 }: IconProps) {
+  const c = useColors();
+  const color = colorProp ?? c.textTertiary;
+  return (
+    <Svg width={size} height={size} viewBox="0 0 20 20" fill="none">
+      <Circle cx={10} cy={10} r={6.5} stroke={color} strokeWidth={strokeWidth} />
+      <Path d="M5.5 14.5l9-9" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+/** Lines shortening down the page beside a down arrow — ordered by title. */
+export function IconSortAlpha({ size = 20, color: colorProp, strokeWidth = 1.7 }: IconProps) {
+  const c = useColors();
+  const color = colorProp ?? c.textTertiary;
+  return (
+    <Svg width={size} height={size} viewBox="0 0 20 20" fill="none">
+      <Path d="M3 5h8M3 10h6M3 15h4" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" />
+      <Path d="M14.5 4v12M12 13.5l2.5 2.5 2.5-2.5" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
