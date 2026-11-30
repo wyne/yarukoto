@@ -1,6 +1,6 @@
 ---
 title: Columns layout
-description: Show a grouped view as columns and drag tasks between them, on the web, the Mac and Windows.
+description: Show a grouped view as columns and drag tasks between them.
 ---
 
 A view grouped by list, priority, tag or due date can also be laid out in **columns**: one column
@@ -9,7 +9,7 @@ groups, so a task lands in the same place whether you look at it as a list or in
 
 ## Turning it on
 
-Click the view options button at the top right of the list and choose **Columns** under **Layout**,
+Tap or click the view options button at the top right of the list and choose **Columns** under **Layout**,
 or use **View ▸ Layout ▸ Columns** in the Mac menu bar, or type **columns** in the command menu
 (⌘K). A view that wasn't grouped is grouped by priority when it switches to columns. Choosing
 **None** for grouping goes back to the list.
@@ -32,6 +32,15 @@ recent enough to keep the layout; with an older one, the option doesn't appear.
 Grouped by tag, the columns are the tags you already use, and a task with two tags has a card in
 each. Empty lists still get a column, so you can drag into them, except in Inbox, which only holds
 tasks that aren't in a list yet.
+
+## On a phone or a narrow window
+
+When there isn't room for two columns side by side, the view shows one column at a time. A row of
+column names, each with its count, sits under the header: tap a name to show that column.
+
+To move a task to another column, hold its card until it lifts, then drag it onto a column's name
+in that row. It lands at the end of the column, with the same effect as a drop on a wide screen,
+including **Completed**. Dragging within the column on screen changes the order.
 
 ## Keyboard
 
