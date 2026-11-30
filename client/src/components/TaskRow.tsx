@@ -72,6 +72,12 @@ interface Props {
    * selection the same way when the window's focus is in another pane.
    */
   muted?: boolean;
+  /**
+   * Drawn as a board card: the title gets the card's whole width and wraps, and
+   * the metadata goes on a line of its own below it. A card is too narrow to
+   * share one line between the two without cutting the title to a word.
+   */
+  stacked?: boolean;
   onPress: () => void;
   onLongPress?: (e: GestureResponderEvent) => void;
   onToggleComplete: () => void;
@@ -141,6 +147,7 @@ const TaskRowBody = memo(function TaskRowBody({
   handleGutter,
   active,
   muted,
+  stacked,
   onPress,
   onLongPress,
   onToggleComplete,
@@ -184,6 +191,56 @@ const TaskRowBody = memo(function TaskRowBody({
     requestAnimationFrame(onPress);
   };
 
+  const title = (
+    <View style={styles.titleRow}>
+      <Text style={[styles.title, task.completed && styles.titleCompleted]} numberOfLines={stacked ? 3 : 1}>
+        {task.title}
+      </Text>
+      {hasNotes && (
+        <View accessible accessibilityLabel="Has notes" style={styles.notesMeta}>
+          <IconNote size={13} color={colors.textTertiary} strokeWidth={1.6} />
+        </View>
+      )}
+    </View>
+  );
+  const meta = (dueLabel || showRest || tagCount > 0) && !task.completed && (
+    <View style={[styles.metaRow, stacked ? styles.metaRowStacked : leading ? styles.metaRowLeading : null]}>
+      {showRest && (
+        <Text style={[styles.metaMuted, styles.metaRest]} numberOfLines={1}>
+          {restParts.join(' · ')}
+        </Text>
+      )}
+      {tagCount > 0 && (
+        <View style={styles.tagCount}>
+          <IconTag size={12} color={colors.textTertiary} strokeWidth={1.7} />
+          <Text style={styles.metaMuted}>{tagCount}</Text>
+        </View>
+      )}
+      {dueLabel && !!task.repeat && (
+        <View accessible accessibilityLabel="Repeats" style={styles.repeatMeta}>
+          <IconRepeat size={12} color={overdue ? colors.priorityHigh : colors.textTertiary} strokeWidth={1.6} />
+        </View>
+      )}
+      {dueLabel && (
+        <Text style={[overdue ? styles.metaOverdue : styles.metaMuted, styles.metaDue]} numberOfLines={1}>
+          {dueLabel}
+        </Text>
+      )}
+    </View>
+  );
+  const trailing = (showStar || showBadge) && (
+    <>
+      {showStar && <IconStar size={14} color={colors.priorityHigh} />}
+      {showBadge && (
+        <View style={styles.badge}>
+          <Text style={styles.badgeText}>
+            {subtaskDone}/{task.subtasks.length}
+          </Text>
+        </View>
+      )}
+    </>
+  );
+
   const row = (
     <Pressable
       onPress={press}
@@ -200,6 +257,7 @@ const TaskRowBody = memo(function TaskRowBody({
           dragSource && { backgroundColor: colors.accentTintBg },
           task.completed && styles.rowCompleted,
           handleGutter && styles.rowHandleGutter,
+          stacked && styles.rowStacked,
           rowActive && (muted ? styles.rowActiveMuted : styles.rowActive),
           hovered && !selected && !dragSource && !rowActive ? styles.rowHovered : null,
         ];
@@ -229,48 +287,22 @@ const TaskRowBody = memo(function TaskRowBody({
         <TaskCheckbox completed={task.completed} priority={task.priority} onPress={onToggleComplete} />
       )}
       {leading}
-      <View style={styles.titleRow}>
-        <Text style={[styles.title, task.completed && styles.titleCompleted]} numberOfLines={1}>
-          {task.title}
-        </Text>
-        {hasNotes && (
-          <View accessible accessibilityLabel="Has notes" style={styles.notesMeta}>
-            <IconNote size={13} color={colors.textTertiary} strokeWidth={1.6} />
-          </View>
-        )}
-      </View>
-      {(dueLabel || showRest || tagCount > 0) && !task.completed && (
-        <View style={[styles.metaRow, leading ? styles.metaRowLeading : null]}>
-          {showRest && (
-            <Text style={[styles.metaMuted, styles.metaRest]} numberOfLines={1}>
-              {restParts.join(' · ')}
-            </Text>
-          )}
-          {tagCount > 0 && (
-            <View style={styles.tagCount}>
-              <IconTag size={12} color={colors.textTertiary} strokeWidth={1.7} />
-              <Text style={styles.metaMuted}>{tagCount}</Text>
+      {stacked ? (
+        <View style={styles.stack}>
+          {title}
+          {(meta || trailing) && (
+            <View style={styles.stackMeta}>
+              {meta}
+              {trailing}
             </View>
           )}
-          {dueLabel && !!task.repeat && (
-            <View accessible accessibilityLabel="Repeats" style={styles.repeatMeta}>
-              <IconRepeat size={12} color={overdue ? colors.priorityHigh : colors.textTertiary} strokeWidth={1.6} />
-            </View>
-          )}
-          {dueLabel && (
-            <Text style={[overdue ? styles.metaOverdue : styles.metaMuted, styles.metaDue]} numberOfLines={1}>
-              {dueLabel}
-            </Text>
-          )}
         </View>
-      )}
-      {showStar && <IconStar size={14} color={colors.priorityHigh} />}
-      {showBadge && (
-        <View style={styles.badge}>
-          <Text style={styles.badgeText}>
-            {subtaskDone}/{task.subtasks.length}
-          </Text>
-        </View>
+      ) : (
+        <>
+          {title}
+          {meta}
+          {trailing}
+        </>
       )}
       {(dragHandleProps || showHandle) && (
         <View
@@ -290,7 +322,9 @@ const TaskRowBody = memo(function TaskRowBody({
   // browsers lose it too: the gesture rides on gesture-handler's native
   // recognizers, and matching that feel against a browser's own scrolling is not
   // worth what the context menu already covers.
-  if (selectionMode || task.completed || Platform.OS === 'web') return row;
+  // A card never swipes: dragging it sideways is how it moves to the next
+  // column over, and a swipe would take that gesture first.
+  if (selectionMode || task.completed || stacked || Platform.OS === 'web') return row;
 
   return (
     <SwipeableRow onToday={onToday} onLater={onLater} onNextWeek={onNextWeek}>
@@ -336,6 +370,10 @@ const useStyles = makeStyles((c) => ({
    */
   rowHandleGutter: {
     paddingRight: 40,
+  },
+  /** A card's title can wrap, so the checkbox sits by its first line. */
+  rowStacked: {
+    alignItems: 'flex-start',
   },
   rowHovered: {
     backgroundColor: c.hoverBg,
@@ -394,6 +432,19 @@ const useStyles = makeStyles((c) => ({
    * anything, so the metadata's half of the row is measured against a width that
    * no longer exists. It gives up the difference rather than the title doing it.
    */
+  /** Under a card's title, the metadata has the card's width to itself. */
+  metaRowStacked: {
+    maxWidth: '100%',
+  },
+  stack: {
+    flex: 1,
+    gap: 4,
+  },
+  stackMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   metaRowLeading: {
     maxWidth: '34%',
   },

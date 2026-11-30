@@ -21,11 +21,18 @@ import { hapticSelect } from '../data/haptics';
 import { useSyncRefresh } from '../data/useSyncRefresh';
 import { DESKTOP_UI, FINE_POINTER, FLOATING_TAB_BAR, MAC_KEYS } from '../data/platform';
 import {
+  BoardColumn,
+  COMPLETED_KEY,
+  EmptyGroups,
   GroupBy,
   INBOX_GROUP_KEY,
   SortBy,
+  ViewLayout,
   ViewOptions,
+  boardColumns,
+  resolveLayoutChange,
   groupByDay,
+  layoutOf,
   LATER_REPEATS_KEY,
   groupTasks,
   laterRepeatsGroup,
@@ -44,9 +51,10 @@ import { showPalettePicker, useCommand } from '../navigation/MenuCommands';
 import { commandDef, formatShortcut } from '../navigation/commands';
 import { showKeyHint } from '../navigation/keyHint';
 import { useGroupDrop } from '../components/useGroupDrop';
+import BoardView from '../components/BoardView';
 import { showAddedNotice } from '../navigation/addedNotice';
 import { taskHome } from '../navigation/showTask';
-import { type ListStop, groupStop, listStops, rangeBetween, stepCursor, stepStop } from '../data/listCursor';
+import { type ListStop, cardStop, columnJump, columnStep, groupStop, listStops, rangeBetween, stepCursor, stepStop } from '../data/listCursor';
 import TaskRow from '../components/TaskRow';
 import ListKeys from '../components/ListKeys';
 import {
@@ -110,6 +118,9 @@ export default function TaskListScreen({ mode, filter }: Props) {
   return <TaskListBody mode={mode} filter={filter} detail={detail} selection={selection} focused={focused} />;
 }
 
+/** The date columns a one-day Agenda keeps when empty: what it holds is overdue or due today. */
+const AGENDA_DATE_COLUMNS = ['today'] as const;
+
 interface BodyProps extends Props {
   detail: ReturnType<typeof useDetail>;
   selection: ReturnType<typeof useSelection>;
@@ -120,7 +131,7 @@ const sameFilter = (a?: TaskListFilter, b?: TaskListFilter) =>
   a === b || (!!a && !!b && a.type === b.type && a.value === b.value && a.label === b.label);
 
 const TaskListBody = memo(
-  function TaskListBody({ mode, filter, detail, selection }: BodyProps) {
+  function TaskListBody({ mode, filter, detail, selection, focused }: BodyProps) {
   const colors = useColors();
   const styles = useStyles();
   const accent = useAccent();
@@ -142,6 +153,8 @@ const TaskListBody = memo(
     bulkUpdate,
     getViewOptions,
     setViewOptions,
+    supportsFeature,
+    addTaskFromQuickAdd,
   } = useTasks();
   const now = new Date();
 
@@ -169,6 +182,12 @@ const TaskListBody = memo(
    */
   const [foldStop, setFoldStop] = useState<string | null>(null);
   /**
+   * The column the cursor's card is in, on a board. A task with two tags is a
+   * card in both tag columns, and the cursor is on one of them; anywhere it
+   * no longer fits, the task's first card stands in.
+   */
+  const [cursorGroup, setCursorGroup] = useState<string | null>(null);
+  /**
    * How far ahead Today looks. Past one day it is sectioned by day, and those
    * sections stand in for Group by, which is set aside rather than changed so
    * it comes back with a one-day Today.
@@ -189,7 +208,6 @@ const TaskListBody = memo(
       setDaysMenuOpen(true);
     });
   };
-  const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   // Measured on press rather than on layout: the title's count can change width,
   // so a stale rect would tether the popover to where the button used to be.
@@ -198,7 +216,7 @@ const TaskListBody = memo(
   const openHeaderMenu = () => {
     headerMenuBtn.current?.measureInWindow((x, y, width, height) => {
       setOptionsAnchor({ x, y, width, height });
-      setHeaderMenuOpen(true);
+      setOptionsOpen(true);
     });
   };
   const enterSelectionMode = () => {
@@ -255,7 +273,6 @@ const TaskListBody = memo(
     listRef.current?.scrollToOffset({ offset: 0, animated: false });
     setSelectionMode(false);
     setSelectedIds((current) => current.length > 0 ? [] : current);
-    setHeaderMenuOpen(false);
     setOptionsOpen(false);
     setOptionsAnchor(null);
     setScheduleOpen(false);
@@ -343,14 +360,47 @@ const TaskListBody = memo(
     return { active: a, completed: c };
   }, [state.tasks, mode, filter, untriagedOnly, folderListIds, days]);
 
+  /**
+   * Drawn as a board: chosen for this view, and on a desktop, whose window has
+   * the width for columns side by side. A phone shows the same view as a list.
+   * A server that no longer advertises boards gets the list, whose controls are
+   * all still there; the chosen layout stays saved for when support returns.
+   */
+  const canBoard = DESKTOP_UI && supportsFeature('boardLayout');
+  // A board needs a grouping. None can arrive with Columns saved, chosen on a
+  // device that doesn't offer columns, and then the list is drawn; the saved
+  // layout is kept for when the view is grouped again.
+  const board = canBoard && layoutOf(options) === 'board' && (byDay || options.groupBy !== 'none');
+  /** The layout on screen, which the options sheet shows rather than the one saved. */
+  const shownLayout: ViewLayout = board ? 'board' : 'list';
+  const shownOptions = useMemo(
+    () => (canBoard && layoutOf(options) !== shownLayout ? { ...options, layout: shownLayout } : options),
+    [canBoard, options, shownLayout]
+  );
+  /**
+   * The empty columns a board keeps, so there is somewhere to drop into: the
+   * lists this view can hold, and Inbox when it can hold unfiled tasks. Inbox
+   * holds only unfiled tasks, so a list column there would lose every card
+   * dropped or added into it.
+   */
+  const keepEmpty = useMemo((): EmptyGroups | undefined => {
+    if (!board) return undefined;
+    if (untriagedOnly) return { lists: [], inbox: true };
+    if (filter?.type === 'list') return { lists: state.lists.filter((l) => l.id === filter.value), inbox: false };
+    if (filter?.type === 'folder') return { lists: folderLists, inbox: false };
+    // A one-day Agenda holds what is due by today, so a Tomorrow or No date
+    // column would hide every card dropped into it.
+    if (mode === 'today') return { lists: state.lists, inbox: true, dates: AGENDA_DATE_COLUMNS };
+    return { lists: state.lists, inbox: true };
+  }, [board, untriagedOnly, filter, mode, state.lists, folderLists]);
   const groups = useMemo(() => {
     // Today only ever holds what is due soon, so there is nothing to set aside.
     const { soon, later } = mode === 'today' ? { soon: active, later: [] } : splitLaterRepeats(active, now);
     const main = byDay
       ? groupByDay(soon, options, now, days)
-      : groupTasks(soon, options, { lists: state.lists, folders: state.folders, now });
+      : groupTasks(soon, options, { lists: state.lists, folders: state.folders, now }, keepEmpty);
     return [...main, ...laterRepeatsGroup(later)];
-  }, [active, mode, options, state.lists, state.folders, byDay, days]);
+  }, [active, mode, options, state.lists, state.folders, byDay, days, keepEmpty]);
   /** The dimension the rows are grouped by, which day sections set aside. */
   const groupDimension: GroupBy = byDay ? 'none' : options.groupBy;
   const grouped = byDay || options.groupBy !== 'none';
@@ -434,10 +484,11 @@ const TaskListBody = memo(
    * task and makes it the new anchor. Matches how a file list behaves, and means
    * selecting never needs a mode to be entered first.
    */
-  const pressRow = (id: string) => {
+  const pressRow = (id: string, groupKey?: string) => {
     closeOpenSwipeRow();
     claimKeyboard();
     setFoldStop(null);
+    setCursorGroup(groupKey ?? null);
     if (!DESKTOP_UI) {
       if (selectionMode) return toggleSelected(id);
       setAnchor(id);
@@ -488,13 +539,13 @@ const TaskListBody = memo(
   useEffect(() => setFoldStop(null), [anchorId]);
   /** The cursor's places, with folded groups' headers among the tasks; see ListStop. */
   const stops = useMemo(
-    () => listStops(groups, isFolded),
-    [groups, isFolded]
+    () => listStops(groups, isFolded, board),
+    [groups, isFolded, board]
   );
   const stopAt = onFoldStop
     ? stops.findIndex((s) => s.taskId === null && s.groupKey === foldStop)
     : cursor
-      ? stops.findIndex((s) => s.taskId === cursor)
+      ? cardStop(stops, cursor, board ? cursorGroup : null)
       : -1;
   // The selection is held above the screen, so only what this view shows of it
   // counts: a key must never act on a task you can't see.
@@ -521,13 +572,23 @@ const TaskListBody = memo(
     if (!stop) return;
     if (stop.taskId) {
       setFoldStop(null);
+      setCursorGroup(stop.groupKey);
       moveCursor(stop.taskId);
       return;
     }
     clearSelection();
     setFoldStop(stop.groupKey);
   };
-  const stepStopBy = (delta: number) => moveToStop(stops[stepStop(stops, stopAt, delta)]);
+  // On a board ↑ and ↓ stay in the cursor's column, which sits beside the next one, not above it.
+  const stepStopBy = (delta: number) =>
+    moveToStop(stops[board ? columnStep(stops, stopAt, delta) : stepStop(stops, stopAt, delta)]);
+  /** ← and → on a board: the next column over, or false at the board's edge. */
+  const stepColumn = (direction: 1 | -1): boolean => {
+    const to = columnJump(stops, stopAt, direction);
+    if (to === -1) return false;
+    moveToStop(stops[to]);
+    return true;
+  };
   const stepTo = (delta: 1 | -1) => stepStopBy(delta);
   /**
    * Folds or unfolds the cursor's group, as vim's `zc` and `zo`. Folding puts the
@@ -710,7 +771,7 @@ const TaskListBody = memo(
     if (taskPane) focusPane('pane', { mounting: true });
   };
   useCommand('editTask', () => (onFoldStop ? fold(false) : editCursor()), keyboardList && (!!cursor || onFoldStop));
-  useCommand('focusTaskPane', editCursor, keyboardList && !!cursor);
+  useCommand('focusTaskPane', () => (board && stepColumn(1) ? undefined : editCursor()), keyboardList && (!!cursor || (board && hasRows)));
   // A narrow window keeps its sidebar in the drawer: the key opens it and the
   // keyboard follows once it has mounted.
   const focusSidebar = () => {
@@ -718,7 +779,9 @@ const TaskListBody = memo(
     openDrawer();
     if (!focusPane('sidebar')) focusPane('sidebar', { mounting: true });
   };
-  useCommand('focusSidebar', focusSidebar, keyboardList);
+  useCommand('focusSidebar', () => (board && stepColumn(-1) ? undefined : focusSidebar()), keyboardList);
+  useCommand('nextColumn', () => stepColumn(1), keyboardList && board && hasRows);
+  useCommand('previousColumn', () => stepColumn(-1), keyboardList && board && hasRows);
   const hasStops = keyboardList && stops.length > 0;
   useCommand('firstTask', () => stepStopBy(-stops.length), hasStops);
   useCommand('lastTask', () => stepStopBy(stops.length), hasStops);
@@ -794,6 +857,32 @@ const TaskListBody = memo(
   // Pickers in the command menu, for the tasks the commands act on now: what
   // was chosen in the list before the menu came up.
   useCommand('moveToList', () => showPalettePicker({ kind: 'moveToList', taskIds: commandTargets }), hasTargets);
+  /**
+   * Moves the cursor's card, and the selected cards in its column with it, to
+   * the next column over that takes them, as a drag there would. Lands at the
+   * end of that column.
+   */
+  const moveToColumn = (direction: 1 | -1) => {
+    const stop = stops[stopAt];
+    if (!stop?.taskId) return;
+    const id = stop.taskId;
+    const from = stop.groupKey;
+    const at = columns.findIndex((c) => c.key === from);
+    for (let i = at + direction; i >= 0 && i < columns.length; i += direction) {
+      const to = columns[i];
+      if (!accepts(from, to.key, id)) continue;
+      const moving = movingIdsFor(id, from);
+      const remaining = to.tasks.map((t) => t.id).filter((t) => !moving.includes(t));
+      actOnTargets(() =>
+        handleReorder(to.key, [...remaining, ...moving], { id, prevId: remaining[remaining.length - 1] ?? null, nextId: null }, from)
+      );
+      // The cursor goes with the card, so the same key moves it on again.
+      setCursorGroup(to.key);
+      return;
+    }
+  };
+  useCommand('moveToNextColumn', () => moveToColumn(1), board && hasTargets);
+  useCommand('moveToPreviousColumn', () => moveToColumn(-1), board && hasTargets);
   useCommand('editTags', () => showPalettePicker({ kind: 'editTags', taskIds: commandTargets }), hasTargets);
 
   const exitSelection = () => {
@@ -851,8 +940,15 @@ const TaskListBody = memo(
   // landed.
   const canReorder = !selectionMode;
 
-  const { movingIdsFor, acceptsDrop, handleReorder } = useGroupDrop({
-    groups,
+  /** The board's columns: the groups, then Completed. Only built for a board. */
+  const columns = useMemo(
+    () => (board ? boardColumns(groups, completed, byDay ? 'day' : options.groupBy, now) : []),
+    // A column's prefill reads the day, so it is rebuilt at midnight, not with each render's clock.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [board, groups, completed, byDay, options.groupBy, toISODate(now)]
+  );
+  const { movingIdsFor, accepts, acceptsDrop, handleReorder } = useGroupDrop({
+    groups: board ? columns : groups,
     dimension: byDay ? 'day' : options.groupBy,
     viewKey: key,
     sortBy: options.sortBy,
@@ -871,13 +967,15 @@ const TaskListBody = memo(
   const scheduleMounted = useLazyMount(scheduleOpen);
   const moveMounted = useLazyMount(moveOpen);
   const tagMounted = useLazyMount(tagOpen);
-  const headerMenuMounted = useLazyMount(headerMenuOpen);
   const daysMenuMounted = useLazyMount(daysMenuOpen);
 
   const restoreSort = () => clearArrangement(key, options.sortBy);
 
   /** What choosing in Group & sort does, for the sheet and for View ▸ Group By / Sort By alike. */
-  const changeViewOptions = (next: ViewOptions) => {
+  const changeViewOptions = (requested: ViewOptions) => {
+    // Where columns are offered, what a change means for the layout is settled
+    // by resolveLayoutChange; elsewhere the saved layout passes through as is.
+    const next = canBoard ? resolveLayoutChange(requested, options, shownLayout, byDay) : requested;
     if (
       next.groupBy === options.groupBy &&
       next.sortBy === options.sortBy &&
@@ -891,8 +989,8 @@ const TaskListBody = memo(
     // or persist. A new grouping dimension gets a clean expanded view.
     if (next.groupBy !== options.groupBy) sections.expandAllGroups();
   };
-  const groupBy = (value: GroupBy) => () => changeViewOptions({ ...options, groupBy: value });
-  const sortBy = (value: SortBy) => () => changeViewOptions({ ...options, sortBy: value });
+  const groupBy = (value: GroupBy) => () => changeViewOptions({ ...shownOptions, groupBy: value });
+  const sortBy = (value: SortBy) => () => changeViewOptions({ ...shownOptions, sortBy: value });
   // Day sections are the grouping while Today covers several days.
   useCommand('groupByNone', groupBy('none'), !byDay, options.groupBy === 'none');
   useCommand('groupByList', groupBy('list'), !byDay, options.groupBy === 'list');
@@ -904,6 +1002,10 @@ const TaskListBody = memo(
   useCommand('sortByTitle', sortBy('title'), true, options.sortBy === 'title');
   useCommand('sortByTag', sortBy('tag'), true, options.sortBy === 'tag');
   useCommand('sortByPriority', sortBy('priority'), true, options.sortBy === 'priority');
+  /** Whether this window and the server can both have a board. */
+  const setLayout = (layout: ViewLayout) => () => changeViewOptions({ ...shownOptions, layout });
+  useCommand('layoutList', setLayout('list'), canBoard, !board);
+  useCommand('layoutBoard', setLayout('board'), canBoard, board);
 
   /**
    * A row and the divider under it, for the virtualized list, which lays them
@@ -954,7 +1056,10 @@ const TaskListBody = memo(
       // being the task that is open.
       return (openTaskId === id ? ROW_HIGHLIGHTED : 0) | (selectedIds.includes(id) ? ROW_SELECTED : 0);
     }
-    const lit = highlighted(id);
+    // On a board the cursor's tint is on its own card, not on the task's card
+    // under another tag.
+    const elsewhere = board && id === cursor && stops[stopAt]?.groupKey !== groupKey;
+    const lit = elsewhere ? isSelected(id) : highlighted(id);
     return (
       (lit ? ROW_HIGHLIGHTED : 0) |
       (isSelected(id) ? ROW_SELECTED : 0) |
@@ -963,7 +1068,7 @@ const TaskListBody = memo(
   };
 
   const renderVirtualRow = useCallback(
-    (task: Task, { groupKey, drag, mark }: RowRenderInfo) => {
+    (task: Task, { groupKey, drag, mark, board: asCard }: RowRenderInfo) => {
       const selected = (mark & ROW_SELECTED) !== 0;
       const active = (mark & ROW_HIGHLIGHTED) !== 0 && !selected;
       if (groupKey === null) {
@@ -974,6 +1079,7 @@ const TaskListBody = memo(
             now={rowNow}
             selectionMode={selectionMode}
             active={active}
+            stacked={asCard}
             showContext={rowContext}
             selected={selected}
             onPress={() =>
@@ -1000,7 +1106,8 @@ const TaskListBody = memo(
             selectionMode={selectionMode}
             active={active}
             muted={(mark & ROW_MUTED) !== 0}
-            handleGutter={handleGutter}
+            handleGutter={handleGutter && !asCard}
+            stacked={asCard}
             showContext={rowContext}
             hideListId={
               groupByDimension === 'list' && groupKey !== INBOX_GROUP_KEY ? groupKey : filterHideListId
@@ -1009,7 +1116,7 @@ const TaskListBody = memo(
               groupByDimension === 'tag' && groupKey.startsWith('tag:') ? groupKey.slice(4) : filterHideTag
             }
             selected={selected}
-            onPress={() => live.current.pressRow(task.id)}
+            onPress={() => live.current.pressRow(task.id, asCard ? groupKey : undefined)}
             onLongPress={drag}
             onToggleComplete={() => live.current.toggleComplete(task.id)}
             onToday={() => live.current.scheduleToday(task.id)}
@@ -1051,6 +1158,29 @@ const TaskListBody = memo(
     (id: string, groupKey: string) => live.current.movingIdsFor(id, groupKey).length,
     []
   );
+
+  /** Completed folds as the list's Completed section does, so the two agree. */
+  const isColumnFolded = useCallback(
+    (key: string) => (key === COMPLETED_KEY ? sections.completedCollapsed : sections.isGroupCollapsed(key)),
+    [sections.completedCollapsed, sections.isGroupCollapsed]
+  );
+  const toggleColumn = (key: string) => (key === COMPLETED_KEY ? sections.toggleCompleted() : sections.toggleGroup(key));
+  /**
+   * Adds a task from a column's foot: the view's own defaults, then what the
+   * column stands for on top, which is the narrower of the two.
+   */
+  const addInColumn = (column: BoardColumn, text: string) => {
+    const prefill = column.prefill ?? {};
+    const defaults: QuickAddDefaults = { ...quickAddDefaults };
+    if ('listId' in prefill) defaults.listId = prefill.listId;
+    if (prefill.priority) defaults.priority = prefill.priority;
+    if (prefill.tags) defaults.tags = [...new Set([...(defaults.tags ?? []), ...prefill.tags])];
+    if ('dueDate' in prefill) {
+      if (prefill.dueDate) defaults.dueDate = prefill.dueDate;
+      else delete defaults.dueDate;
+    }
+    onAdded(addTaskFromQuickAdd(text, defaults));
+  };
 
   // The Agenda's title is its range, and choosing another range is done on the
   // title itself, so the two can never disagree.
@@ -1122,9 +1252,11 @@ const TaskListBody = memo(
             <Text style={styles.count}>{active.length}</Text>
           </View>
           {DESKTOP_UI ? (
-            <Tooltip label="More">
-              <GlassIconButton ref={headerMenuBtn} onPress={openHeaderMenu} label="More actions">
-                <IconDotsHorizontal size={FINE_POINTER ? 17 : 22} />
+            // Group & sort was the menu's only entry on the desktop, so the
+            // button opens it directly rather than through a menu of one.
+            <Tooltip label="View options">
+              <GlassIconButton ref={headerMenuBtn} onPress={openHeaderMenu} label="View options">
+                <IconViewOptions size={FINE_POINTER ? 17 : 22} color={customised ? accent : undefined} />
               </GlassIconButton>
             </Tooltip>
           ) : (
@@ -1155,6 +1287,26 @@ const TaskListBody = memo(
       )}
 
       <ListKeys focusKey={keyFocus}>
+        {board ? (
+          <BoardView
+            columns={columns}
+            isColumnFolded={isColumnFolded}
+            toggleColumn={toggleColumn}
+            renderCard={renderVirtualRow}
+            cardMark={rowMark}
+            movingIdsFor={movingIdsFor}
+            accepts={accepts}
+            acceptsDrop={acceptsDrop}
+            onReorder={handleReorder}
+            onAdd={addInColumn}
+            dragEnabled={canReorder}
+            active={focused}
+            revealTaskId={cursor}
+            revealGroupKey={stops[stopAt]?.groupKey ?? null}
+            cursorColumn={onFoldStop ? foldStop : null}
+            emptyText="Nothing here. Nice work."
+          />
+        ) : (
         <VirtualTaskList
           ref={listRef}
           groups={groups}
@@ -1187,6 +1339,7 @@ const TaskListBody = memo(
             wide && styles.paneWide,
           ]}
         />
+        )}
       </ListKeys>
 
       {!DESKTOP_UI && canQuickAdd && (
@@ -1210,25 +1363,6 @@ const TaskListBody = memo(
         />
       )}
 
-      {DESKTOP_UI && headerMenuMounted && (
-        <Popover
-          visible={headerMenuOpen}
-          onClose={() => setHeaderMenuOpen(false)}
-          anchor={optionsAnchor}
-          width={220}
-        >
-          <MenuRow
-            icon={<IconViewOptions size={16} color={customised ? accent : undefined} />}
-            label="Group & sort"
-            onPress={() => {
-              setHeaderMenuOpen(false);
-              setOptionsOpen(true);
-            }}
-          />
-          {/* Selecting on the web is shift-click, so it needs no menu action. */}
-        </Popover>
-      )}
-
       {DESKTOP_UI && daysMenuMounted && (
         <Popover visible={daysMenuOpen} onClose={() => setDaysMenuOpen(false)} anchor={daysAnchor} width={160}>
           {TODAY_DAYS_OPTIONS.map((d) => (
@@ -1249,11 +1383,12 @@ const TaskListBody = memo(
       <ViewOptionsSheet
         visible={optionsOpen}
         onClose={() => setOptionsOpen(false)}
-        value={options}
+        value={shownOptions}
         onChange={changeViewOptions}
         onRestore={restoreSort}
         anchor={optionsAnchor}
         showGroupBy={!byDay}
+        showLayout={canBoard}
       />
       )}
 

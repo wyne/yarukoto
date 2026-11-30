@@ -4,7 +4,19 @@ import Pressable from './HoverPressable';
 import { makeStyles } from '../theme/styles';
 import { useHoverBg } from '../theme/hover';
 import { fonts } from '../theme/typography';
-import { useAccent } from '../theme/ThemeContext';
+import { useAccent, useColors } from '../theme/ThemeContext';
+import {
+  IconCalendar,
+  IconColumns,
+  IconFlag,
+  IconGrip,
+  IconNone,
+  IconRows,
+  IconSortAlpha,
+  IconStack,
+  IconTag,
+  type IconProps,
+} from '../icons/Icons';
 import Sheet, { useDesktopPresentation } from './Sheet';
 import Popover, { PopoverAnchor } from './Popover';
 import { DESKTOP_UI } from '../data/platform';
@@ -13,8 +25,10 @@ import {
   GroupBy,
   SORT_BY_OPTIONS,
   SortBy,
+  ViewLayout,
   ViewOptions,
   hasArrangement,
+  layoutOf,
   sortLabel,
 } from '../data/viewOptions';
 
@@ -29,7 +43,34 @@ interface Props {
   anchor?: PopoverAnchor | null;
   /** False where the view already sections itself, as a multi-day Today does by day. */
   showGroupBy?: boolean;
+  /** Offers List and Board, where the window and the server can both have a board. */
+  showLayout?: boolean;
 }
+
+const LAYOUT_OPTIONS: { value: ViewLayout; label: string }[] = [
+  { value: 'list', label: 'List' },
+  { value: 'board', label: 'Columns' },
+];
+
+type Icon = (props: IconProps) => React.JSX.Element;
+/** A picture for each choice, so the rows read at a glance. */
+const LAYOUT_ICONS: Record<ViewLayout, Icon> = { list: IconRows, board: IconColumns };
+const GROUP_ICONS: Record<GroupBy, Icon> = {
+  none: IconNone,
+  list: IconStack,
+  date: IconCalendar,
+  tag: IconTag,
+  priority: IconFlag,
+};
+const SORT_ICONS: Record<SortBy, Icon> = {
+  manual: IconGrip,
+  date: IconCalendar,
+  title: IconSortAlpha,
+  tag: IconTag,
+  priority: IconFlag,
+};
+/** Wide enough for every row's chips, icons included, to sit on one line. */
+const PANEL_WIDTH = 470;
 
 export default function ViewOptionsSheet({
   visible,
@@ -39,10 +80,12 @@ export default function ViewOptionsSheet({
   onRestore,
   anchor,
   showGroupBy = true,
+  showLayout = false,
 }: Props) {
   const hoverBg = useHoverBg();
   const styles = useStyles();
   const accent = useAccent();
+  const colors = useColors();
   const desktop = useDesktopPresentation();
   const [draft, setDraft] = useState(value);
   const wasVisible = useRef(false);
@@ -72,6 +115,7 @@ export default function ViewOptionsSheet({
   const renderRow = <T extends string>(
     label: string,
     options: { value: T; label: string }[],
+    icons: Record<T, Icon>,
     selected: T,
     onSelect: (v: T) => void
   ) => (
@@ -80,12 +124,14 @@ export default function ViewOptionsSheet({
       <View style={styles.chips}>
         {options.map((opt) => {
           const active = opt.value === selected;
+          const ChipIcon: Icon = icons[opt.value];
           return (
             <Pressable
               key={opt.value}
               onPress={() => onSelect(opt.value)}
               style={hoverBg([styles.chip, active && { backgroundColor: accent, borderColor: accent }], active)}
             >
+              {ChipIcon && <ChipIcon size={15} strokeWidth={1.6} color={active ? '#fff' : colors.textSecondary} />}
               <Text style={[styles.chipText, active && styles.chipTextActive]}>{opt.label}</Text>
             </Pressable>
           );
@@ -96,11 +142,15 @@ export default function ViewOptionsSheet({
 
   const body = (
     <>
+      {showLayout &&
+        renderRow<ViewLayout>('Layout', LAYOUT_OPTIONS, LAYOUT_ICONS, layoutOf(displayedValue), (layout) =>
+          updateValue({ ...displayedValue, layout })
+        )}
       {showGroupBy &&
-        renderRow<GroupBy>('Group by', GROUP_BY_OPTIONS, displayedValue.groupBy, (groupBy) =>
+        renderRow<GroupBy>('Group by', GROUP_BY_OPTIONS, GROUP_ICONS, displayedValue.groupBy, (groupBy) =>
           updateValue({ ...displayedValue, groupBy })
         )}
-      {renderRow<SortBy>('Sort by', SORT_BY_OPTIONS, displayedValue.sortBy, (sortBy) =>
+      {renderRow<SortBy>('Sort by', SORT_BY_OPTIONS, SORT_ICONS, displayedValue.sortBy, (sortBy) =>
         updateValue({ ...displayedValue, sortBy })
       )}
       {/* Switching sorts just stops matching this sort's arrangement, leaving it
@@ -124,7 +174,7 @@ export default function ViewOptionsSheet({
   // Sheet's own popover because it has no title row to spend room on.
   if (desktop) {
     return (
-      <Popover visible={visible} onClose={onClose} anchor={anchor ?? null}>
+      <Popover visible={visible} onClose={onClose} anchor={anchor ?? null} width={PANEL_WIDTH}>
         {body}
       </Popover>
     );
@@ -180,10 +230,12 @@ const useStyles = makeStyles((c) => ({
     borderWidth: 1,
     borderColor: c.border,
     borderRadius: 8,
-    paddingHorizontal: 13,
+    paddingHorizontal: 11,
     paddingVertical: 8,
     minHeight: 34,
-    justifyContent: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   chipText: {
     fontFamily: fonts.sansMedium,

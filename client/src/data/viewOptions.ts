@@ -236,6 +236,11 @@ interface GroupContext {
 export interface EmptyGroups {
   lists: ListDef[];
   inbox: boolean;
+  /**
+   * The date buckets a view can show, for one whose tasks are already held to
+   * a stretch of time. Every bucket when left out.
+   */
+  dates?: readonly string[];
 }
 
 /**
@@ -362,7 +367,7 @@ function seedEmptyGroups(buckets: Map<string, TaskGroup>, groupBy: GroupBy, keep
       for (const list of keep.lists) if (!list.deletedAt) seed(list.id, list.name, list.color);
       break;
     case 'date':
-      for (const key of DATE_BUCKET_ORDER) seed(key, DATE_BUCKET_LABELS[key as DueBucket]);
+      for (const key of keep.dates ?? DATE_BUCKET_ORDER) seed(key, DATE_BUCKET_LABELS[key as DueBucket]);
       break;
     case 'tag':
       seed(UNTAGGED_KEY, 'No tag');
@@ -584,3 +589,38 @@ export function columnDrop(
 
 /** Days from today each date group stands for; null clears the date. Ranges are absent. */
 const DATE_DROP_OFFSET: Partial<Record<string, number | null>> = { today: 0, tomorrow: 1, nodate: null };
+
+/**
+ * What a change in the options sheet, or under View, asks of the layout.
+ *
+ * A board is columns of groups, so it needs a grouping. Choosing Columns in an
+ * ungrouped view groups it by priority, whose columns all take a drop; picking
+ * None in columns goes back to the list, since there would be one column. A
+ * multi-day Agenda is grouped by its days, so None changes nothing there.
+ *
+ * Only a layout the person actually changed counts as a choice. The sheet shows
+ * the layout on screen (`shown`), which is the list when Columns is saved with
+ * no grouping, as it can be when None was picked on a device without columns.
+ * Any other edit hands that shown layout back, and the saved one is kept rather
+ * than read as asking for Columns.
+ */
+export function resolveLayoutChange(
+  requested: ViewOptions,
+  saved: ViewOptions,
+  shown: ViewLayout,
+  byDay: boolean
+): ViewOptions {
+  const chosen = layoutOf(requested) !== shown;
+  let next: ViewOptions = chosen ? requested : withLayout(requested, saved.layout);
+  if (!byDay && next.groupBy === 'none') {
+    if (chosen && layoutOf(requested) === 'board') next = { ...next, groupBy: 'priority' };
+    else if (!chosen && shown === 'board') next = { ...next, layout: 'list' };
+  }
+  return next;
+}
+
+/** `options` with `layout`, or with no layout at all when none was ever chosen. */
+function withLayout(options: ViewOptions, layout: ViewLayout | undefined): ViewOptions {
+  const { layout: _dropped, ...rest } = options;
+  return layout === undefined ? rest : { ...rest, layout };
+}
