@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.9.0](https://github.com/wyne/yarukoto/compare/v1.8.0...v1.9.0) (2026-11-30)
+
+
+### Features
+
+* add a columns layout for grouped views ([#316](https://github.com/wyne/yarukoto/issues/316)) ([9222742](https://github.com/wyne/yarukoto/commit/92227421d40ba5f6c2da3caf0dc56d3829ffdc9f))
+* show columns on phones and narrow windows ([#317](https://github.com/wyne/yarukoto/issues/317)) ([11d41f5](https://github.com/wyne/yarukoto/commit/11d41f5aea989b5d27e34f08d5251585f1c29899))
+
+
+### Bug Fixes
+
+* **mac:** name the app and server in the title bar instead of the view ([#313](https://github.com/wyne/yarukoto/issues/313)) ([544a88d](https://github.com/wyne/yarukoto/commit/544a88dbced915ed493c2b99850b6ba11ddb60ad))
+
+
+### Miscellaneous
+
+* add groundwork for a board layout ([#315](https://github.com/wyne/yarukoto/issues/315)) ([cf7ef03](https://github.com/wyne/yarukoto/commit/cf7ef033637718d8f562634f5e151074e1137ff2))
+
 ## [1.8.0](https://github.com/wyne/yarukoto/compare/v1.7.0...v1.8.0) (2026-11-27)
 
 
