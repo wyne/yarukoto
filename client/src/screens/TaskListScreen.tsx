@@ -361,15 +361,15 @@ const TaskListBody = memo(
   }, [state.tasks, mode, filter, untriagedOnly, folderListIds, days]);
 
   /**
-   * Drawn as a board: chosen for this view, and on a desktop, whose window has
-   * the width for columns side by side. A phone shows the same view as a list.
+   * Drawn as a board: chosen for this view, on any device. A window too narrow
+   * for two columns side by side shows them one at a time (BoardView decides).
    * A server that no longer advertises boards gets the list, whose controls are
    * all still there; the chosen layout stays saved for when support returns.
    */
-  const canBoard = DESKTOP_UI && supportsFeature('boardLayout');
-  // A board needs a grouping. None can arrive with Columns saved, chosen on a
-  // device that doesn't offer columns, and then the list is drawn; the saved
-  // layout is kept for when the view is grouped again.
+  const canBoard = supportsFeature('boardLayout');
+  // A board needs a grouping. None can arrive with Columns saved, synced from
+  // another device, and then the list is drawn; the saved layout is kept for
+  // when the view is grouped again.
   const board = canBoard && layoutOf(options) === 'board' && (byDay || options.groupBy !== 'none');
   /** The layout on screen, which the options sheet shows rather than the one saved. */
   const shownLayout: ViewLayout = board ? 'board' : 'list';
@@ -1305,6 +1305,7 @@ const TaskListBody = memo(
             revealGroupKey={stops[stopAt]?.groupKey ?? null}
             cursorColumn={onFoldStop ? foldStop : null}
             emptyText="Nothing here. Nice work."
+            bottomInset={FLOATING_TAB_BAR && !wide ? bottomChrome : DESKTOP_UI ? 0 : 96}
           />
         ) : (
         <VirtualTaskList

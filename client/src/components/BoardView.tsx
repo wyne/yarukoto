@@ -4,6 +4,7 @@ import { makeStyles } from '../theme/styles';
 import { fonts } from '../theme/typography';
 import { useAccent, useColors } from '../theme/ThemeContext';
 import { Task } from '../data/types';
+import { FINE_POINTER } from '../data/platform';
 import { BoardColumn, COMPLETED_KEY } from '../data/viewOptions';
 import { DragPayload, taskIdsFromDrag, useDrag, useDragActive, useDragPayload } from '../drag/DragContext';
 import { useDraggable } from '../drag/useDraggable';
@@ -18,6 +19,8 @@ export const BOARD_COLUMN_WIDTH = 280;
 /** A folded column: wide enough for its count and its name written down the side. */
 const FOLDED_WIDTH = 40;
 const COLUMN_GAP = 12;
+/** Under this, two columns and their gap don't fit side by side, and the board shows one at a time. */
+const NARROW_BOARD_WIDTH = BOARD_COLUMN_WIDTH * 2 + COLUMN_GAP + 32;
 /** How much of a folded strip its name may run down before it is cut short. */
 const FOLDED_LABEL_RUN = 180;
 const FOLDED_LABEL_LINE = 16;
@@ -58,6 +61,8 @@ interface Props {
   /** The column the cursor is in, when it is on a folded column rather than a card. */
   cursorColumn?: string | null;
   emptyText: string;
+  /** Room left under each column's last card, for a phone's tab bar and add button. */
+  bottomInset?: number;
 }
 
 /**
@@ -87,6 +92,7 @@ export default function BoardView({
   revealGroupKey,
   cursorColumn,
   emptyText,
+  bottomInset = 0,
 }: Props) {
   const styles = useStyles();
   // Two views can draw the same columns and cards, so every target is named
@@ -142,6 +148,51 @@ export default function BoardView({
 
   const hasCards = columns.some((c) => c.tasks.length > 0);
   const rootRef = useClickAfterDragSwallowed();
+
+  // Too narrow for two columns side by side, as on a phone: one column at a
+  // time, picked from a strip of their names above it. The keyboard's column
+  // picks it too, so l and h still step through them in a narrow window.
+  const narrow = viewport.width > 0 && viewport.width < NARROW_BOARD_WIDTH;
+  const [picked, setPicked] = useState<string | null>(null);
+  useEffect(() => {
+    if (revealColumn) setPicked(revealColumn);
+  }, [revealColumn]);
+  const shown =
+    columns.find((c) => c.key === picked) ?? columns.find((c) => c.tasks.length > 0) ?? columns[0];
+
+  if (narrow && shown) {
+    return (
+      <BoardScope.Provider value={scope}>
+      <NextCardProvider columns={columns}>
+      <View
+        ref={rootRef}
+        style={styles.board}
+        onLayout={(e) => setViewport({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}
+      >
+        <ColumnStrip columns={columns} shown={shown.key} onPick={setPicked} onDrop={dropInto} accepts={accepts} />
+        <View style={styles.single}>
+          <Column
+            column={shown}
+            fill
+            bottomInset={bottomInset}
+            onFold={() => undefined}
+            renderCard={renderCard}
+            cardMark={cardMark}
+            movingIdsFor={movingIdsFor}
+            accepts={accepts}
+            onDrop={dropInto}
+            onAdd={onAdd}
+            dragEnabled={dragEnabled}
+            revealTaskId={!revealGroupKey || revealGroupKey === shown.key ? revealTaskId : null}
+            clipTo={null}
+          />
+        </View>
+        {!hasCards && <Text style={styles.empty}>{emptyText}</Text>}
+      </View>
+      </NextCardProvider>
+      </BoardScope.Provider>
+    );
+  }
 
   return (
     <BoardScope.Provider value={scope}>
@@ -238,6 +289,111 @@ function useClickAfterDragSwallowed() {
 /** Long enough for the click that ends a drop to arrive, short enough that no deliberate click is lost. */
 const CLICK_AFTER_DRAG_MS = 300;
 
+/**
+ * The column names, side by side, over a narrow board's one column. A tap shows
+ * that column; a card dragged onto a name lands at the end of its column, the
+ * way a drop on a column does when they are side by side.
+ */
+function ColumnStrip({
+  columns,
+  shown,
+  onPick,
+  onDrop,
+  accepts,
+}: {
+  columns: BoardColumn[];
+  shown: string;
+  onPick: (key: string) => void;
+  onDrop: (payload: DragPayload, to: string, beforeId: string | null) => void;
+  accepts: Props['accepts'];
+}) {
+  const styles = useStyles();
+  const stripRef = useRef<ScrollView>(null);
+  const tabX = useRef(new Map<string, { x: number; width: number }>()).current;
+  const [stripWidth, setStripWidth] = useState(0);
+  // The shown column's name is kept in sight as it changes, by tap or by key.
+  useEffect(() => {
+    const at = tabX.get(shown);
+    if (!at || stripWidth === 0) return;
+    stripRef.current?.scrollTo({ x: Math.max(0, at.x + at.width / 2 - stripWidth / 2), animated: true });
+  }, [shown, stripWidth, tabX]);
+  return (
+    <ScrollView
+      ref={stripRef}
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={styles.strip}
+      contentContainerStyle={styles.stripContent}
+      onLayout={(e) => setStripWidth(e.nativeEvent.layout.width)}
+    >
+      {columns.map((column) => (
+        <View
+          key={column.key}
+          onLayout={(e) => tabX.set(column.key, { x: e.nativeEvent.layout.x, width: e.nativeEvent.layout.width })}
+        >
+          <StripTab
+            column={column}
+            current={column.key === shown}
+            onPick={() => onPick(column.key)}
+            onDrop={onDrop}
+            accepts={accepts}
+            clipTo={stripRef as unknown as React.RefObject<Measurable | null>}
+          />
+        </View>
+      ))}
+    </ScrollView>
+  );
+}
+
+function StripTab({
+  column,
+  current,
+  onPick,
+  onDrop,
+  accepts,
+  clipTo,
+}: {
+  column: BoardColumn;
+  current: boolean;
+  onPick: () => void;
+  onDrop: (payload: DragPayload, to: string, beforeId: string | null) => void;
+  accepts: Props['accepts'];
+  /** The strip, so a name scrolled out of it takes no drops. */
+  clipTo: React.RefObject<Measurable | null>;
+}) {
+  const styles = useStyles();
+  const accent = useAccent();
+  const scope = useContext(BoardScope);
+  const { dragging, takes } = useColumnTakesDrag(column.key, accepts);
+  const { ref, onLayout, isOver } = useDropTarget(
+    `board/${scope.id}/tab:${column.key}`,
+    (payload) => onDrop(payload, column.key, null),
+    scope.active && !current,
+    clipTo
+  );
+  return (
+    <Pressable
+      ref={ref}
+      onLayout={onLayout}
+      onPress={onPick}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: current }}
+      style={[
+        styles.tab,
+        current && styles.tabCurrent,
+        dragging && !takes && styles.columnRefusing,
+        isOver && takes && { borderColor: accent },
+      ]}
+    >
+      {!!column.color && <View style={[styles.swatch, { backgroundColor: column.color }]} />}
+      <Text style={[styles.tabLabel, current && styles.tabLabelCurrent]} numberOfLines={1}>
+        {column.label}
+      </Text>
+      <Text style={styles.tabCount}>{column.tasks.length}</Text>
+    </Pressable>
+  );
+}
+
 interface ColumnProps {
   column: BoardColumn;
   onFold: () => void;
@@ -249,7 +405,10 @@ interface ColumnProps {
   onAdd: Props['onAdd'];
   dragEnabled: boolean;
   revealTaskId?: string | null;
-  clipTo: React.RefObject<Measurable | null>;
+  clipTo: React.RefObject<Measurable | null> | null;
+  /** The only column on screen, as wide as the board, with the strip above it for picking another. */
+  fill?: boolean;
+  bottomInset?: number;
 }
 
 /** Whether a drag in flight could land in this column. True when nothing is being dragged. */
@@ -271,6 +430,8 @@ function Column({
   dragEnabled,
   revealTaskId,
   clipTo,
+  fill = false,
+  bottomInset = 0,
 }: ColumnProps) {
   const styles = useStyles();
   const colors = useColors();
@@ -351,25 +512,29 @@ function Column({
     <View
       style={[
         styles.column,
+        fill && styles.columnFill,
         dragging && !takes && styles.columnRefusing,
         isOver && takes && { borderColor: accent },
       ]}
     >
-      <Pressable onPress={onFold} style={styles.header} accessibilityRole="button" accessibilityLabel={`Fold ${column.label}`}>
-        {!!column.color && <View style={[styles.swatch, { backgroundColor: column.color }]} />}
-        <Text style={styles.label} numberOfLines={1}>
-          {column.label}
-        </Text>
-        <Text style={styles.count}>{column.tasks.length}</Text>
-        <IconChevronDown size={14} color={colors.textTertiary} />
-      </Pressable>
-      <View ref={ref} onLayout={onLayout} collapsable={false} style={styles.body}>
+      {/* Alone on screen, the strip above already names it and there is nothing beside it to fold away for. */}
+      {!fill && (
+        <Pressable onPress={onFold} style={styles.header} accessibilityRole="button" accessibilityLabel={`Fold ${column.label}`}>
+          {!!column.color && <View style={[styles.swatch, { backgroundColor: column.color }]} />}
+          <Text style={styles.label} numberOfLines={1}>
+            {column.label}
+          </Text>
+          <Text style={styles.count}>{column.tasks.length}</Text>
+          <IconChevronDown size={14} color={colors.textTertiary} />
+        </Pressable>
+      )}
+      <View ref={ref} onLayout={onLayout} collapsable={false} style={[styles.body, fill && styles.bodyFill]}>
         <FlatList
           ref={listRef}
           data={column.tasks}
           keyExtractor={(t) => t.id}
           renderItem={renderItem}
-          contentContainerStyle={styles.cards}
+          contentContainerStyle={[styles.cards, fill && styles.cardsFill, bottomInset > 0 && { paddingBottom: bottomInset }]}
           onViewableItemsChanged={onViewableItemsChanged}
           viewabilityConfig={VIEWABILITY}
           onScrollToIndexFailed={({ averageItemLength, index }) => {
@@ -403,7 +568,7 @@ function FoldedColumn({
   onUnfold: () => void;
   onDrop: (payload: DragPayload, to: string, beforeId: string | null) => void;
   accepts: Props['accepts'];
-  clipTo: React.RefObject<Measurable | null>;
+  clipTo: React.RefObject<Measurable | null> | null;
 }) {
   const styles = useStyles();
   const accent = useAccent();
@@ -450,7 +615,7 @@ interface CardProps {
   movingIdsFor: Props['movingIdsFor'];
   onDrop: (payload: DragPayload, to: string, beforeId: string | null) => void;
   dragEnabled: boolean;
-  clipTo: React.RefObject<Measurable | null>;
+  clipTo: React.RefObject<Measurable | null> | null;
 }
 
 /**
@@ -480,7 +645,9 @@ const BoardCard = memo(function BoardCard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [task.id, task.title, groupKey, movingIdsFor, mark]
   );
-  const { onLongPress: _touchArm, ...handlers } = useDraggable(payload);
+  // A mouse arms the drag by moving; a finger arms it by holding the card, through
+  // the card's own long press.
+  const { onLongPress: touchArm, ...handlers } = useDraggable(payload);
   const isSource = useDragSource(task.id);
 
   const after = (point: Point, r: Rect) => point.y > r.y + r.height / 2;
@@ -523,7 +690,12 @@ const BoardCard = memo(function BoardCard({
       style={[styles.card, (mark & ROW_HIGHLIGHTED) !== 0 && styles.cardCurrent, isSource && styles.cardSource]}
       {...(dragEnabled ? handlers : {})}
     >
-      {renderCard(task, { groupKey: completed ? null : groupKey, mark, board: true })}
+      {renderCard(task, {
+        groupKey: completed ? null : groupKey,
+        mark,
+        board: true,
+        drag: dragEnabled && !FINE_POINTER ? touchArm : undefined,
+      })}
       {half && <View pointerEvents="none" style={[styles.insertLine, half === 'before' ? styles.insertBefore : styles.insertAfter, { backgroundColor: accent }]} />}
     </View>
   );
@@ -660,6 +832,66 @@ const useStyles = makeStyles((c) => ({
     fontFamily: fonts.monoRegular,
     fontSize: 11.5,
     color: c.textFaint,
+  },
+  /** The one column on a narrow screen: the board's whole width and height. */
+  // Longhands, since the column and body styles beneath set flexGrow 0 and a
+  // longhand there outranks the shorthand here.
+  columnFill: {
+    width: '100%',
+    flexGrow: 1,
+    flexBasis: 0,
+    borderRadius: 0,
+    borderWidth: 0,
+    backgroundColor: 'transparent',
+  },
+  bodyFill: {
+    flexGrow: 1,
+    flexBasis: 0,
+  },
+  cardsFill: {
+    paddingHorizontal: 12,
+    paddingTop: 4,
+  },
+  single: {
+    flex: 1,
+  },
+  strip: {
+    flexGrow: 0,
+    flexShrink: 0,
+  },
+  stripContent: {
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingTop: 4,
+    paddingBottom: 10,
+  },
+  tab: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    minHeight: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    borderColor: c.border,
+  },
+  tabCurrent: {
+    backgroundColor: c.selectedRowBg,
+    borderColor: c.selectedRowBg,
+  },
+  tabLabel: {
+    fontFamily: fonts.sansMedium,
+    fontSize: 14,
+    color: c.textSecondary,
+    maxWidth: 180,
+  },
+  tabLabelCurrent: {
+    color: c.textPrimary,
+  },
+  tabCount: {
+    fontFamily: fonts.monoRegular,
+    fontSize: 12,
+    color: c.textTertiary,
   },
   /** Its cards' height, giving way to scroll once the column meets the board's foot. */
   body: {

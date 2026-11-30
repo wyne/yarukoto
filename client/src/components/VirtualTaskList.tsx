@@ -1,5 +1,5 @@
 import React, { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useReducer, useRef, useState } from 'react';
-import { type FlatList, type ListRenderItemInfo, Platform, Pressable, type RefreshControlProps, type StyleProp, Text, View, type ViewStyle, type ViewToken } from 'react-native';
+import { type FlatList, type GestureResponderEvent, type ListRenderItemInfo, Platform, Pressable, type RefreshControlProps, type StyleProp, Text, View, type ViewStyle, type ViewToken } from 'react-native';
 import { Gesture } from 'react-native-gesture-handler';
 import { LinearTransition } from 'react-native-reanimated';
 import ReorderableList, {
@@ -48,8 +48,8 @@ export const ROW_MUTED = 4;
 export interface RowRenderInfo {
   /** The group the row is drawn under; null for a completed row. */
   groupKey: string | null;
-  /** Starts dragging this row. Undefined for rows that cannot be reordered. */
-  drag?: () => void;
+  /** Starts dragging this row, from its long press. Undefined for rows that cannot be dragged that way. */
+  drag?: (e: GestureResponderEvent) => void;
   /** `ROW_*` bits for this row. */
   mark: number;
   /** Drawn as a board card, which has no grip beside it to leave room for. */
