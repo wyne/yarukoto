@@ -1,19 +1,20 @@
 ---
-title: Board layout
+title: Columns layout
 description: Show a grouped view as columns and drag tasks between them, on the web, the Mac and Windows.
 ---
 
-A view grouped by list, priority, tag or due date can also be drawn as a **board**: one column per
-group, side by side, with each column its own list of cards. It is the same view with the same
-groups, so a task lands in the same place whether you look at it as a list or as a board.
+A view grouped by list, priority, tag or due date can also be laid out in **columns**: one column
+per group, side by side, with each column its own list of cards. It is the same view with the same
+groups, so a task lands in the same place whether you look at it as a list or in columns.
 
 ## Turning it on
 
-Open **Group & sort** and choose **Board** under **Layout**, or use **View ▸ Layout ▸ Board** in the
-Mac menu bar, or type **board** in the command menu (⌘K). A view that wasn't grouped is grouped by
-priority when it becomes a board. Choosing **None** for grouping goes back to the list.
+Click the view options button at the top right of the list and choose **Columns** under **Layout**,
+or use **View ▸ Layout ▸ Columns** in the Mac menu bar, or type **columns** in the command menu
+(⌘K). A view that wasn't grouped is grouped by priority when it switches to columns. Choosing
+**None** for grouping goes back to the list.
 
-The layout is saved with the view and follows you to your other devices. Boards need a server
+The layout is saved with the view and follows you to your other devices. Columns need a server
 recent enough to keep the layout; with an older one, the option doesn't appear.
 
 ## Columns
@@ -28,8 +29,9 @@ recent enough to keep the layout; with an older one, the option doesn't appear.
 - A column a dragged card can't go into is dimmed. **No date** turns away a task whose repeat or
   reminders depend on its date; the task's own button for clearing the date says what will go.
 
-Grouped by tag, a board shows the tags you already use. Empty lists still get a column, so you
-can drag into them, except in Inbox, which only holds tasks that aren't in a list yet.
+Grouped by tag, the columns are the tags you already use, and a task with two tags has a card in
+each. Empty lists still get a column, so you can drag into them, except in Inbox, which only holds
+tasks that aren't in a list yet.
 
 ## Keyboard
 

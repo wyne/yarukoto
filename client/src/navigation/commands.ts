@@ -223,7 +223,7 @@ export const COMMANDS: readonly CommandDef[] = [
   { id: 'sortByTag', title: 'Tag', menu: 'view', group: 'arrange', submenu: 'Sort By', keywords: 'order arrange' },
   { id: 'sortByPriority', title: 'Priority', menu: 'view', group: 'arrange', submenu: 'Sort By', keywords: 'order arrange' },
   { id: 'layoutList', title: 'List', menu: 'view', group: 'arrange', submenu: 'Layout', keywords: 'rows sections' },
-  { id: 'layoutBoard', title: 'Board', menu: 'view', group: 'arrange', submenu: 'Layout', keywords: 'columns kanban' },
+  { id: 'layoutBoard', title: 'Columns', menu: 'view', group: 'arrange', submenu: 'Layout', keywords: 'board kanban' },
   // In sidebar order, so the number is the row. Not on the web: a browser keeps
   // ⌘1–9 (Ctrl+1–9) for its own tabs. The command menu already lists every view.
   { id: 'goAll', title: 'All', menu: 'view', group: 'go', shortcut: cmd('1'), hiddenFromPalette: true },

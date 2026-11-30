@@ -204,7 +204,6 @@ const TaskListBody = memo(
       setDaysMenuOpen(true);
     });
   };
-  const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   // Measured on press rather than on layout: the title's count can change width,
   // so a stale rect would tether the popover to where the button used to be.
@@ -213,7 +212,7 @@ const TaskListBody = memo(
   const openHeaderMenu = () => {
     headerMenuBtn.current?.measureInWindow((x, y, width, height) => {
       setOptionsAnchor({ x, y, width, height });
-      setHeaderMenuOpen(true);
+      setOptionsOpen(true);
     });
   };
   const enterSelectionMode = () => {
@@ -270,7 +269,6 @@ const TaskListBody = memo(
     listRef.current?.scrollToOffset({ offset: 0, animated: false });
     setSelectionMode(false);
     setSelectedIds((current) => current.length > 0 ? [] : current);
-    setHeaderMenuOpen(false);
     setOptionsOpen(false);
     setOptionsAnchor(null);
     setScheduleOpen(false);
@@ -953,7 +951,6 @@ const TaskListBody = memo(
   const scheduleMounted = useLazyMount(scheduleOpen);
   const moveMounted = useLazyMount(moveOpen);
   const tagMounted = useLazyMount(tagOpen);
-  const headerMenuMounted = useLazyMount(headerMenuOpen);
   const daysMenuMounted = useLazyMount(daysMenuOpen);
 
   const restoreSort = () => clearArrangement(key, options.sortBy);
@@ -1246,9 +1243,11 @@ const TaskListBody = memo(
             <Text style={styles.count}>{active.length}</Text>
           </View>
           {DESKTOP_UI ? (
-            <Tooltip label="More">
-              <GlassIconButton ref={headerMenuBtn} onPress={openHeaderMenu} label="More actions">
-                <IconDotsHorizontal size={FINE_POINTER ? 17 : 22} />
+            // Group & sort was the menu's only entry on the desktop, so the
+            // button opens it directly rather than through a menu of one.
+            <Tooltip label="View options">
+              <GlassIconButton ref={headerMenuBtn} onPress={openHeaderMenu} label="View options">
+                <IconViewOptions size={FINE_POINTER ? 17 : 22} color={customised ? accent : undefined} />
               </GlassIconButton>
             </Tooltip>
           ) : (
@@ -1353,25 +1352,6 @@ const TaskListBody = memo(
             exitSelection();
           }}
         />
-      )}
-
-      {DESKTOP_UI && headerMenuMounted && (
-        <Popover
-          visible={headerMenuOpen}
-          onClose={() => setHeaderMenuOpen(false)}
-          anchor={optionsAnchor}
-          width={220}
-        >
-          <MenuRow
-            icon={<IconViewOptions size={16} color={customised ? accent : undefined} />}
-            label="Group & sort"
-            onPress={() => {
-              setHeaderMenuOpen(false);
-              setOptionsOpen(true);
-            }}
-          />
-          {/* Selecting on the web is shift-click, so it needs no menu action. */}
-        </Popover>
       )}
 
       {DESKTOP_UI && daysMenuMounted && (

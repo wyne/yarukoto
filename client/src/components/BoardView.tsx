@@ -163,6 +163,7 @@ export default function BoardView({
           return (
             <View
               key={column.key}
+              style={styles.slot}
               onLayout={(e) => columnX.set(column.key, { x: e.nativeEvent.layout.x, width: e.nativeEvent.layout.width })}
             >
               {folded ? (
@@ -595,9 +596,21 @@ const useStyles = makeStyles((c) => ({
     paddingBottom: 16,
     paddingTop: 4,
   },
+  /**
+   * As tall as the board, so a column inside it can be as tall as its cards
+   * and no taller than the board. The column's own height then comes from its
+   * cards: a card list set to fill a column of no fixed height measures zero on
+   * the Mac, which drew every column empty there.
+   */
+  slot: {
+    alignSelf: 'stretch',
+    minHeight: 0,
+  },
   column: {
     width: BOARD_COLUMN_WIDTH,
-    flexShrink: 0,
+    flexGrow: 0,
+    flexShrink: 1,
+    minHeight: 0,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: 'transparent',
@@ -634,8 +647,11 @@ const useStyles = makeStyles((c) => ({
     fontSize: 11.5,
     color: c.textFaint,
   },
+  /** Its cards' height, giving way to scroll once the column meets the board's foot. */
   body: {
-    flex: 1,
+    flexGrow: 0,
+    flexShrink: 1,
+    minHeight: 0,
   },
   cards: {
     gap: 6,

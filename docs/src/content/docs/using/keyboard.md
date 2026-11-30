@@ -85,7 +85,7 @@ While the sidebar has the keyboard, the row you're on is outlined in your accent
 | ⌘↑ ⌘↓, Home and End, or gg G | First and last task |
 | Page Up, Page Down | Move ten tasks at a time |
 | } { | Next group, or back to the start of this group and then the one before |
-| l h | On a board, the next or previous column, keeping your place down the column |
+| l h | In columns, the next or previous column, keeping your place down the column |
 | ⌃E ⌃Y | Scroll a row down or up. The current row stays put until it would leave the screen |
 | za | Fold or unfold the current group |
 | zc zo | Fold, or unfold, the current group |
@@ -105,7 +105,7 @@ While the sidebar has the keyboard, the row you're on is outlined in your accent
 | ⌥⌘1, ⌥⌘2, ⌥⌘3, ⌥⌘0 | Priority high, medium, low, none |
 | ⇧⌘M | Move to a list: pick one in the command menu *(Mac)* |
 | ⇧⌘T | Add or remove tags: pick them in the command menu *(Mac)* |
-| ⇧⌘→ ⇧⌘← | On a board, move to the next or previous column, which sets what that column stands for |
+| ⇧⌘→ ⇧⌘← | In columns, move to the next or previous column, which sets what that column stands for |
 | ⌘⌫ | Move to Trash. A plain ⌫ only shows this reminder, so a key meant to fix a typo can't trash a task |
 | ⌘Z | Undo the last complete or delete, while its notice is showing *(Mac)* |
 
@@ -133,10 +133,10 @@ place you can open.
 
 To group or sort the list in front, type **group** or **sort** in the command menu (⌘K), or use
 **View ▸ Group By** and **View ▸ Sort By** in the Mac menu bar, where the one in use is checked.
-**View ▸ Layout** switches a grouped view between **List** and **Board**; see
-[Board layout](/using/board/).
+**View ▸ Layout** switches a grouped view between **List** and **Columns**; see
+[Columns layout](/using/columns/).
 
-On a board, ↑ ↓ and j k stay inside the column, and → and ← move to the next or previous column
+In columns, ↑ ↓ and j k stay inside the column, and → and ← move to the next or previous column
 before they reach the task pane or the sidebar at either edge.
 
 ## The add field

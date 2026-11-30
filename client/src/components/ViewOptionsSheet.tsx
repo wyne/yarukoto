@@ -37,7 +37,7 @@ interface Props {
 
 const LAYOUT_OPTIONS: { value: ViewLayout; label: string }[] = [
   { value: 'list', label: 'List' },
-  { value: 'board', label: 'Board' },
+  { value: 'board', label: 'Columns' },
 ];
 
 export default function ViewOptionsSheet({
