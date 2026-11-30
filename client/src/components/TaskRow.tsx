@@ -322,7 +322,9 @@ const TaskRowBody = memo(function TaskRowBody({
   // browsers lose it too: the gesture rides on gesture-handler's native
   // recognizers, and matching that feel against a browser's own scrolling is not
   // worth what the context menu already covers.
-  if (selectionMode || task.completed || Platform.OS === 'web') return row;
+  // A card never swipes: dragging it sideways is how it moves to the next
+  // column over, and a swipe would take that gesture first.
+  if (selectionMode || task.completed || stacked || Platform.OS === 'web') return row;
 
   return (
     <SwipeableRow onToday={onToday} onLater={onLater} onNextWeek={onNextWeek}>
