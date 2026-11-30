@@ -295,31 +295,40 @@ function Column({
   }).current;
   // A card past the rows the list has measured can't be scrolled to by index
   // yet. Jump by the average card height instead, and try again once the cards
-  // around it have rendered; the request is kept until an attempt lands.
-  const revealRequest = useRef<{ index: number; viewPosition: number; animated: boolean } | null>(null);
+  // around it have rendered. The request names the card, not its place, and
+  // each attempt finds it again in the column as it is then: a sync between
+  // attempts can move or remove it, and an index past the end throws.
+  const tasksRef = useRef(column.tasks);
+  tasksRef.current = column.tasks;
+  const revealRequest = useRef<string | null>(null);
   const revealTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelReveal = useCallback(() => {
+    if (revealTimer.current !== null) clearTimeout(revealTimer.current);
+    revealTimer.current = null;
+    revealRequest.current = null;
+  }, []);
   const retryReveal = useCallback(() => {
     revealTimer.current = null;
-    if (!revealRequest.current) return;
-    listRef.current?.scrollToIndex(revealRequest.current);
+    const taskId = revealRequest.current;
+    if (!taskId) return;
+    const index = tasksRef.current.findIndex((t) => t.id === taskId);
+    if (index === -1) {
+      revealRequest.current = null;
+      return;
+    }
+    listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: false });
     // A failed attempt synchronously schedules another pass after measurement.
     if (revealTimer.current === null) revealRequest.current = null;
   }, []);
-  useEffect(
-    () => () => {
-      if (revealTimer.current !== null) clearTimeout(revealTimer.current);
-    },
-    []
-  );
+  useEffect(() => cancelReveal, [cancelReveal]);
   useEffect(() => {
+    // Whatever was on its way is dropped first, so a cursor that has moved on
+    // never leaves this column scrolling after it.
+    cancelReveal();
     if (!revealTaskId || viewable.current.has(revealTaskId)) return;
-    const index = column.tasks.findIndex((t) => t.id === revealTaskId);
-    if (index === -1) return;
-    if (revealTimer.current !== null) clearTimeout(revealTimer.current);
-    revealTimer.current = null;
-    revealRequest.current = { index, viewPosition: 0.5, animated: false };
+    revealRequest.current = revealTaskId;
     retryReveal();
-  }, [revealTaskId, column.tasks, retryReveal]);
+  }, [revealTaskId, column.tasks, cancelReveal, retryReveal]);
 
   const renderItem = useCallback(
     ({ item }: { item: Task }) => (

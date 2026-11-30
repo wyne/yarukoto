@@ -117,6 +117,9 @@ export default function TaskListScreen({ mode, filter }: Props) {
   return <TaskListBody mode={mode} filter={filter} detail={detail} selection={selection} focused={focused} />;
 }
 
+/** The date columns a one-day Agenda keeps when empty: what it holds is overdue or due today. */
+const AGENDA_DATE_COLUMNS = ['today'] as const;
+
 interface BodyProps extends Props {
   detail: ReturnType<typeof useDetail>;
   selection: ReturnType<typeof useSelection>;
@@ -363,7 +366,10 @@ const TaskListBody = memo(
    * all still there; the chosen layout stays saved for when support returns.
    */
   const canBoard = DESKTOP_UI && supportsFeature('boardLayout');
-  const board = canBoard && layoutOf(options) === 'board';
+  // A board needs a grouping. None can arrive with Columns saved, chosen on a
+  // device that doesn't offer columns, and then the list is drawn; the saved
+  // layout is kept for when the view is grouped again.
+  const board = canBoard && layoutOf(options) === 'board' && (byDay || options.groupBy !== 'none');
   /**
    * The empty columns a board keeps, so there is somewhere to drop into: the
    * lists this view can hold, and Inbox when it can hold unfiled tasks. Inbox
@@ -375,8 +381,11 @@ const TaskListBody = memo(
     if (untriagedOnly) return { lists: [], inbox: true };
     if (filter?.type === 'list') return { lists: state.lists.filter((l) => l.id === filter.value), inbox: false };
     if (filter?.type === 'folder') return { lists: folderLists, inbox: false };
+    // A one-day Agenda holds what is due by today, so a Tomorrow or No date
+    // column would hide every card dropped into it.
+    if (mode === 'today') return { lists: state.lists, inbox: true, dates: AGENDA_DATE_COLUMNS };
     return { lists: state.lists, inbox: true };
-  }, [board, untriagedOnly, filter, state.lists, folderLists]);
+  }, [board, untriagedOnly, filter, mode, state.lists, folderLists]);
   const groups = useMemo(() => {
     // Today only ever holds what is due soon, so there is nothing to set aside.
     const { soon, later } = mode === 'today' ? { soon: active, later: [] } : splitLaterRepeats(active, now);

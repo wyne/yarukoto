@@ -261,6 +261,13 @@ describe('board columns', () => {
     ]);
   });
 
+  it('keeps only the date columns a view held to a stretch of time can show', () => {
+    const overdue = [task('a', { dueDate: '2026-09-20' })];
+    expect(keys(groupTasks(overdue, options({ groupBy: 'date' }), ctx, { lists: [], inbox: true, dates: ['today'] }))).toEqual([
+      'overdue', 'today',
+    ]);
+  });
+
   it('keeps the lists the view says it can hold, in sidebar order, and Inbox only when asked', () => {
     const tasks = [task('a', { listId: 'l_home' })];
     const deleted = list('l_gone', { deletedAt: '2026-09-01T00:00:00.000Z' });

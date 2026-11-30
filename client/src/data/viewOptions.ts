@@ -236,6 +236,11 @@ interface GroupContext {
 export interface EmptyGroups {
   lists: ListDef[];
   inbox: boolean;
+  /**
+   * The date buckets a view can show, for one whose tasks are already held to
+   * a stretch of time. Every bucket when left out.
+   */
+  dates?: readonly string[];
 }
 
 /**
@@ -362,7 +367,7 @@ function seedEmptyGroups(buckets: Map<string, TaskGroup>, groupBy: GroupBy, keep
       for (const list of keep.lists) if (!list.deletedAt) seed(list.id, list.name, list.color);
       break;
     case 'date':
-      for (const key of DATE_BUCKET_ORDER) seed(key, DATE_BUCKET_LABELS[key as DueBucket]);
+      for (const key of keep.dates ?? DATE_BUCKET_ORDER) seed(key, DATE_BUCKET_LABELS[key as DueBucket]);
       break;
     case 'tag':
       seed(UNTAGGED_KEY, 'No tag');
