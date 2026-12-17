@@ -11,7 +11,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, { G, Line, Polygon } from 'react-native-svg';
+import Svg, { Path, Polygon } from 'react-native-svg';
 import { fonts } from '../../theme/typography';
 import { useColors } from '../../theme/ThemeContext';
 import { makeStyles } from '../../theme/styles';
@@ -125,17 +125,11 @@ export default function CraneField({ cranes, since, maxHeight, legend, side }: P
       <View onLayout={onLayout} style={[{ height: width ? fieldH : 120 }, side && styles.sideField]}>
         {!!width && (
           <Svg width={fieldW} height={fieldH} style={{ alignSelf: 'center' }}>
-            {Array.from({ length: STRANDS }, (_, s) => (
-              <Line
-                key={s}
-                x1={s * cellW + cellW / 2}
-                x2={s * cellW + cellW / 2}
-                y1={0}
-                y2={fieldH}
-                stroke={colors.dividerStrong}
-                strokeWidth={0.75}
-              />
-            ))}
+            <Path
+              d={Array.from({ length: STRANDS }, (_, s) => `M${s * cellW + cellW / 2} 0V${fieldH}`).join('')}
+              stroke={colors.dividerStrong}
+              strokeWidth={0.75}
+            />
             <StillCranes
               hung={hung}
               skip={arriving}
@@ -160,10 +154,36 @@ export default function CraneField({ cranes, since, maxHeight, legend, side }: P
   );
 }
 
+/** A polygon's points, parsed once. */
+const parsePoints = (points: string) => points.split(' ').map((p) => p.split(',').map(Number) as [number, number]);
+const BODY_POINTS = parsePoints(CRANE_BODY);
+const FOLD_POINTS = parsePoints(CRANE_FOLD);
+
+/** A polygon placed at (x, y), scaled, and tilted about the crane's centre, as path commands. */
+function placed(points: [number, number][], x: number, y: number, scale: number, tilt: number): string {
+  const rad = (tilt * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  let d = '';
+  for (let i = 0; i < points.length; i++) {
+    const px = points[i][0] - 16;
+    const py = points[i][1] - 16;
+    const rx = (px * cos - py * sin + 16) * scale + x;
+    const ry = (px * sin + py * cos + 16) * scale + y;
+    d += `${i === 0 ? 'M' : 'L'}${rx.toFixed(1)} ${ry.toFixed(1)}`;
+  }
+  return `${d}Z`;
+}
+
 /**
- * Every crane already on its thread. Hundreds of shapes, so it renders only
- * when the set of cranes or the field's size changes — never because the
- * screen around it did, which is what a check-off does.
+ * Every crane already on its thread, drawn as one shape per colour plus one
+ * for all the folds. A shape per crane would be a native view per crane —
+ * thousands, at a full field — and the system walks every view on screen for
+ * focus and accessibility, often more than once a frame. A handful of paths
+ * keeps that cost flat however many cranes are hung.
+ *
+ * Renders only when the set of cranes or the field's size changes, never
+ * because the screen around it did, which is what a check-off does.
  */
 const StillCranes = React.memo(function StillCranes({
   hung,
@@ -180,7 +200,9 @@ const StillCranes = React.memo(function StillCranes({
 }) {
   const fills = hung ? hung.split(',') : [];
   const cellH = cellW * 0.62;
-  const items: React.ReactNode[] = [];
+  const scale = crane / 32;
+  const bodies = new Map<string, string>();
+  let folds = '';
   for (let i = 0; i < fills.length; i++) {
     if (i === skip) continue;
     const strand = Math.floor(i / PER_STRAND);
@@ -190,14 +212,17 @@ const StillCranes = React.memo(function StillCranes({
     if (y + crane > fieldH) continue;
     // Each crane tilts a little, one way or the other, as paper on a thread does.
     const tilt = ((i * 37) % 17) - 8;
-    items.push(
-      <G key={i} transform={`translate(${x} ${y}) scale(${crane / 32}) rotate(${tilt} 16 16)`}>
-        <Polygon points={CRANE_BODY} fill={fills[i]} />
-        <Polygon points={CRANE_FOLD} fill="#000" opacity={0.14} />
-      </G>
-    );
+    bodies.set(fills[i], (bodies.get(fills[i]) ?? '') + placed(BODY_POINTS, x, y, scale, tilt));
+    folds += placed(FOLD_POINTS, x, y, scale, tilt);
   }
-  return <>{items}</>;
+  return (
+    <>
+      {[...bodies].map(([fill, d]) => (
+        <Path key={fill} d={d} fill={fill} />
+      ))}
+      {!!folds && <Path d={folds} fill="#000" opacity={0.14} />}
+    </>
+  );
 });
 
 /**
