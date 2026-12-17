@@ -48,13 +48,14 @@ embed_sparkle() {
 
 # Writes the update feed for one release to $1: the DMG at $2, which must be the
 # final stapled file, served from the release tagged v$3, built as $4 (the app's
-# CFBundleVersion, which is what Sparkle compares) for macOS $5 and later.
+# CFBundleVersion, which is what Sparkle compares) for macOS $5 and later. $6 is
+# the public key the packaged app holds (its SUPublicEDKey).
 #
 # The DMG is signed with the EdDSA key in the file named by SPARKLE_ED_KEY_FILE,
 # or with the one `generate_keys` put in the login Keychain when that is unset.
 # The release notes are this version's section of CHANGELOG.md.
 write_appcast() {
-  local out="$1" dmg="$2" version="$3" build="$4" min_os="$5"
+  local out="$1" dmg="$2" version="$3" build="$4" min_os="$5" public_key="$6"
   local dir="$SPARKLE_DIR"
   local signature
   if [ -n "${SPARKLE_ED_KEY_FILE:-}" ]; then
@@ -67,6 +68,12 @@ write_appcast() {
     echo "Unexpected sign_update output: $signature" >&2
     return 1
   fi
+  # sign_update only sees the private key. Check the signature against the key
+  # the app was built with, so a mismatched pair fails here instead of shipping
+  # an app that rejects every update after it.
+  local ed_signature="${signature#sparkle:edSignature=\"}"
+  ed_signature="${ed_signature%%\"*}"
+  node "$(dirname "${BASH_SOURCE[0]}")/verify-update-signature.js" "$public_key" "$ed_signature" "$dmg" || return 1
 
   local notes
   notes=$(changelog_section "$version")

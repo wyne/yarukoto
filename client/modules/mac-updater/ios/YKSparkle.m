@@ -22,7 +22,7 @@
 #if TARGET_OS_MACCATALYST
 
 @protocol YKSPUUpdater <NSObject>
-@property (nonatomic, readonly) BOOL canCheckForUpdates;
+- (BOOL)startUpdater:(NSError *__autoreleasing *)error;
 @end
 
 @protocol YKSPUStandardUpdaterController <NSObject>
@@ -79,11 +79,20 @@ static os_log_t Log(void)
     os_log_error(Log(), "Sparkle loaded without SPUStandardUpdaterController");
     return;
   }
-  // The controller owns the updater and its standard windows, and starts the
-  // scheduled checks. It must live as long as the app, so it's kept here.
-  sController = [(id<YKSPUStandardUpdaterController>)[controllerClass alloc] initWithStartingUpdater:YES
-                                                                                     updaterDelegate:nil
-                                                                                  userDriverDelegate:nil];
+  // The controller owns the updater and its standard windows. It's created
+  // unstarted and started here rather than by its initializer, which returns a
+  // controller even when starting fails (a malformed key, a missing installer
+  // service) and only logs it. Kept only once it has started, so a build whose
+  // updater can't run falls back to the release page instead of a dead menu item.
+  id<YKSPUStandardUpdaterController> controller =
+      [(id<YKSPUStandardUpdaterController>)[controllerClass alloc] initWithStartingUpdater:NO
+                                                                           updaterDelegate:nil
+                                                                        userDriverDelegate:nil];
+  if (![controller.updater startUpdater:&error]) {
+    os_log_error(Log(), "Couldn't start Sparkle: %{public}@", error);
+    return;
+  }
+  sController = controller;
 #endif
 }
 

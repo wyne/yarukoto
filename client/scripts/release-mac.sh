@@ -146,6 +146,16 @@ ENTITLEMENTS="$SIGNING_ENTITLEMENTS"
 # so Sparkle's installer runs as a launcher service the app reaches by Mach name.
 SPARKLE_DIR="$ROOT_DIR/dist/macos/.sparkle"
 if [ -n "${SPARKLE_PUBLIC_ED_KEY:-}" ]; then
+  # The feed advertises MAC_VERSION and MAC_BUILD_NUMBER, so the app has to be
+  # that build. A reused prebuild (SKIP_PREBUILD) keeps its old numbers, and a
+  # feed newer than the app it serves would offer the same update forever.
+  BUILT_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
+  BUILT_BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist")"
+  if [ "$BUILT_VERSION" != "$MAC_VERSION" ] || [ "$BUILT_BUILD" != "$MAC_BUILD_NUMBER" ]; then
+    echo "The app is $BUILT_VERSION ($BUILT_BUILD), but this release is $MAC_VERSION ($MAC_BUILD_NUMBER)." >&2
+    echo "Rebuild without SKIP_PREBUILD, or set MAC_VERSION and MAC_BUILD_NUMBER to match." >&2
+    exit 1
+  fi
   fetch_sparkle "$SPARKLE_DIR"
   embed_sparkle "$SPARKLE_DIR" "$APP" "$IDENTITY"
   /usr/libexec/PlistBuddy \
@@ -230,7 +240,8 @@ APPCAST="$RELEASE_ROOT/appcast.xml"
 rm -f "$APPCAST"
 if [ -n "${SPARKLE_PUBLIC_ED_KEY:-}" ]; then
   MIN_MACOS="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$APP/Contents/Info.plist" 2>/dev/null || echo 12.0)"
-  write_appcast "$APPCAST" "$DOWNLOAD_DMG" "$MAC_VERSION" "$MAC_BUILD_NUMBER" "$MIN_MACOS"
+  APP_PUBLIC_KEY="$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' "$APP/Contents/Info.plist")"
+  write_appcast "$APPCAST" "$DOWNLOAD_DMG" "$MAC_VERSION" "$MAC_BUILD_NUMBER" "$MIN_MACOS" "$APP_PUBLIC_KEY"
 fi
 
 echo
