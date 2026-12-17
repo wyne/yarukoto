@@ -43,7 +43,7 @@ does.
 | ⌘F | Search *(Mac)* |
 | ⌘K | Command menu: go to any view, list, folder, tag or saved filter, or run any command |
 | ⌘O | Go to a task: search the tasks that aren't done by title, and open the one you pick |
-| ⌘1 to ⌘8 | All, Inbox, Agenda, Plan, Activity, Search, Trash, Archive *(Mac)* |
+| ⌘1 to ⌘9 | All, Inbox, Agenda, Plan, Habits, Activity, Search, Trash, Archive *(Mac)* |
 | ⇧⌘] ⇧⌘[ | Next and previous view down and up the sidebar, round again at the ends, with your lists, filters and tags *(Mac and Windows apps)* |
 | ⌘[ ⌘] | Back and forward through the views you've been to. While you're typing in a field, the field keeps these keys *(Mac and Windows apps)* |
 | ⌃⇥ | Switch to a recent task. Hold ⌃ and press ⇥ again to go further back, then let go to open it *(Mac and Windows apps)* |

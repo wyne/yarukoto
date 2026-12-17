@@ -30,7 +30,7 @@ import type { PalettePicker } from '../data/palettePickers';
  * task list's cursor — are answered by the screen in front through
  * `useCommand`. New Task and Find also work from a screen without one: they go
  * to a screen that has it and wait there for it to register. Settings, the
- * command menu, the views (⌘1–⌘8), the Help links and Undo belong to the whole app and are
+ * command menu, the views (⌘1–⌘9), the Help links and Undo belong to the whole app and are
  * answered here, as are Back and Forward.
  *
  * The Mac menu bar itself, and Check for Updates, belong to the app rather than
@@ -48,7 +48,7 @@ const handlers = new Map<CommandId, Handler[]>();
 
 /** Commands that work with nothing registered, by taking you somewhere that is. */
 const FALLBACKS: Partial<Record<CommandId, () => void>> = {
-  newTask: () => navigationRef.navigate('Main', { screen: 'InboxTab' }),
+  newTask: () => goTo('InboxTab'),
   find: () => navigationRef.navigate('Main', { screen: 'BrowseTab' }),
 };
 
@@ -272,7 +272,7 @@ const UNDO_ACTION_NAME: Record<PendingUndo['kind'], string> = {
   delete: 'Move to Trash',
 };
 
-/** The sidebar's views, as View ▸ ⌘1–⌘8 reach them. */
+/** The sidebar's views, as View ▸ ⌘1–⌘9 reach them. */
 function goTo(route: string) {
   const [name, params] = tabNavigation(route);
   (navigationRef.navigate as (name: string, params?: object) => void)('Main', { screen: name, params });
@@ -281,13 +281,14 @@ const goAll = () => goTo('AllTab');
 const goInbox = () => goTo('InboxTab');
 const goToday = () => goTo('TodayTab');
 const goCalendar = () => goTo('CalendarTab');
+const goHabits = () => goTo('HabitsTab');
 const goActivity = () => goTo('ActivityTab');
 const goBrowse = () => goTo('BrowseTab');
 const goTrash = () => goTo('TrashTab');
 const goArchive = () => goTo('ArchiveTab');
 
 /** The fixed views, in sidebar order. */
-const VIEW_ROUTES = ['AllTab', 'InboxTab', 'TodayTab', 'CalendarTab', 'ActivityTab', 'BrowseTab', 'TrashTab', 'ArchiveTab'];
+const VIEW_ROUTES = ['AllTab', 'InboxTab', 'TodayTab', 'CalendarTab', 'HabitsTab', 'ActivityTab', 'BrowseTab', 'TrashTab', 'ArchiveTab'];
 
 /** The next or previous fixed view, round again at the ends. From a list or tag, the first or last. */
 function stepFixedView(delta: 1 | -1) {
@@ -434,6 +435,7 @@ export default function MenuCommands() {
   useCommandHandler('goInbox', goInbox, DESKTOP_UI);
   useCommandHandler('goToday', goToday, DESKTOP_UI);
   useCommandHandler('goCalendar', goCalendar, DESKTOP_UI);
+  useCommandHandler('goHabits', goHabits, DESKTOP_UI);
   useCommandHandler('goActivity', goActivity, DESKTOP_UI);
   useCommandHandler('goBrowse', goBrowse, DESKTOP_UI);
   useCommandHandler('goTrash', goTrash, DESKTOP_UI);

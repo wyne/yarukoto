@@ -1,0 +1,240 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
+import Animated, {
+  Easing,
+  interpolate,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withDelay,
+  withSequence,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
+import Svg, { G, Line, Polygon } from 'react-native-svg';
+import { fonts } from '../../theme/typography';
+import { useColors } from '../../theme/ThemeContext';
+import { makeStyles } from '../../theme/styles';
+
+/** A thousand cranes, strung as twenty-five strands of forty. */
+export const CRANE_GOAL = 1000;
+const STRANDS = 25;
+const PER_STRAND = CRANE_GOAL / STRANDS;
+/** Past this a strand only gets further apart, and the field stops reading as one string of paper. */
+const MAX_CELL = 17;
+
+/** The app's crane, in a 32-unit box: the head, the neck, the long raised wing. */
+export const CRANE_BODY = '2,13 8,10.5 10,12 13.5,21 30,4 15,26 13,26 8,13';
+/** The fold under the wing, a shade darker. */
+const CRANE_FOLD = '13.5,21 30,4 15,26';
+
+interface Props {
+  /** One colour per folded crane, oldest first. */
+  cranes: string[];
+  /** Since when, for the caption. */
+  since?: string;
+  /** Rows of cranes to show; the rest of each strand is drawn as bare thread. */
+  maxHeight?: number;
+  /** Each habit's share, listed beside the field when there is room. */
+  legend?: { id: string; name: string; color: string; count: number }[];
+  /** Put the count and legend beside the field rather than above it. */
+  side?: boolean;
+}
+
+/**
+ * Every day a habit was kept, folded into a paper crane and strung on a thread.
+ *
+ * The count never goes down — a missed day folds nothing, it unfolds nothing —
+ * so this is the one record here that only grows. A crane folded while you
+ * watch drops onto its strand with a small swing; the rest are still.
+ */
+export default function CraneField({ cranes, since, maxHeight, legend, side }: Props) {
+  const colors = useColors();
+  const styles = useStyles();
+  const [width, setWidth] = useState(0);
+  const count = cranes.length;
+  const shown = Math.min(count, CRANE_GOAL);
+
+  const fieldW = Math.min(width, MAX_CELL * STRANDS);
+  const cellW = fieldW / STRANDS;
+  const cellH = cellW * 0.62;
+  const crane = cellW * 0.86;
+  const fieldH = Math.min(maxHeight ?? Infinity, PER_STRAND * cellH + cellW);
+
+  // The newest crane is the one that moves; anything older is already hung.
+  const seen = useRef(count);
+  const [arriving, setArriving] = useState<number | null>(null);
+  useEffect(() => {
+    if (count > seen.current) setArriving(count - 1);
+    seen.current = count;
+  }, [count]);
+
+  const slot = (i: number) => {
+    const strand = Math.floor(i / PER_STRAND);
+    const row = i % PER_STRAND;
+    // Alternate strands hang half a step lower, so the field reads as threads
+    // rather than a grid.
+    return { x: strand * cellW + (cellW - crane) / 2, y: cellW * 0.3 + row * cellH + (strand % 2) * cellH * 0.5 };
+  };
+
+  const body = useMemo(() => {
+    if (!width) return null;
+    const items: React.ReactNode[] = [];
+    for (let i = 0; i < shown; i++) {
+      if (i === arriving) continue;
+      const { x, y } = slot(i);
+      if (y + crane > fieldH) continue;
+      // Each crane tilts a little, one way or the other, as paper on a thread does.
+      const tilt = ((i * 37) % 17) - 8;
+      items.push(
+        <G key={i} transform={`translate(${x} ${y}) scale(${crane / 32}) rotate(${tilt} 16 16)`}>
+          <Polygon points={CRANE_BODY} fill={cranes[i]} />
+          <Polygon points={CRANE_FOLD} fill="#000" opacity={0.14} />
+        </G>
+      );
+    }
+    return items;
+    // `slot` and the sizes it reads all follow from `width`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [width, cranes, shown, arriving, fieldH]);
+
+  const onLayout = (e: LayoutChangeEvent) => setWidth(Math.floor(e.nativeEvent.layout.width));
+
+  const head = (
+    <View style={side ? styles.sideHead : styles.head}>
+      <Text style={styles.count}>
+        {count.toLocaleString()}
+        <Text style={styles.goal}> / {CRANE_GOAL.toLocaleString()}</Text>
+      </Text>
+      <Text style={styles.caption}>
+        {count >= CRANE_GOAL ? 'A thousand cranes. Make a wish.' : since ? `cranes folded since ${since}` : 'cranes folded'}
+      </Text>
+      {side && (
+        <Text style={styles.blurb}>
+          Every day you keep a habit folds a paper crane. Missed days fold nothing, and take nothing away.
+        </Text>
+      )}
+      {side &&
+        legend?.map((l) => (
+          <View key={l.id} style={styles.legendRow}>
+            <Svg width={14} height={14} viewBox="0 0 32 32">
+              <Polygon points={CRANE_BODY} fill={l.color} />
+            </Svg>
+            <Text style={styles.legendName} numberOfLines={1}>
+              {l.name}
+            </Text>
+            <Text style={styles.legendCount}>{l.count}</Text>
+          </View>
+        ))}
+    </View>
+  );
+
+  return (
+    <View style={side && styles.sideLayout}>
+      {head}
+      <View onLayout={onLayout} style={[{ height: width ? fieldH : 120 }, side && styles.sideField]}>
+        {!!width && (
+          <Svg width={fieldW} height={fieldH} style={{ alignSelf: 'center' }}>
+            {Array.from({ length: STRANDS }, (_, s) => (
+              <Line
+                key={s}
+                x1={s * cellW + cellW / 2}
+                x2={s * cellW + cellW / 2}
+                y1={0}
+                y2={fieldH}
+                stroke={colors.dividerStrong}
+                strokeWidth={0.75}
+              />
+            ))}
+            {body}
+          </Svg>
+        )}
+        {arriving !== null && !!width && slot(arriving).y + crane <= fieldH && (
+          <ArrivingCrane
+            key={arriving}
+            color={cranes[arriving]}
+            x={slot(arriving).x + (width - fieldW) / 2}
+            y={slot(arriving).y}
+            size={crane}
+            onDone={() => setArriving(null)}
+          />
+        )}
+      </View>
+    </View>
+  );
+}
+
+/**
+ * The newest crane, folded in place: it unfolds from a flat sliver, drops a
+ * little onto its thread, and swings to rest.
+ */
+function ArrivingCrane({
+  color,
+  x,
+  y,
+  size,
+  onDone,
+}: {
+  color: string;
+  x: number;
+  y: number;
+  size: number;
+  onDone: () => void;
+}) {
+  const reduceMotion = useReducedMotion();
+  const fold = useSharedValue(reduceMotion ? 1 : 0);
+  const swing = useSharedValue(0);
+  const done = useRef(onDone);
+  done.current = onDone;
+  useEffect(() => {
+    // Handed back to the still field once it has settled.
+    const t = setTimeout(() => done.current(), reduceMotion ? 0 : 2400);
+    if (reduceMotion) return () => clearTimeout(t);
+    fold.value = withTiming(1, { duration: 520, easing: Easing.out(Easing.back(1.6)) });
+    swing.value = withDelay(
+      380,
+      withSequence(
+        withTiming(14, { duration: 160 }),
+        withSpring(0, { damping: 4, stiffness: 120 })
+      )
+    );
+    return () => clearTimeout(t);
+  }, [reduceMotion, fold, swing]);
+
+  const style = useAnimatedStyle(() => ({
+    opacity: interpolate(fold.value, [0, 0.25], [0, 1], 'clamp'),
+    transform: [
+      { translateY: interpolate(fold.value, [0, 1], [-size * 1.6, 0]) },
+      { rotate: `${swing.value}deg` },
+      { scaleY: interpolate(fold.value, [0, 0.6, 1], [0.1, 1.15, 1]) },
+      { scaleX: interpolate(fold.value, [0, 1], [0.6, 1]) },
+    ],
+  }));
+
+  return (
+    <Animated.View pointerEvents="none" style={[styles.arriving, { left: x, top: y, width: size, height: size }, style]}>
+      <Svg width={size} height={size} viewBox="0 0 32 32">
+        <Polygon points={CRANE_BODY} fill={color} />
+        <Polygon points={CRANE_FOLD} fill="#000" opacity={0.14} />
+      </Svg>
+    </Animated.View>
+  );
+}
+
+const styles = StyleSheet.create({
+  arriving: { position: 'absolute' },
+});
+
+const useStyles = makeStyles((c) => ({
+  sideLayout: { flexDirection: 'row', gap: 28, alignItems: 'flex-start' },
+  sideHead: { flex: 1, minWidth: 180, gap: 4 },
+  sideField: { width: MAX_CELL * STRANDS, flexShrink: 1 },
+  blurb: { marginTop: 8, marginBottom: 10, fontFamily: fonts.sansRegular, fontSize: 13.5, lineHeight: 19, color: c.textSecondary },
+  legendRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 3 },
+  legendName: { flex: 1, fontFamily: fonts.sansRegular, fontSize: 13.5, color: c.textPrimary },
+  legendCount: { fontFamily: fonts.monoRegular, fontSize: 12, color: c.textTertiary },
+  head: { flexDirection: 'row', alignItems: 'baseline', gap: 10, marginBottom: 10, flexWrap: 'wrap' },
+  count: { fontFamily: fonts.sansSemiBold, fontSize: 26, color: c.textPrimary },
+  goal: { fontFamily: fonts.sansRegular, fontSize: 16, color: c.textTertiary },
+  caption: { fontFamily: fonts.monoRegular, fontSize: 12, color: c.textTertiary },
+}));

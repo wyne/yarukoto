@@ -250,6 +250,12 @@ export function streakLabel(streak: Pick<Streak, 'current' | 'unit'>, n = streak
   return `${n} ${streak.unit}${n === 1 ? '' : 's'}`;
 }
 
+/** "12-day streak", "3-week streak", "4 in a row" — the streak as a sentence says it. */
+export function streakPhrase(streak: Pick<Streak, 'current' | 'unit'>): string {
+  if (streak.unit === 'time') return `${streak.current} in a row`;
+  return `${streak.current}-${streak.unit} streak`;
+}
+
 /** Every day done, across every habit: one folded crane each. */
 export function craneCount(index: CheckInIndex, habits: readonly Habit[]): number {
   let n = 0;

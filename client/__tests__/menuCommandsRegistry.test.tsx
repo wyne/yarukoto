@@ -131,7 +131,11 @@ test('fallback commands navigate and are delivered when the destination register
     root = create(<MainLayout />);
   });
   expect(dispatchCommand('newTask')).toBe(true);
-  expect(mockNavigate).toHaveBeenCalledWith('Main', { screen: 'InboxTab' });
+  // Inbox is a view inside the Lists tab on a phone build, which is what jest runs.
+  expect(mockNavigate).toHaveBeenCalledWith('Main', {
+    screen: 'ListsTab',
+    params: expect.objectContaining({ screen: 'Tasks', params: expect.objectContaining({ view: 'inbox' }) }),
+  });
 
   act(() => {
     root.update(

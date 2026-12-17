@@ -264,6 +264,18 @@ export function IconTrendUp({ size = 18, color: colorProp, strokeWidth = 1.7 }: 
   );
 }
 
+/** A ring closed by a check — the Habits view, a day kept. */
+export function IconHabit({ size = 20, color: colorProp, strokeWidth = 1.7 }: IconProps) {
+  const c = useColors();
+  const color = colorProp ?? c.textTertiary;
+  return (
+    <Svg width={size} height={size} viewBox="0 0 20 20" fill="none">
+      <Path d="M17 10a7 7 0 1 1-3.2-5.9" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" />
+      <Path d="M7 9.6l2.4 2.4L17 4.6" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
 /** A pulse line — the Activity view, a running record of what changed. */
 export function IconPulse({ size = 20, color: colorProp, strokeWidth = 1.7 }: IconProps) {
   const c = useColors();

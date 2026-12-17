@@ -35,6 +35,7 @@ function taskView(params?: NativeTaskViewParams): SavedFirstTabView {
   if (params?.folderId) return { kind: 'folder', id: params.folderId };
   if (params?.tag) return { kind: 'tag', value: params.tag };
   if (params?.view === 'today') return { kind: 'today' };
+  if (params?.view === 'inbox') return { kind: 'inbox' };
   return { kind: 'all' };
 }
 
@@ -54,7 +55,8 @@ function useRememberFirstTabView(view: SavedFirstTabView) {
 
 function NativeTasksScreen({ route }: { route: { params?: NativeTaskViewParams } }) {
   const filter = useInboxFilter(route.params);
-  const mode = route.params?.view === 'today' ? 'today' : filter ? 'inbox' : 'all';
+  const view = route.params?.view;
+  const mode = view === 'today' ? 'today' : filter || view === 'inbox' ? 'inbox' : 'all';
   const remembered = useMemo(() => taskView(route.params), [route.params]);
   useRememberFirstTabView(remembered);
 
@@ -81,6 +83,7 @@ function destinationFor(view: SavedFirstTabView | null): {
   params?: NativeTaskViewParams;
 } {
   if (view?.kind === 'activity') return { screen: 'Activity' };
+  if (view?.kind === 'inbox') return { screen: 'Tasks', params: { view: 'inbox' } };
   if (view?.kind === 'trash') return { screen: 'Trash' };
   if (view?.kind === 'archive') return { screen: 'Archive' };
   if (view?.kind === 'list') return { screen: 'Tasks', params: { listId: view.id } };

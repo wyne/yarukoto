@@ -563,6 +563,7 @@ export function saveBrowseCriteria(criteria: TaskCriteria): void {
 export type SavedFirstTabView =
   | { kind: 'all' }
   | { kind: 'today' }
+  | { kind: 'inbox' }
   | { kind: 'list'; id: string }
   | { kind: 'folder'; id: string }
   | { kind: 'tag'; value: string }
@@ -590,6 +591,7 @@ function parseFirstTabView(value: unknown): SavedFirstTabView | null {
   if (
     candidate.kind === 'all' ||
     candidate.kind === 'today' ||
+    candidate.kind === 'inbox' ||
     candidate.kind === 'activity' ||
     candidate.kind === 'trash' ||
     candidate.kind === 'archive'

@@ -11,7 +11,7 @@ import type { BrowseParams, InboxParams, NativeTaskViewParams } from './types';
  * saved filter — in the terms the sidebar navigates in, so going back is the same
  * navigation a click on that row makes (`tabNavigation`). Read off the navigation state rather
  * than recorded where each navigation starts, since the sidebar, the command
- * menu, ⌘1–⌘8 and Go to Task all get there by different routes.
+ * menu, ⌘1–⌘9 and Go to Task all get there by different routes.
  *
  * Desktop only, like the commands it answers.
  */
@@ -56,6 +56,7 @@ export function destinationOf(root: AnyState | undefined): Destination | null {
     const params = (nested ? nested.params : pending?.params) as NativeTaskViewParams | undefined;
     const filter = filterOf(params);
     if (filter) return { route: 'InboxTab', params: filter };
+    if (params?.view === 'inbox') return { route: 'InboxTab' };
     return params?.view === 'today' ? null : { route: 'AllTab' };
   }
   if (tab.name === 'InboxTab') {
