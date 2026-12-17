@@ -17,6 +17,12 @@ name: Desktop release
 #   APPLE_API_ISSUER_ID       the issuer ID shown above the keys list
 #   MAC_PROVISIONING_PROFILE  optional: base64 of a Developer ID provisioning profile
 #                             for the Mac bundle id, which lets the app use the Keychain
+#   SPARKLE_ED_PRIVATE_KEY    optional: the Mac update signing key, as printed by
+#                             Sparkle's `generate_keys -x <file>`
+# Variables (same page, Variables tab):
+#   SPARKLE_PUBLIC_ED_KEY     optional: that key's public half, `generate_keys -p`
+# With both, the Mac app updates itself in place from the latest release's
+# appcast.xml. Without them it is built as before and links to the release page.
 # Windows stays unsigned for now, so SmartScreen warns on first launch.
 on:
   workflow_dispatch:
@@ -110,6 +116,7 @@ jobs:
           MAC_CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
           MAC_PROVISIONING_PROFILE: ${{ secrets.MAC_PROVISIONING_PROFILE }}
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
         run: |
           KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
           KEYCHAIN_PASSWORD=$(openssl rand -hex 24)
@@ -125,6 +132,10 @@ jobs:
           security list-keychains -d user -s "$KEYCHAIN" \
             $(security list-keychains -d user | tr -d '"')
           printf '%s' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/notary.p8"
+          if [ -n "$SPARKLE_ED_PRIVATE_KEY" ]; then
+            printf '%s' "$SPARKLE_ED_PRIVATE_KEY" > "$RUNNER_TEMP/sparkle.key"
+            echo "SPARKLE_ED_KEY_FILE=$RUNNER_TEMP/sparkle.key" >> "$GITHUB_ENV"
+          fi
           if [ -n "$MAC_PROVISIONING_PROFILE" ]; then
             echo "$MAC_PROVISIONING_PROFILE" | base64 --decode > "$RUNNER_TEMP/mac.provisionprofile"
             echo "MAC_PROVISIONING_PROFILE=$RUNNER_TEMP/mac.provisionprofile" >> "$GITHUB_ENV"
@@ -137,25 +148,36 @@ jobs:
           NOTARY_KEY: ${{ runner.temp }}/notary.p8
           NOTARY_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           NOTARY_ISSUER: ${{ secrets.APPLE_API_ISSUER_ID }}
-        run: scripts/release-mac.sh
+          SPARKLE_PUBLIC_ED_KEY: ${{ vars.SPARKLE_PUBLIC_ED_KEY }}
+        run: |
+          # Signing an update with a key the app can't verify would publish a
+          # feed every installed copy rejects, so the two halves go together.
+          if [ -n "$SPARKLE_PUBLIC_ED_KEY" ] && [ -z "${SPARKLE_ED_KEY_FILE:-}" ]; then
+            echo "SPARKLE_PUBLIC_ED_KEY is set but the SPARKLE_ED_PRIVATE_KEY secret is not." >&2
+            exit 1
+          fi
+          scripts/release-mac.sh
 
       - name: Collect
         working-directory: client
         run: |
           mkdir -p "$RUNNER_TEMP/out"
           cp dist/macos/*/*.dmg "$RUNNER_TEMP/out/Yarukoto-mac.dmg"
+          if compgen -G 'dist/macos/*/appcast.xml' > /dev/null; then
+            cp dist/macos/*/appcast.xml "$RUNNER_TEMP/out/appcast.xml"
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
           name: mac-release
-          path: ${{ runner.temp }}/out/Yarukoto-mac.dmg
+          path: ${{ runner.temp }}/out/
           if-no-files-found: error
 
       - name: Remove signing material
         if: always()
         run: |
           security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
-          rm -f "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/certificate.p12"
+          rm -f "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/certificate.p12" "$RUNNER_TEMP/sparkle.key"
 
   windows:
     name: Windows
@@ -178,6 +200,11 @@ jobs:
         run: |
           mkdir out
           cp artifacts/mac-release/Yarukoto-mac.dmg out/
+          # The Mac app's update feed. Installed copies only find it once this
+          # release is marked latest, below, after every download is attached.
+          if [ -f artifacts/mac-release/appcast.xml ]; then
+            cp artifacts/mac-release/appcast.xml out/
+          fi
           # upload-artifact keeps the bundle/nsis and bundle/msi folders, so the
           # installers are a level down. Find them rather than assume the layout.
           EXE=$(find artifacts/windows -name '*.exe' | head -1)

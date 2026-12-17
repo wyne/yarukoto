@@ -21,11 +21,16 @@ The desktop apps work like the web app, in their own window. Every release, with
 `.msi` for Windows, is on the [releases page](https://github.com/wyne/yarukoto/releases).
 On a computer, open **Settings → General → Check for updates** at any time. The Mac also has
 **Yarukoto → Check for Updates…** in its menu bar, and Windows offers the same command under
-Ctrl+K. When a release is available, Yarukoto opens its release page in your browser. Download the
-signed Mac disk image, or on Windows choose the same installer format (`.exe` or `.msi`) that you
-originally installed. The Windows installer is not signed yet, so choose **More info → Run anyway**
-if SmartScreen appears. Installing the matching package replaces the old version without touching
-your tasks or sign-in.
+Ctrl+K.
+
+The Mac app also checks once a day on its own. When a release is available it shows what's new,
+and **Install Update** downloads it, replaces the app and relaunches it.
+
+On Windows, when a release is available, Yarukoto opens its release page in your browser. Choose
+the same installer format (`.exe` or `.msi`) that you originally installed. The Windows installer
+is not signed yet, so choose **More info → Run anyway** if SmartScreen appears. Installing the
+matching package replaces the old version without touching your tasks or sign-in.
+
 On a computer, everything can be done from the keyboard: see [Keyboard shortcuts](/using/keyboard/).
 
 On the Mac, Yarukoto also lives in the menu bar, with today's tasks and their count, split into

@@ -107,6 +107,36 @@ The workflow needs these repository secrets:
 | `APPLE_API_ISSUER_ID` | The issuer ID shown above the key list. |
 | `MAC_PROVISIONING_PROFILE` | Optional. A Developer ID provisioning profile for the Mac bundle id, base64-encoded. It gives the app an application identifier, which the Keychain requires; without it the app keeps its sign-in in its sandbox container instead. Locally, pass the profile's path in the same variable to `npm run mac:release`. |
 
+| `SPARKLE_ED_PRIVATE_KEY` | Optional, with the `SPARKLE_PUBLIC_ED_KEY` variable below. The private key that signs Mac updates. |
+
+### In-place updates
+
+A release build carries [Sparkle](https://sparkle-project.org), which checks the latest release's
+`appcast.xml` once a day and when the person chooses **Check for Updates…**, then downloads,
+verifies and installs the new version and relaunches. Every update is signed with an EdDSA key;
+the app holds the public half and refuses anything the private half didn't sign, on top of the
+usual Developer ID check.
+
+A Catalyst target can't link a macOS framework, so `scripts/sparkle.sh` downloads a pinned Sparkle
+release, copies it into the finished app and signs it, and `modules/mac-updater` loads it at launch.
+`npm run mac` doesn't include it; that build, and a release built without the key, check the
+release page as before.
+
+To set up the key once, on a Mac:
+
+1. Unpack the [Sparkle release](https://github.com/sparkle-project/Sparkle/releases) that
+   `scripts/sparkle.sh` pins and run `./bin/generate_keys`. It keeps the private key in the login
+   Keychain and prints the public key.
+2. Add the public key as a repository **variable** named `SPARKLE_PUBLIC_ED_KEY`
+   (**Settings → Secrets and variables → Actions → Variables**).
+3. Run `./bin/generate_keys -x sparkle-private-key`, paste the file's contents into a repository
+   **secret** named `SPARKLE_ED_PRIVATE_KEY`, then delete the file.
+
+Keep the Keychain copy backed up. Copies already installed only accept updates signed with this
+key, so losing it means one more manual download for everyone. A local `npm run mac:release` with
+`SPARKLE_PUBLIC_ED_KEY` set signs with the Keychain copy, or with the file named by
+`SPARKLE_ED_KEY_FILE`, and writes `appcast.xml` next to the DMG.
+
 The release workflow additionally needs `EXPO_TOKEN` for the iOS and Android EAS builds. An
 optional fine-grained `RELEASE_PLEASE_TOKEN` with repository contents and pull request write access
 lets Release Please's generated PR trigger normal CI; without it, the PR is still created but its
