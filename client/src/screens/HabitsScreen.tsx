@@ -50,6 +50,7 @@ const SINCE = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric
 const PANE_WIDTH = 340;
 /** How long the "+1 crane" note stays. */
 const TOAST_MS = 2200;
+const TOAST_DELAY = 420;
 
 /** The wall-clock day, kept fresh across midnight and a return to the app. */
 function useToday(): string {
@@ -144,10 +145,14 @@ export default function HabitsScreen() {
     });
   }, [index, habits, today]);
 
+  // The toast follows the check-off rather than landing on top of it: it waits
+  // for the burst to play, then stays for TOAST_MS.
   const showToast = useCallback((text: string, color: string) => {
     clearTimeout(toastTimer.current);
-    setToast({ key: Date.now(), text, color });
-    toastTimer.current = setTimeout(() => setToast(null), TOAST_MS);
+    toastTimer.current = setTimeout(() => {
+      setToast({ key: Date.now(), text, color });
+      toastTimer.current = setTimeout(() => setToast(null), TOAST_MS);
+    }, TOAST_DELAY);
   }, []);
   useEffect(() => () => clearTimeout(toastTimer.current), []);
 
@@ -183,6 +188,11 @@ export default function HabitsScreen() {
     },
     [index, setCheckIn, state.habitCheckIns, today, habits, summary.perfect, showToast]
   );
+
+  // Stable across renders, so rows that didn't change can skip rendering.
+  const tapRef = useRef(tap);
+  tapRef.current = tap;
+  const onTap = useCallback((habit: Habit, date: string) => tapRef.current(habit, date), []);
 
   const header = (
     <View style={styles.header}>
@@ -247,7 +257,7 @@ export default function HabitsScreen() {
   const toastView = toast && (
     <Animated.View
       key={toast.key}
-      entering={FadeInDown.springify().damping(14)}
+      entering={FadeInDown.duration(260)}
       exiting={FadeOut.duration(200)}
       pointerEvents="none"
       style={[styles.toast, wide ? { bottom: 24 } : { top: 8 }]}
@@ -274,7 +284,7 @@ export default function HabitsScreen() {
   ) : wide ? (
     <>
       {hero}
-      <WeekGrid habits={habits} index={index} today={today} selectedId={selectedId} onSelect={setSelectedId} onTap={tap} />
+      <WeekGrid habits={habits} index={index} today={today} selectedId={selectedId} onSelect={setSelectedId} onTap={onTap} />
       <ArchivedList habits={archived} open={showArchived} onToggle={() => setShowArchived((v) => !v)} onSelect={setSelectedId} />
       <Card style={styles.cranesCard}>
         <CraneField cranes={cranes} since={since && SINCE.format(fromISODate(since))} legend={legend} side />
@@ -283,7 +293,7 @@ export default function HabitsScreen() {
   ) : (
     <>
       {hero}
-      <TodayList habits={habits} index={index} today={today} showLater={showLater} onToggleLater={() => setShowLater((v) => !v)} onTap={tap} onOpen={setSelectedId} />
+      <TodayList habits={habits} index={index} today={today} showLater={showLater} onToggleLater={() => setShowLater((v) => !v)} onTap={onTap} onOpen={setSelectedId} />
       <ArchivedList habits={archived} open={showArchived} onToggle={() => setShowArchived((v) => !v)} onSelect={setSelectedId} />
       <Card style={styles.cranesCard}>
         <CraneField cranes={cranes} since={since && SINCE.format(fromISODate(since))} />
@@ -380,9 +390,7 @@ function WeekGrid({
   onTap: (habit: Habit, date: string) => void;
 }) {
   const styles = useStyles();
-  const colors = useColors();
   const accent = useAccent();
-  const hoverBg = useHoverBg();
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => shiftDate(today, i - 6)), [today]);
 
   return (
@@ -398,59 +406,113 @@ function WeekGrid({
         <Text style={[styles.gridStreak, styles.gridStreakHead]}>STREAK</Text>
       </View>
       {habits.map((habit, i) => {
+        const cells = days.map((d) => ({ date: d, state: habitDayState(index, habit, d, today), count: countOn(index, habit.id, d) }));
         const s = standing(index, habit, today);
-        const on = habit.id === selectedId;
         return (
-          <Animated.View key={habit.id} layout={LinearTransition.duration(220)}>
-            {i > 0 && <Divider />}
-            <Pressable
-              onPress={() => onSelect(habit.id)}
-              accessibilityRole="button"
-              accessibilityState={{ selected: on }}
-              style={hoverBg([styles.gridRow, on && { backgroundColor: colors.selectedRowBg }], on)}
-            >
-              <View style={styles.gridName}>
-                <Text style={styles.habitName} numberOfLines={1}>
-                  {habit.name}
-                </Text>
-                <Text style={styles.habitMeta} numberOfLines={1}>
-                  {scheduleLabel(habit)}
-                </Text>
-              </View>
-              {days.map((d) => (
-                <View key={d} style={[styles.gridCell, d === today && !on && styles.todayCol]}>
-                  {d === today && TODAY_BUTTON.has(habitDayState(index, habit, d, today)) ? (
-                    <HabitCheckButton
-                      color={habit.color}
-                      count={countOn(index, habit.id, d)}
-                      goal={habit.perDay}
-                      late={habitDayState(index, habit, d, today) === 'late'}
-                      size={30}
-                      label={`${habit.name}, today`}
-                      onPress={() => onTap(habit, d)}
-                    />
-                  ) : (
-                    <DayCell habit={habit} state={habitDayState(index, habit, d, today)} count={countOn(index, habit.id, d)} onPress={() => onTap(habit, d)} label={`${habit.name}, ${SHORT_DATE.format(fromISODate(d))}`} />
-                  )}
-                </View>
-              ))}
-              <View style={styles.gridStreak}>
-                <Text style={[styles.streakMain, s.late && { color: colors.priorityHigh }]} numberOfLines={1}>
-                  {s.main}
-                </Text>
-                {!!s.sub && (
-                  <Text style={[styles.streakSub, s.late && { color: colors.priorityHigh }]} numberOfLines={1}>
-                    {s.sub}
-                  </Text>
-                )}
-              </View>
-            </Pressable>
-          </Animated.View>
+          <WeekRow
+            key={habit.id}
+            habit={habit}
+            first={i === 0}
+            today={today}
+            selected={habit.id === selectedId}
+            sig={`${cells.map((c) => `${c.state}${c.count}`).join(' ')}|${s.main}|${s.sub ?? ''}|${s.late ? 1 : 0}`}
+            cells={cells}
+            standing={s}
+            onSelect={onSelect}
+            onTap={onTap}
+          />
         );
       })}
     </Card>
   );
 }
+
+/**
+ * One habit's week. A check-off changes one row, so each row renders only when
+ * its own days, standing or selection change — the rest of the grid stays put
+ * while the burst plays. `sig` is everything the row shows from the index.
+ */
+const WeekRow = React.memo(
+  function WeekRow({
+    habit,
+    first,
+    today,
+    selected: on,
+    cells,
+    standing: s,
+    onSelect,
+    onTap,
+  }: {
+    habit: Habit;
+    first: boolean;
+    today: string;
+    selected: boolean;
+    sig: string;
+    cells: { date: string; state: HabitDayState; count: number }[];
+    standing: { main: string; sub?: string; late?: boolean };
+    onSelect: (id: string) => void;
+    onTap: (habit: Habit, date: string) => void;
+  }) {
+    const styles = useStyles();
+    const colors = useColors();
+    const hoverBg = useHoverBg();
+    return (
+      <View>
+        {!first && <Divider />}
+        <Pressable
+          onPress={() => onSelect(habit.id)}
+          accessibilityRole="button"
+          accessibilityState={{ selected: on }}
+          style={hoverBg([styles.gridRow, on && { backgroundColor: colors.selectedRowBg }], on)}
+        >
+          <View style={styles.gridName}>
+            <Text style={styles.habitName} numberOfLines={1}>
+              {habit.name}
+            </Text>
+            <Text style={styles.habitMeta} numberOfLines={1}>
+              {scheduleLabel(habit)}
+            </Text>
+          </View>
+          {cells.map(({ date: d, state, count }) => (
+            <View key={d} style={[styles.gridCell, d === today && !on && styles.todayCol]}>
+              {d === today && TODAY_BUTTON.has(state) ? (
+                <HabitCheckButton
+                  color={habit.color}
+                  count={count}
+                  goal={habit.perDay}
+                  late={state === 'late'}
+                  size={30}
+                  label={`${habit.name}, today`}
+                  onPress={() => onTap(habit, d)}
+                />
+              ) : (
+                <DayCell habit={habit} state={state} count={count} onPress={() => onTap(habit, d)} label={`${habit.name}, ${SHORT_DATE.format(fromISODate(d))}`} />
+              )}
+            </View>
+          ))}
+          <View style={styles.gridStreak}>
+            <Text style={[styles.streakMain, s.late && { color: colors.priorityHigh }]} numberOfLines={1}>
+              {s.main}
+            </Text>
+            {!!s.sub && (
+              <Text style={[styles.streakSub, s.late && { color: colors.priorityHigh }]} numberOfLines={1}>
+                {s.sub}
+              </Text>
+            )}
+          </View>
+        </Pressable>
+      </View>
+    );
+  },
+  (a, b) =>
+    a.habit === b.habit &&
+    a.first === b.first &&
+    a.today === b.today &&
+    a.selected === b.selected &&
+    a.sig === b.sig &&
+    a.onSelect === b.onSelect &&
+    a.onTap === b.onTap
+);
 
 /** Today's states that get the full animated button; the rest read like any other day. */
 const TODAY_BUTTON = new Set<HabitDayState>(['due', 'late', 'partial', 'done', 'open']);
@@ -515,6 +577,10 @@ function DayCell({
   );
 }
 
+type Group = 'due' | 'anyDay' | 'done' | 'later';
+/** How long a checked row holds its place before it moves to Done. */
+const SETTLE_MS = 1100;
+
 /** The phone's day: what is due, what can still count, what is done, and what can wait. */
 function TodayList({
   habits,
@@ -534,20 +600,52 @@ function TodayList({
   onOpen: (id: string) => void;
 }) {
   const styles = useStyles();
+  // A row just tapped stays in its section until its check-off has played:
+  // moving it at once would remount its button and cut the burst off.
+  const [pinned, setPinned] = useState<ReadonlyMap<string, Group>>(new Map());
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+
   const groups = useMemo(() => {
     const due: Habit[] = [];
     const anyDay: Habit[] = [];
     const done: Habit[] = [];
     const later: Habit[] = [];
+    const lists: Record<Group, Habit[]> = { due, anyDay, done, later };
     for (const h of habits) {
       const state = habitDayState(index, h, today, today);
-      if (doneOn(index, h, today)) done.push(h);
+      const pin = pinned.get(h.id);
+      if (pin) lists[pin].push(h);
+      else if (doneOn(index, h, today)) done.push(h);
       else if (h.schedule.kind === 'perPeriod') (state === 'open' ? anyDay : later).push(h);
       else if (state === 'due' || state === 'late' || state === 'partial') due.push(h);
       else later.push(h);
     }
-    return { due, anyDay, done, later };
-  }, [habits, index, today]);
+    return lists;
+  }, [habits, index, today, pinned]);
+
+  const tapAndHold = useCallback(
+    (habit: Habit, date: string) => {
+      const group = (Object.keys(groups) as Group[]).find((g) => groups[g].some((h) => h.id === habit.id));
+      if (group) {
+        clearTimeout(timers.current.get(habit.id));
+        setPinned((m) => new Map(m).set(habit.id, group));
+        timers.current.set(
+          habit.id,
+          setTimeout(() => {
+            timers.current.delete(habit.id);
+            setPinned((m) => {
+              const next = new Map(m);
+              next.delete(habit.id);
+              return next;
+            });
+          }, SETTLE_MS)
+        );
+      }
+      onTap(habit, date);
+    },
+    [groups, onTap]
+  );
 
   const section = (title: string, list: Habit[]) =>
     list.length > 0 && (
@@ -557,7 +655,7 @@ function TodayList({
           {list.map((h, i) => (
             <Animated.View key={h.id} layout={LinearTransition.duration(240)}>
               {i > 0 && <Divider />}
-              <TodayRow habit={h} index={index} today={today} onTap={onTap} onOpen={onOpen} />
+              <TodayRow habit={h} index={index} today={today} onTap={tapAndHold} onOpen={onOpen} />
             </Animated.View>
           ))}
         </Card>
@@ -580,7 +678,7 @@ function TodayList({
               {groups.later.map((h, i) => (
                 <View key={h.id}>
                   {i > 0 && <Divider />}
-                  <TodayRow habit={h} index={index} today={today} onTap={onTap} onOpen={onOpen} />
+                  <TodayRow habit={h} index={index} today={today} onTap={tapAndHold} onOpen={onOpen} />
                 </View>
               ))}
             </Card>

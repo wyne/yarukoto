@@ -8,6 +8,7 @@ import Animated, {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
+  withDelay,
   withSequence,
   withSpring,
   withTiming,
@@ -17,6 +18,12 @@ import { fonts } from '../../theme/typography';
 import { useColors } from '../../theme/ThemeContext';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+
+/**
+ * The ring waits for the check-off's burst to clear before it fills, so a tap
+ * plays as one movement after another rather than everything at once.
+ */
+const FILL_DELAY = 220;
 
 export interface RingSegment {
   id: string;
@@ -50,12 +57,16 @@ export default function DayRing({ segments, size = 150, label, caption }: Props)
 
   useEffect(() => {
     if (perfect && !wasPerfect.current && !reduceMotion) {
-      pulse.value = withSequence(
+      // After the last segment has filled, not while it is filling.
+      pulse.value = withDelay(
+        FILL_DELAY + 420,
+        withSequence(
         withTiming(1.08, { duration: 160, easing: Easing.out(Easing.quad) }),
         withSpring(1, { damping: 6, stiffness: 180 })
+        )
       );
       halo.value = 0;
-      halo.value = withTiming(1, { duration: 900, easing: Easing.out(Easing.cubic) });
+      halo.value = withDelay(FILL_DELAY + 420, withTiming(1, { duration: 900, easing: Easing.out(Easing.cubic) }));
     }
     wasPerfect.current = perfect;
   }, [perfect, reduceMotion, pulse, halo]);
@@ -144,11 +155,15 @@ function Segment({
 }) {
   const fill = useSharedValue(progress);
   useEffect(() => {
-    fill.value = withTiming(Math.min(1, progress), {
-      duration: 520,
-      easing: Easing.inOut(Easing.cubic),
-      reduceMotion: reduceMotion ? ReduceMotion.Always : ReduceMotion.System,
-    });
+    fill.value = withDelay(
+      FILL_DELAY,
+      withTiming(Math.min(1, progress), {
+        duration: 520,
+        easing: Easing.inOut(Easing.cubic),
+        reduceMotion: reduceMotion ? ReduceMotion.Always : ReduceMotion.System,
+      }),
+      reduceMotion ? ReduceMotion.Always : ReduceMotion.System
+    );
   }, [progress, reduceMotion, fill]);
   // Drawn as a dash that starts at this segment's offset round the circle.
   const animatedProps = useAnimatedProps(() => ({

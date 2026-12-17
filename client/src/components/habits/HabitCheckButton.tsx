@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
@@ -19,12 +19,9 @@ import { fonts } from '../../theme/typography';
 import { useColors } from '../../theme/ThemeContext';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
-const AnimatedPath = Animated.createAnimatedComponent(Path);
 
 /** Paper scraps thrown out by a check-off. Few enough to stay cheap on the UI thread. */
 const SCRAPS = 14;
-/** Length of the check stroke in its own 24-unit box, for the draw-on. */
-const CHECK_LENGTH = 22;
 
 interface Props {
   color: string;
@@ -44,7 +41,7 @@ interface Props {
  * or a filled disc with a check.
  *
  * Everything moves on the UI thread. A check-off springs the disc in from the
- * centre, draws the check, and throws paper scraps in the habit's colour; an
+ * centre, pops the check in, and throws paper scraps in the habit's colour; an
  * undo runs the same way backwards without the scraps. The burst is what makes
  * the tap worth doing again tomorrow, so it is kept short — under half a
  * second — and skipped when the system asks for reduced motion.
@@ -59,17 +56,15 @@ export default function HabitCheckButton({ color, count, goal, size = 38, late, 
   const ring = useSharedValue(fraction);
   const press = useSharedValue(1);
   const burst = useSharedValue(0);
-  const first = React.useRef(true);
+  /** The count this button has already animated toward, so the prop's arrival doesn't replay it. */
+  const shown = useRef(count);
 
-  useEffect(() => {
-    // The first render shows where things are, without replaying how they got there.
-    if (first.current) {
-      first.current = false;
-      return;
-    }
+  const animateTo = (next: number) => {
+    shown.current = next;
+    const nowDone = next >= goal;
     const motion = reduceMotion ? ReduceMotion.Always : ReduceMotion.System;
-    ring.value = withTiming(fraction, { duration: 320, easing: Easing.out(Easing.cubic), reduceMotion: motion });
-    if (done) {
+    ring.value = withTiming(Math.min(1, next / goal), { duration: 320, easing: Easing.out(Easing.cubic), reduceMotion: motion });
+    if (nowDone) {
       fill.value = withSpring(1, { damping: 11, stiffness: 220, mass: 0.7, reduceMotion: motion });
       press.value = withSequence(
         withTiming(0.86, { duration: 70, reduceMotion: motion }),
@@ -81,7 +76,7 @@ export default function HabitCheckButton({ color, count, goal, size = 38, late, 
       }
     } else {
       fill.value = withTiming(0, { duration: 180, reduceMotion: motion });
-      if (count > 0) {
+      if (next > 0) {
         // A step toward a count: a smaller nudge than the full check.
         press.value = withSequence(
           withTiming(0.92, { duration: 60, reduceMotion: motion }),
@@ -89,7 +84,22 @@ export default function HabitCheckButton({ color, count, goal, size = 38, late, 
         );
       }
     }
-  }, [done, fraction, count, reduceMotion, fill, ring, press, burst]);
+  };
+
+  // A change that came from somewhere else — a sync, the detail pane — still
+  // animates; one this button started on its own press has already begun.
+  useEffect(() => {
+    if (count !== shown.current) animateTo(count);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [count]);
+
+  // The animation starts on the press itself, on the UI thread, before the
+  // screen re-renders with the new count — so however long that render takes,
+  // it never holds up the first frames of the check-off.
+  const handlePress = () => {
+    animateTo(count >= goal ? 0 : count + 1);
+    onPress();
+  };
 
   const stroke = Math.max(2, size / 16);
   const r = size / 2 - stroke / 2;
@@ -103,13 +113,16 @@ export default function HabitCheckButton({ color, count, goal, size = 38, late, 
   const ringProps = useAnimatedProps(() => ({
     strokeDashoffset: circumference * (1 - ring.value),
   }));
-  const checkProps = useAnimatedProps(() => ({
-    strokeDashoffset: CHECK_LENGTH * (1 - interpolate(fill.value, [0.35, 1], [0, 1], 'clamp')),
+  // The check pops in on transform and opacity alone, which the UI thread
+  // applies directly rather than through a re-layout of the SVG.
+  const checkStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(fill.value, [0.3, 0.7], [0, 1], 'clamp'),
+    transform: [{ scale: interpolate(fill.value, [0.3, 1], [0.5, 1], 'clamp') }, { rotate: `${interpolate(fill.value, [0.3, 1], [-14, 0], 'clamp')}deg` }],
   }));
 
   return (
     <Pressable
-      onPress={onPress}
+      onPress={handlePress}
       onLongPress={onLongPress}
       hitSlop={8}
       accessibilityRole="checkbox"
@@ -146,18 +159,18 @@ export default function HabitCheckButton({ color, count, goal, size = 38, late, 
         <Animated.View
           style={[StyleSheet.absoluteFill, { borderRadius: size / 2, backgroundColor: color }, discStyle]}
         >
-          <Svg width={size} height={size} viewBox="0 0 24 24">
-            <AnimatedPath
-              d="M7 12.4l3.3 3.3L17.2 8.6"
-              stroke="#fff"
-              strokeWidth={2.4}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              fill="none"
-              strokeDasharray={`${CHECK_LENGTH} ${CHECK_LENGTH}`}
-              animatedProps={checkProps}
-            />
-          </Svg>
+          <Animated.View style={checkStyle}>
+            <Svg width={size} height={size} viewBox="0 0 24 24">
+              <Path
+                d="M7 12.4l3.3 3.3L17.2 8.6"
+                stroke="#fff"
+                strokeWidth={2.4}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                fill="none"
+              />
+            </Svg>
+          </Animated.View>
         </Animated.View>
         {goal > 1 && !done && (
           <View style={[StyleSheet.absoluteFill, styles.center]} pointerEvents="none">

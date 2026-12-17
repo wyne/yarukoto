@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
@@ -22,6 +22,11 @@ const STRANDS = 25;
 const PER_STRAND = CRANE_GOAL / STRANDS;
 /** Past this a strand only gets further apart, and the field stops reading as one string of paper. */
 const MAX_CELL = 17;
+/**
+ * How long a new crane waits before it falls: until the check-off's burst and
+ * the ring have played, so they never share the frame budget.
+ */
+const ARRIVE_DELAY = 900;
 
 /** The app's crane, in a 32-unit box: the head, the neck, the long raised wing. */
 export const CRANE_BODY = '2,13 8,10.5 10,12 13.5,21 30,4 15,26 13,26 8,13';
@@ -62,12 +67,14 @@ export default function CraneField({ cranes, since, maxHeight, legend, side }: P
   const fieldH = Math.min(maxHeight ?? Infinity, PER_STRAND * cellH + cellW);
 
   // The newest crane is the one that moves; anything older is already hung.
-  const seen = useRef(count);
+  // Worked out during render rather than in an effect, so the new crane is
+  // never drawn hanging for a frame before it starts to fall.
+  const [seen, setSeen] = useState(count);
   const [arriving, setArriving] = useState<number | null>(null);
-  useEffect(() => {
-    if (count > seen.current) setArriving(count - 1);
-    seen.current = count;
-  }, [count]);
+  if (count !== seen) {
+    setSeen(count);
+    setArriving(count > seen ? count - 1 : null);
+  }
 
   const slot = (i: number) => {
     const strand = Math.floor(i / PER_STRAND);
@@ -77,26 +84,9 @@ export default function CraneField({ cranes, since, maxHeight, legend, side }: P
     return { x: strand * cellW + (cellW - crane) / 2, y: cellW * 0.3 + row * cellH + (strand % 2) * cellH * 0.5 };
   };
 
-  const body = useMemo(() => {
-    if (!width) return null;
-    const items: React.ReactNode[] = [];
-    for (let i = 0; i < shown; i++) {
-      if (i === arriving) continue;
-      const { x, y } = slot(i);
-      if (y + crane > fieldH) continue;
-      // Each crane tilts a little, one way or the other, as paper on a thread does.
-      const tilt = ((i * 37) % 17) - 8;
-      items.push(
-        <G key={i} transform={`translate(${x} ${y}) scale(${crane / 32}) rotate(${tilt} 16 16)`}>
-          <Polygon points={CRANE_BODY} fill={cranes[i]} />
-          <Polygon points={CRANE_FOLD} fill="#000" opacity={0.14} />
-        </G>
-      );
-    }
-    return items;
-    // `slot` and the sizes it reads all follow from `width`.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [width, cranes, shown, arriving, fieldH]);
+  // The hung cranes only change when one is added or taken away, so they are
+  // keyed on their colours rather than on the array, which is new every render.
+  const hung = cranes.slice(0, shown).join(',');
 
   const onLayout = (e: LayoutChangeEvent) => setWidth(Math.floor(e.nativeEvent.layout.width));
 
@@ -146,7 +136,13 @@ export default function CraneField({ cranes, since, maxHeight, legend, side }: P
                 strokeWidth={0.75}
               />
             ))}
-            {body}
+            <StillCranes
+              hung={hung}
+              skip={arriving}
+              cellW={cellW}
+              crane={crane}
+              fieldH={fieldH}
+            />
           </Svg>
         )}
         {arriving !== null && !!width && slot(arriving).y + crane <= fieldH && (
@@ -163,6 +159,46 @@ export default function CraneField({ cranes, since, maxHeight, legend, side }: P
     </View>
   );
 }
+
+/**
+ * Every crane already on its thread. Hundreds of shapes, so it renders only
+ * when the set of cranes or the field's size changes — never because the
+ * screen around it did, which is what a check-off does.
+ */
+const StillCranes = React.memo(function StillCranes({
+  hung,
+  skip,
+  cellW,
+  crane,
+  fieldH,
+}: {
+  hung: string;
+  skip: number | null;
+  cellW: number;
+  crane: number;
+  fieldH: number;
+}) {
+  const fills = hung ? hung.split(',') : [];
+  const cellH = cellW * 0.62;
+  const items: React.ReactNode[] = [];
+  for (let i = 0; i < fills.length; i++) {
+    if (i === skip) continue;
+    const strand = Math.floor(i / PER_STRAND);
+    const row = i % PER_STRAND;
+    const x = strand * cellW + (cellW - crane) / 2;
+    const y = cellW * 0.3 + row * cellH + (strand % 2) * cellH * 0.5;
+    if (y + crane > fieldH) continue;
+    // Each crane tilts a little, one way or the other, as paper on a thread does.
+    const tilt = ((i * 37) % 17) - 8;
+    items.push(
+      <G key={i} transform={`translate(${x} ${y}) scale(${crane / 32}) rotate(${tilt} 16 16)`}>
+        <Polygon points={CRANE_BODY} fill={fills[i]} />
+        <Polygon points={CRANE_FOLD} fill="#000" opacity={0.14} />
+      </G>
+    );
+  }
+  return <>{items}</>;
+});
 
 /**
  * The newest crane, folded in place: it unfolds from a flat sliver, drops a
@@ -188,11 +224,11 @@ function ArrivingCrane({
   done.current = onDone;
   useEffect(() => {
     // Handed back to the still field once it has settled.
-    const t = setTimeout(() => done.current(), reduceMotion ? 0 : 2400);
+    const t = setTimeout(() => done.current(), reduceMotion ? 0 : ARRIVE_DELAY + 2400);
     if (reduceMotion) return () => clearTimeout(t);
-    fold.value = withTiming(1, { duration: 520, easing: Easing.out(Easing.back(1.6)) });
+    fold.value = withDelay(ARRIVE_DELAY, withTiming(1, { duration: 520, easing: Easing.out(Easing.back(1.6)) }));
     swing.value = withDelay(
-      380,
+      ARRIVE_DELAY + 380,
       withSequence(
         withTiming(14, { duration: 160 }),
         withSpring(0, { damping: 4, stiffness: 120 })
