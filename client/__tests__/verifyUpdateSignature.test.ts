@@ -35,4 +35,11 @@ describe('update signature check', () => {
     const keys = keyPair();
     expect(() => verifyUpdateSignature('c2hvcnQ=', sign(keys.privateKey, update), update)).toThrow('not 32');
   });
+
+  test('refuses a public key with a stray character, which the app could not read', () => {
+    const keys = keyPair();
+    const signature = sign(keys.privateKey, update);
+    expect(() => verifyUpdateSignature(`${keys.publicKey}!`, signature, update)).toThrow('not valid base64');
+    expect(verifyUpdateSignature(`  ${keys.publicKey}\n`, signature, update)).toBe(true);
+  });
 });
