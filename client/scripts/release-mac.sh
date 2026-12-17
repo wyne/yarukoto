@@ -12,11 +12,16 @@
 #     NOTARY_ISSUER, which is how CI notarizes (.github/workflows/desktop-release.yml)
 #   - Optional: MAC_PROVISIONING_PROFILE, a Developer ID provisioning profile for
 #     the app's bundle id, which lets the app keep credentials in the Keychain
+#   - Optional: SPARKLE_PUBLIC_ED_KEY, the public half of the update signing key
+#     (`generate_keys -p`). With it the app updates itself in place, and the
+#     release gets an appcast.xml beside the DMG (scripts/sparkle.sh). Its private
+#     half is read from SPARKLE_ED_KEY_FILE, or from the login Keychain.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT_DIR"
 . scripts/require-deps.sh
+. scripts/sparkle.sh
 
 export LANG="${LANG:-en_US.UTF-8}"
 export LC_ALL="${LC_ALL:-$LANG}"
@@ -127,6 +132,39 @@ if [ ! -f "$ENTITLEMENTS" ]; then
   echo "Missing generated Catalyst entitlements: $ENTITLEMENTS" >&2
   exit 1
 fi
+BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")"
+# Signing adds to a copy, so the generated project's file is left as prebuild wrote it.
+SIGNING_ENTITLEMENTS="$(mktemp -t yarukoto-entitlements).plist"
+cp "$ENTITLEMENTS" "$SIGNING_ENTITLEMENTS"
+ENTITLEMENTS="$SIGNING_ENTITLEMENTS"
+
+# Sparkle, the in-place updater. The feed is the latest release's appcast.xml,
+# which only exists once the release is published with every download attached.
+# Automatic checks are on from the first launch rather than asked about on the
+# second, as Sparkle would by default: the app already had a manual update check,
+# and this only makes it quicker to act on. A sandboxed app can't replace itself,
+# so Sparkle's installer runs as a launcher service the app reaches by Mach name.
+SPARKLE_DIR="$ROOT_DIR/dist/macos/.sparkle"
+if [ -n "${SPARKLE_PUBLIC_ED_KEY:-}" ]; then
+  fetch_sparkle "$SPARKLE_DIR"
+  embed_sparkle "$SPARKLE_DIR" "$APP" "$IDENTITY"
+  /usr/libexec/PlistBuddy \
+    -c "Add :SUFeedURL string https://github.com/wyne/yarukoto/releases/latest/download/appcast.xml" \
+    -c "Add :SUPublicEDKey string $SPARKLE_PUBLIC_ED_KEY" \
+    -c "Add :SUEnableInstallerLauncherService bool true" \
+    -c "Add :SUEnableAutomaticChecks bool true" \
+    -c "Add :SUVerifyUpdateBeforeExtraction bool true" \
+    -c "Add :SUAllowsPackageUpdates bool false" \
+    "$APP/Contents/Info.plist"
+  /usr/libexec/PlistBuddy \
+    -c "Add :com.apple.security.temporary-exception.mach-lookup.global-name array" \
+    -c "Add :com.apple.security.temporary-exception.mach-lookup.global-name:0 string $BUNDLE_ID-spks" \
+    -c "Add :com.apple.security.temporary-exception.mach-lookup.global-name:1 string $BUNDLE_ID-spki" \
+    "$ENTITLEMENTS"
+else
+  echo "SPARKLE_PUBLIC_ED_KEY is not set: building without in-place updates." >&2
+fi
+
 # The Keychain needs an application identifier on a Catalyst app, and outside
 # the App Store only an embedded Developer ID provisioning profile can grant
 # one. Without MAC_PROVISIONING_PROFILE the app still runs, but keeps its
@@ -136,17 +174,13 @@ if [ -n "${MAC_PROVISIONING_PROFILE:-}" ]; then
     echo "Missing provisioning profile: $MAC_PROVISIONING_PROFILE" >&2
     exit 1
   fi
-  BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")"
   cp "$MAC_PROVISIONING_PROFILE" "$APP/Contents/embedded.provisionprofile"
-  SIGNING_ENTITLEMENTS="$(mktemp -t yarukoto-entitlements).plist"
-  cp "$ENTITLEMENTS" "$SIGNING_ENTITLEMENTS"
   /usr/libexec/PlistBuddy \
     -c "Add :com.apple.application-identifier string $TEAM_ID.$BUNDLE_ID" \
     -c "Add :com.apple.developer.team-identifier string $TEAM_ID" \
     -c "Add :keychain-access-groups array" \
     -c "Add :keychain-access-groups:0 string $TEAM_ID.$BUNDLE_ID" \
-    "$SIGNING_ENTITLEMENTS"
-  ENTITLEMENTS="$SIGNING_ENTITLEMENTS"
+    "$ENTITLEMENTS"
 fi
 codesign --force --timestamp --options runtime \
   --entitlements "$ENTITLEMENTS" \
@@ -190,7 +224,17 @@ hdiutil verify "$DOWNLOAD_DMG"
 
 shasum -a 256 "$DOWNLOAD_DMG" > "$DOWNLOAD_DMG.sha256"
 
+# The feed is written last, over the stapled DMG: its signature covers the exact
+# bytes people download.
+APPCAST="$RELEASE_ROOT/appcast.xml"
+rm -f "$APPCAST"
+if [ -n "${SPARKLE_PUBLIC_ED_KEY:-}" ]; then
+  MIN_MACOS="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$APP/Contents/Info.plist" 2>/dev/null || echo 12.0)"
+  write_appcast "$APPCAST" "$DOWNLOAD_DMG" "$MAC_VERSION" "$MAC_BUILD_NUMBER" "$MIN_MACOS"
+fi
+
 echo
 echo "Release ready:"
 echo "  $ROOT_DIR/$DOWNLOAD_DMG"
 echo "  $ROOT_DIR/$DOWNLOAD_DMG.sha256"
+if [ -f "$APPCAST" ]; then echo "  $ROOT_DIR/$APPCAST"; fi

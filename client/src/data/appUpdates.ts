@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import MacUpdater from '../../modules/mac-updater/src/MacUpdater';
 import { confirmAsync, notify } from './confirm';
 import { openLink } from './links';
 import { DESKTOP_APP, MAC, WINDOWS_APP } from './platform';
@@ -146,12 +147,26 @@ async function offerUpdate(manifest: UpdateManifest): Promise<void> {
 
 let interactiveCheck: Promise<void> | null = null;
 
+/**
+ * Whether this copy can install an update itself. A Mac release build carries
+ * Sparkle, which checks on its own schedule as well as when asked, and installs
+ * in place. Every other desktop build is updated from the release page.
+ */
+export function updatesInPlace(): boolean {
+  return MAC && (MacUpdater?.isAvailable() ?? false);
+}
+
 /** Runs one user-requested check and presents its result on the current desktop. */
 export function checkForAppUpdatesInteractively(): Promise<void> {
   if (interactiveCheck) return interactiveCheck;
   interactiveCheck = (async () => {
     const platform = currentDesktopPlatform();
     if (!DESKTOP_APP || !platform) return;
+    // Sparkle's window answers the check, whatever it finds or fails on.
+    if (platform === 'mac' && updatesInPlace()) {
+      await MacUpdater!.checkForUpdates();
+      return;
+    }
     try {
       const result = await checkForAppUpdate(platform);
       if (result.status === 'available') await offerUpdate(result.manifest);
