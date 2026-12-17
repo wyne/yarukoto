@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.10.0](https://github.com/wyne/yarukoto/compare/v1.9.0...v1.10.0) (2026-12-17)
+
+
+### Features
+
+* **mac:** install updates in place ([#318](https://github.com/wyne/yarukoto/issues/318)) ([a68726b](https://github.com/wyne/yarukoto/commit/a68726bd3d9abdad62779d42e48b3b9583dba0f4))
+
 ## [1.9.0](https://github.com/wyne/yarukoto/compare/v1.8.0...v1.9.0) (2026-11-30)
 
 
