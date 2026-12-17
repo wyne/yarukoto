@@ -1,6 +1,7 @@
 import { FastifyInstance, FastifyReply } from 'fastify';
 import Database from 'better-sqlite3';
-import { FolderDef, ListDef, SavedFilter, Task, ViewPref } from '@yarukoto/domain/types';
+import { FolderDef, Habit, HabitCheckIn, ListDef, SavedFilter, Task, ViewPref } from '@yarukoto/domain/types';
+import { habitCheckInId } from '@yarukoto/domain/habits';
 import { toISODate } from '@yarukoto/domain/dates';
 import { completeRepeating } from '@yarukoto/domain/recurrence';
 import { env } from '../env';
@@ -9,12 +10,18 @@ import { Viewer, listVisibleSql, taskVisibleSql, viewerParams } from '../access'
 import { viewerOf } from '../viewer';
 import {
   FolderRow,
+  HabitCheckInRow,
+  HabitRow,
   ListRow,
   SavedFilterRow,
   TaskRow,
   ViewPrefRow,
   folderFromRow,
+  habitCheckInFromRow,
+  habitFromRow,
+  isISODate,
   listFromRow,
+  normalizeSchedule,
   savedFilterFromRow,
   taskFromRow,
   upsertTask,
@@ -27,6 +34,8 @@ interface SyncPushBody {
   folders?: FolderDef[];
   viewPrefs?: ViewPref[];
   savedFilters?: SavedFilter[];
+  habits?: Habit[];
+  habitCheckIns?: HabitCheckIn[];
 }
 
 /**
@@ -102,6 +111,18 @@ export function registerSyncRoutes(app: FastifyInstance, db: Database.Database):
         )
         .all(params) as SavedFilterRow[]
     ).map(savedFilterFromRow);
+    const habits = (
+      db
+        .prepare('SELECT * FROM habits WHERE owner_id = @viewerId AND server_updated_at > @cursor ORDER BY server_updated_at')
+        .all(params) as HabitRow[]
+    ).map(habitFromRow);
+    const habitCheckIns = (
+      db
+        .prepare(
+          'SELECT * FROM habit_check_ins WHERE owner_id = @viewerId AND server_updated_at > @cursor ORDER BY server_updated_at'
+        )
+        .all(params) as HabitCheckInRow[]
+    ).map(habitCheckInFromRow);
 
     reply.send({
       now,
@@ -110,6 +131,8 @@ export function registerSyncRoutes(app: FastifyInstance, db: Database.Database):
       folders,
       viewPrefs,
       savedFilters,
+      habits,
+      habitCheckIns,
       removed: {
         tasks: since ? taskRows.filter((r) => !r.visible).map((r) => r.id) : [],
         lists: since ? listRows.filter((r) => !r.visible).map((r) => r.id) : [],
@@ -120,13 +143,23 @@ export function registerSyncRoutes(app: FastifyInstance, db: Database.Database):
   app.post<{ Body: SyncPushBody }>('/api/v1/sync', async (request, reply) => {
     const viewer = syncViewer(request.viewer, reply);
     if (!viewer) return;
-    const { tasks = [], lists = [], folders = [], viewPrefs = [], savedFilters = [] } = request.body ?? {};
+    const {
+      tasks = [],
+      lists = [],
+      folders = [],
+      viewPrefs = [],
+      savedFilters = [],
+      habits = [],
+      habitCheckIns = [],
+    } = request.body ?? {};
 
     const acceptedTasks: Task[] = [];
     const acceptedLists: ListDef[] = [];
     const acceptedFolders: FolderDef[] = [];
     const acceptedViewPrefs: ViewPref[] = [];
     const acceptedSavedFilters: SavedFilter[] = [];
+    const acceptedHabits: Habit[] = [];
+    const acceptedCheckIns: HabitCheckIn[] = [];
 
     const run = db.transaction(() => {
       // Lists first, so a task pushed into a list created in the same batch
@@ -150,6 +183,16 @@ export function registerSyncRoutes(app: FastifyInstance, db: Database.Database):
         const accepted = upsertSavedFilter(db, filter, viewer.userId);
         if (accepted) acceptedSavedFilters.push(accepted);
       }
+      // Habits before check-ins, so a check-in for a habit made in the same
+      // batch finds it already there.
+      for (const habit of Array.isArray(habits) ? habits : []) {
+        const accepted = upsertHabit(db, habit, viewer.userId);
+        if (accepted) acceptedHabits.push(accepted);
+      }
+      for (const checkIn of Array.isArray(habitCheckIns) ? habitCheckIns : []) {
+        const accepted = upsertHabitCheckIn(db, checkIn, viewer.userId);
+        if (accepted) acceptedCheckIns.push(accepted);
+      }
     });
     run();
 
@@ -160,6 +203,8 @@ export function registerSyncRoutes(app: FastifyInstance, db: Database.Database):
       folders: acceptedFolders,
       viewPrefs: acceptedViewPrefs,
       savedFilters: acceptedSavedFilters,
+      habits: acceptedHabits,
+      habitCheckIns: acceptedCheckIns,
     });
   });
 }
@@ -372,4 +417,76 @@ function upsertSavedFilter(db: Database.Database, filter: SavedFilter, ownerId: 
   });
   // Read back so criteria are normalised the way a pull would see them.
   return savedFilterFromRow(db.prepare('SELECT * FROM saved_filters WHERE id = ?').get(filter.id) as SavedFilterRow);
+}
+
+function upsertHabit(db: Database.Database, habit: Habit, ownerId: string): Habit | null {
+  if (!habit || typeof habit.id !== 'string' || typeof habit.updatedAt !== 'string') return null;
+  const read = () => habitFromRow(db.prepare('SELECT * FROM habits WHERE id = ?').get(habit.id) as HabitRow);
+  const existing = db.prepare('SELECT updated_at, owner_id, start_date FROM habits WHERE id = ?').get(habit.id) as
+    | { updated_at: string; owner_id: string; start_date: string }
+    | undefined;
+  if (existing && existing.owner_id !== ownerId) return null;
+  if (existing && existing.updated_at >= habit.updatedAt) return read();
+  const startDate = isISODate(habit.startDate) ? habit.startDate : existing?.start_date;
+  if (!startDate) return null;
+  // Same silent-bind caveat as upsertList above.
+  db.prepare(
+    `INSERT INTO habits (id, name, color, schedule, per_day, start_date, order_key, archived_at, updated_at, deleted_at,
+       server_updated_at, owner_id)
+     VALUES (@id, @name, @color, @schedule, @perDay, @startDate, @order, @archivedAt, @updatedAt, @deletedAt,
+       @serverUpdatedAt, @ownerId)
+     ON CONFLICT(id) DO UPDATE SET name = excluded.name, color = excluded.color, schedule = excluded.schedule,
+       per_day = excluded.per_day, start_date = excluded.start_date, order_key = excluded.order_key,
+       archived_at = excluded.archived_at, updated_at = excluded.updated_at, deleted_at = excluded.deleted_at,
+       server_updated_at = excluded.server_updated_at`
+  ).run({
+    id: habit.id,
+    name: typeof habit.name === 'string' ? habit.name : '',
+    color: typeof habit.color === 'string' ? habit.color : '',
+    schedule: JSON.stringify(normalizeSchedule(habit.schedule)),
+    perDay: Number.isInteger(habit.perDay) && habit.perDay > 0 ? Math.min(habit.perDay, 99) : 1,
+    startDate,
+    order: typeof habit.order === 'number' ? habit.order : 0,
+    archivedAt: habit.archivedAt ?? null,
+    updatedAt: habit.updatedAt,
+    deletedAt: habit.deletedAt ?? null,
+    serverUpdatedAt: new Date().toISOString(),
+    ownerId,
+  });
+  // Read back so the schedule is normalised the way a pull would see it.
+  return read();
+}
+
+/**
+ * A check-in is kept only under the id its habit and date make, and only for a
+ * habit of the pusher's own, so a stray row can neither duplicate a day nor
+ * land in someone else's history.
+ */
+function upsertHabitCheckIn(db: Database.Database, checkIn: HabitCheckIn, ownerId: string): HabitCheckIn | null {
+  if (!checkIn || typeof checkIn.habitId !== 'string' || !isISODate(checkIn.date)) return null;
+  if (typeof checkIn.updatedAt !== 'string' || checkIn.id !== habitCheckInId(checkIn.habitId, checkIn.date)) return null;
+  const habit = db.prepare('SELECT owner_id FROM habits WHERE id = ?').get(checkIn.habitId) as { owner_id: string } | undefined;
+  if (!habit || habit.owner_id !== ownerId) return null;
+  const read = () =>
+    habitCheckInFromRow(db.prepare('SELECT * FROM habit_check_ins WHERE id = ?').get(checkIn.id) as HabitCheckInRow);
+  const existing = db.prepare('SELECT updated_at FROM habit_check_ins WHERE id = ?').get(checkIn.id) as
+    | { updated_at: string }
+    | undefined;
+  if (existing && existing.updated_at >= checkIn.updatedAt) return read();
+  db.prepare(
+    `INSERT INTO habit_check_ins (id, habit_id, date, count, updated_at, deleted_at, server_updated_at, owner_id)
+     VALUES (@id, @habitId, @date, @count, @updatedAt, @deletedAt, @serverUpdatedAt, @ownerId)
+     ON CONFLICT(id) DO UPDATE SET count = excluded.count, updated_at = excluded.updated_at,
+       deleted_at = excluded.deleted_at, server_updated_at = excluded.server_updated_at`
+  ).run({
+    id: checkIn.id,
+    habitId: checkIn.habitId,
+    date: checkIn.date,
+    count: Number.isInteger(checkIn.count) ? Math.max(0, Math.min(checkIn.count, 999)) : 0,
+    updatedAt: checkIn.updatedAt,
+    deletedAt: checkIn.deletedAt ?? null,
+    serverUpdatedAt: new Date().toISOString(),
+    ownerId,
+  });
+  return read();
 }

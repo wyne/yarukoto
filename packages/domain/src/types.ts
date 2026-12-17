@@ -11,7 +11,7 @@ export type Priority = 'none' | 'low' | 'medium' | 'high';
  * the client hides the UI but keeps sending the field, since a wrongly stripped field
  * is unrecoverable and a wrongly hidden row is not. See AGENTS.md.
  */
-export const SERVER_FEATURES = ['taskReminders', 'savedFilters', 'household', 'taskRepeat', 'deleteAccount', 'eraseHousehold', 'taskHistory', 'boardLayout'] as const;
+export const SERVER_FEATURES = ['taskReminders', 'savedFilters', 'household', 'taskRepeat', 'deleteAccount', 'eraseHousehold', 'taskHistory', 'boardLayout', 'habits'] as const;
 export type ServerFeature = (typeof SERVER_FEATURES)[number];
 
 export interface Subtask {
@@ -176,6 +176,55 @@ export interface SavedFilter extends Synced {
   criteria: TaskCriteria;
   /** Position among the saved filters. Fractional like `Task.order`. */
   order: number;
+}
+
+/**
+ * When a habit asks to be done.
+ *
+ * `weekdays` lists days as `Date.getDay()` numbers, 0 for Sunday. `interval`
+ * counts from the last time it was done, not from a fixed calendar, so a late
+ * watering moves the next one rather than leaving it due twice. `perPeriod`
+ * lets any day count toward a target for the calendar week (Monday first) or month.
+ */
+export type HabitSchedule =
+  | { kind: 'daily' }
+  | { kind: 'weekdays'; days: number[] }
+  | { kind: 'interval'; every: number; unit: 'day' | 'week' }
+  | { kind: 'perPeriod'; times: number; period: 'week' | 'month' };
+
+/**
+ * Something done again and again, kept as a record of days rather than as a
+ * task that comes back: a missed day stays in the history instead of turning
+ * overdue. Private to the person who made it. Gated behind `habits`.
+ */
+export interface Habit extends Synced {
+  /** `h-` prefixed. */
+  id: string;
+  name: string;
+  color: string;
+  schedule: HabitSchedule;
+  /** Check-ins that make a day count as done — 1 for most, 8 for "8 glasses". */
+  perDay: number;
+  /** ISO date. Days before it are not part of the habit's history. */
+  startDate: string;
+  /** Position among the habits. Fractional like `Task.order`. */
+  order: number;
+  /** Set = put away: kept with its history, but no longer asked for. */
+  archivedAt?: string;
+}
+
+/**
+ * One habit's count for one day. The id is built from the two —
+ * `hc:<habitId>:<date>` — so two devices checking the same day write the same
+ * record and last-write-wins settles it, instead of each adding a row. Undoing a
+ * check-in writes a count of 0 rather than deleting, for the same reason.
+ */
+export interface HabitCheckIn extends Synced {
+  id: string;
+  habitId: string;
+  /** ISO date, in the wall-clock day of whoever checked in. */
+  date: string;
+  count: number;
 }
 
 export type HouseholdRole = 'admin' | 'member';

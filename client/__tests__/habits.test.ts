@@ -1,0 +1,193 @@
+jest.mock('expo-audio', () => ({
+  setAudioModeAsync: jest.fn(),
+  useAudioPlayer: () => ({ pause: jest.fn(), play: jest.fn(), seekTo: jest.fn(async () => undefined) }),
+}));
+
+jest.mock('../modules/notification-actions/src/NotificationActionsModule', () => ({
+  setNativeCredentials: jest.fn(),
+}));
+
+jest.mock('../src/data/storage', () => ({}));
+import { Api, SyncBatch, SyncPush } from '../src/data/api';
+import { Outbox, pushDirty } from '../src/data/sync';
+import { Habit, HabitCheckIn, ServerFeature } from '../src/data/types';
+import { buildSampleData } from '../src/data/sampleData';
+import { reduceTaskState } from '../src/data/TaskContext';
+import {
+  askedOn,
+  craneCount,
+  daySummary,
+  habitCheckInId,
+  habitDayState,
+  habitStreak,
+  indexCheckIns,
+  periodProgress,
+  scheduleLabel,
+  shiftDate,
+} from '@yarukoto/domain/habits';
+
+// A Thursday.
+const TODAY = '2026-12-17';
+
+function habit(schedule: Habit['schedule'], fields: Partial<Habit> = {}): Habit {
+  return {
+    id: 'h-1',
+    name: 'Habit',
+    color: '#0E8A8A',
+    schedule,
+    perDay: 1,
+    startDate: '2026-11-01',
+    order: 0,
+    updatedAt: '2026-11-01T00:00:00.000Z',
+    ...fields,
+  };
+}
+
+function index(dates: string[], count = 1, habitId = 'h-1') {
+  return indexCheckIns(
+    dates.map((date): HabitCheckIn => ({ id: habitCheckInId(habitId, date), habitId, date, count, updatedAt: '' }))
+  );
+}
+
+const back = (n: number) => shiftDate(TODAY, -n);
+
+describe('fixed-day habits', () => {
+  test('today undone is due, not a break; a past undone day breaks the run', () => {
+    const h = habit({ kind: 'daily' });
+    const idx = index([back(1), back(2), back(3), back(5)]);
+    expect(habitDayState(idx, h, TODAY, TODAY)).toBe('due');
+    expect(habitDayState(idx, h, back(4), TODAY)).toBe('missed');
+    expect(habitStreak(idx, h, TODAY)).toMatchObject({ current: 3, unit: 'day' });
+  });
+
+  test('days off never break a weekday streak', () => {
+    // Mon, Wed, Fri.
+    const h = habit({ kind: 'weekdays', days: [1, 3, 5] });
+    const idx = index(['2026-12-16', '2026-12-14', '2026-12-11', '2026-12-09']);
+    expect(habitDayState(idx, h, TODAY, TODAY)).toBe('off');
+    expect(habitDayState(idx, h, '2026-12-15', TODAY)).toBe('off');
+    expect(habitStreak(idx, h, TODAY).current).toBe(4);
+    expect(askedOn(idx, h, TODAY)).toBe(false);
+  });
+
+  test('a count habit is partial until it reaches its goal', () => {
+    const h = habit({ kind: 'daily' }, { perDay: 8 });
+    expect(habitDayState(index([TODAY], 5), h, TODAY, TODAY)).toBe('partial');
+    expect(habitDayState(index([TODAY], 8), h, TODAY, TODAY)).toBe('done');
+  });
+
+  test('best outlives a broken run', () => {
+    const h = habit({ kind: 'daily' }, { startDate: back(10) });
+    const idx = index([back(10), back(9), back(8), back(7), back(5)]);
+    expect(habitStreak(idx, h, TODAY)).toMatchObject({ current: 0, best: 4 });
+  });
+});
+
+describe('interval habits', () => {
+  const h = habit({ kind: 'interval', every: 3, unit: 'day' });
+
+  test('a check-in covers the days until it is due again', () => {
+    const idx = index([back(3)]);
+    expect(habitDayState(idx, h, back(2), TODAY)).toBe('covered');
+    expect(habitDayState(idx, h, back(1), TODAY)).toBe('covered');
+    expect(habitDayState(idx, h, TODAY, TODAY)).toBe('due');
+    expect(askedOn(idx, h, TODAY)).toBe(true);
+    expect(askedOn(idx, h, back(1))).toBe(false);
+  });
+
+  test('past due is late today and missed before', () => {
+    const idx = index([back(5)]);
+    expect(habitDayState(idx, h, back(2), TODAY)).toBe('missed');
+    expect(habitDayState(idx, h, TODAY, TODAY)).toBe('late');
+    expect(habitStreak(idx, h, TODAY).current).toBe(0);
+  });
+
+  test('on-time check-ins count in a row', () => {
+    const idx = index([back(9), back(6), back(3)]);
+    expect(habitStreak(idx, h, TODAY)).toMatchObject({ current: 3, unit: 'time' });
+  });
+
+  test('every few weeks counts in weeks', () => {
+    const fortnightly = habit({ kind: 'interval', every: 2, unit: 'week' });
+    const idx = index([back(10)]);
+    expect(habitDayState(idx, fortnightly, TODAY, TODAY)).toBe('covered');
+  });
+});
+
+describe('period habits', () => {
+  const h = habit({ kind: 'perPeriod', times: 3, period: 'week' });
+
+  test('open until the target is met, then the rest of the week is free', () => {
+    // Mon 14 and Tue 15.
+    const two = index(['2026-12-14', '2026-12-15']);
+    expect(habitDayState(two, h, TODAY, TODAY)).toBe('open');
+    expect(periodProgress(two, h, TODAY)).toEqual({ done: 2, target: 3, period: 'week', daysLeft: 4 });
+    expect(askedOn(two, h, TODAY)).toBe(true);
+
+    const three = index(['2026-12-14', '2026-12-15', '2026-12-16']);
+    expect(habitDayState(three, h, TODAY, TODAY)).toBe('covered');
+    expect(askedOn(three, h, TODAY)).toBe(false);
+  });
+
+  test('the streak counts weeks that met the target, and this week does not break it', () => {
+    const idx = index(['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-14']);
+    expect(habitStreak(idx, h, TODAY)).toMatchObject({ current: 2, unit: 'week' });
+  });
+});
+
+test('the day summary counts a perfect day', () => {
+  const daily = habit({ kind: 'daily' });
+  const other = habit({ kind: 'daily' }, { id: 'h-2' });
+  const idx = indexCheckIns([
+    { id: habitCheckInId('h-1', TODAY), habitId: 'h-1', date: TODAY, count: 1, updatedAt: '' },
+    { id: habitCheckInId('h-2', TODAY), habitId: 'h-2', date: TODAY, count: 1, updatedAt: '' },
+  ]);
+  expect(daySummary(idx, [daily, other], TODAY)).toMatchObject({ done: 2, perfect: true });
+  expect(craneCount(idx, [daily, other])).toBe(2);
+});
+
+test('schedule labels read the way the editor says them', () => {
+  expect(scheduleLabel(habit({ kind: 'weekdays', days: [5, 1, 3] }))).toBe('Mon · Wed · Fri');
+  expect(scheduleLabel(habit({ kind: 'interval', every: 3, unit: 'day' }))).toBe('Every 3 days');
+  expect(scheduleLabel(habit({ kind: 'perPeriod', times: 4, period: 'month' }))).toBe('4 times a month');
+  expect(scheduleLabel(habit({ kind: 'daily' }, { perDay: 8 }))).toBe('Every day · 8 a day');
+});
+
+describe('state and sync', () => {
+  const base = { ...buildSampleData(new Date('2026-12-17T12:00:00')), viewPrefs: [], savedFilters: [], mode: 'sample' as const, serverUrl: '', token: '' };
+
+  test('checking in twice on one day keeps one record, and undoing writes a zero', () => {
+    const empty = { ...base, habitCheckIns: [] };
+    const once = reduceTaskState(empty, { type: 'SET_CHECK_IN', habitId: 'h-stretch', date: TODAY, count: 1 });
+    const again = reduceTaskState(once, { type: 'SET_CHECK_IN', habitId: 'h-stretch', date: TODAY, count: 2 });
+    expect(again.habitCheckIns).toHaveLength(1);
+    expect(again.habitCheckIns[0]).toMatchObject({ id: habitCheckInId('h-stretch', TODAY), count: 2 });
+    const undone = reduceTaskState(again, { type: 'SET_CHECK_IN', habitId: 'h-stretch', date: TODAY, count: 0 });
+    expect(undone.habitCheckIns[0].count).toBe(0);
+    expect(undone.habitCheckIns[0].updatedAt).not.toBe('');
+  });
+
+  async function pushWith(features: readonly ServerFeature[]) {
+    const sent: SyncPush[] = [];
+    const empty: SyncBatch = { now: '', tasks: [], lists: [], folders: [], viewPrefs: [], savedFilters: [], removed: { tasks: [], lists: [] } };
+    const api = { push: async (batch: SyncPush) => (sent.push(batch), empty) } as Partial<Api> as Api;
+    const h = base.habits[0];
+    const c = base.habitCheckIns[0];
+    const outbox = new Outbox([h.id, c.id]);
+    await pushDirty(api, outbox, { ...base, habits: [h], habitCheckIns: [c] }, new Set(), features);
+    return { sent, outbox };
+  }
+
+  test('habits are pushed to a server that keeps them', async () => {
+    const { sent, outbox } = await pushWith(['habits']);
+    expect(sent[0].habits).toHaveLength(1);
+    expect(sent[0].habitCheckIns).toHaveLength(1);
+    expect(outbox.size).toBe(0);
+  });
+
+  test('habits are left off for a server that has said it cannot keep them', async () => {
+    const { sent } = await pushWith([]);
+    expect(sent[0].habits).toBeUndefined();
+    expect(sent[0].habitCheckIns).toBeUndefined();
+  });
+});

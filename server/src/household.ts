@@ -418,7 +418,7 @@ function tombstoneLists(db: Database.Database, where: string, params: Record<str
  * another person's data.
  *
  * Erased: the person, their devices, their private lists and every task in
- * them, their Inbox, their own folders, saved filters and view settings, and
+ * them, their Inbox, their own folders, saved filters, habits and view settings, and
  * every task they added to a shared list, with those tasks' history. A shared
  * list they made is erased too when nothing of anyone else's is in it;
  * otherwise it passes to the owner (out of the folder that no longer exists),
@@ -457,7 +457,7 @@ export function deleteOwnAccount(db: Database.Database, viewer: Viewer, now = Da
     });
     db.prepare('UPDATE tasks SET assignee_id = NULL, server_updated_at = @stamp WHERE assignee_id = @id').run({ id, stamp });
 
-    for (const table of ['folders', 'saved_filters', 'view_prefs']) {
+    for (const table of ['folders', 'saved_filters', 'view_prefs', 'habits', 'habit_check_ins']) {
       db.prepare(`DELETE FROM ${table} WHERE owner_id = ?`).run(id);
     }
     db.prepare('DELETE FROM pairings WHERE user_id = ?').run(id);
@@ -469,7 +469,7 @@ export function deleteOwnAccount(db: Database.Database, viewer: Viewer, now = Da
 /**
  * The owner's account belongs to the server, so the owner's version of
  * "delete my account" erases the household: every task, list, folder, saved
- * filter and view setting, every other person and every signed-in device, and
+ * filter, habit and view setting, every other person and every signed-in device, and
  * the server's backup snapshots. The server keeps running, empty, on the same
  * token; shutting it down is up to whoever runs it.
  *
@@ -495,6 +495,12 @@ export function eraseHousehold(db: Database.Database, viewer: Viewer, backupDir:
     ).run({ stamp });
     db.prepare(
       `UPDATE view_prefs SET arrangements = '{}', updated_at = @stamp, deleted_at = @stamp, server_updated_at = @stamp`
+    ).run({ stamp });
+    db.prepare(
+      `UPDATE habits SET name = '', updated_at = @stamp, deleted_at = @stamp, server_updated_at = @stamp`
+    ).run({ stamp });
+    db.prepare(
+      `UPDATE habit_check_ins SET count = 0, updated_at = @stamp, deleted_at = @stamp, server_updated_at = @stamp`
     ).run({ stamp });
     db.prepare('DELETE FROM pairings').run();
     db.prepare('DELETE FROM devices').run();

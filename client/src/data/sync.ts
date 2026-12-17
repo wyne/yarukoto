@@ -1,5 +1,15 @@
 import { Api, ApiError, SyncBatch } from './api';
-import { FolderDef, ListDef, SERVER_FEATURES, SavedFilter, ServerFeature, Task, ViewPref } from './types';
+import {
+  FolderDef,
+  Habit,
+  HabitCheckIn,
+  ListDef,
+  SERVER_FEATURES,
+  SavedFilter,
+  ServerFeature,
+  Task,
+  ViewPref,
+} from './types';
 
 export { ApiError };
 
@@ -97,6 +107,8 @@ interface Collections {
   folders: FolderDef[];
   viewPrefs: ViewPref[];
   savedFilters: SavedFilter[];
+  habits?: Habit[];
+  habitCheckIns?: HabitCheckIn[];
 }
 
 export function hasServerFeature(features: readonly ServerFeature[], feature: ServerFeature): boolean {
@@ -166,8 +178,23 @@ export async function pushDirty(
   // server has said it cannot keep them, and cleared from the outbox with the
   // rest, since there is no later push that could succeed where this one didn't.
   const sendFilters = hasServerFeature(supportedFeatures, 'savedFilters');
+  // Whole collections too, under the same reasoning.
+  const habits = (state.habits ?? []).filter((h) => outbox.has(h.id));
+  const habitCheckIns = (state.habitCheckIns ?? []).filter((c) => outbox.has(c.id));
+  const sendHabits = hasServerFeature(supportedFeatures, 'habits');
 
-  if (tasks.length + lists.length + folders.length + viewPrefs.length + savedFilters.length === 0) return null;
+  if (
+    tasks.length +
+      lists.length +
+      folders.length +
+      viewPrefs.length +
+      savedFilters.length +
+      habits.length +
+      habitCheckIns.length ===
+    0
+  ) {
+    return null;
+  }
 
   // Taken before the request: anything marked after this point is newer than
   // what is being sent.
@@ -177,6 +204,8 @@ export async function pushDirty(
     ...folders.map((f) => f.id),
     ...viewPrefs.map((v) => v.id),
     ...savedFilters.map((f) => f.id),
+    ...habits.map((h) => h.id),
+    ...habitCheckIns.map((c) => c.id),
   ]);
   const result = await api.push({
     tasks,
@@ -184,6 +213,8 @@ export async function pushDirty(
     folders,
     viewPrefs,
     ...(sendFilters && savedFilters.length > 0 ? { savedFilters } : {}),
+    ...(sendHabits && habits.length > 0 ? { habits } : {}),
+    ...(sendHabits && habitCheckIns.length > 0 ? { habitCheckIns } : {}),
   });
   outbox.settle(sent);
   return result;

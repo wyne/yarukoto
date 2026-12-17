@@ -5,7 +5,17 @@ import { ACCENT_OPTIONS, AccentColor, DEFAULT_ACCENT, SchemePref } from '../them
 import { BADGE_COUNT_OPTIONS, BadgeCount } from './badgeCount';
 import { SnoozedReminder } from './notificationActions';
 import { Household, parseHousehold } from './household';
-import { FolderDef, ListDef, SERVER_FEATURES, SavedFilter, ServerFeature, Task, ViewPref } from './types';
+import {
+  FolderDef,
+  Habit,
+  HabitCheckIn,
+  ListDef,
+  SERVER_FEATURES,
+  SavedFilter,
+  ServerFeature,
+  Task,
+  ViewPref,
+} from './types';
 import { DESKTOP_UI } from './platform';
 import { EMPTY_CRITERIA, TaskCriteria, isEmptyCriteria, normalizeCriteria } from './taskFilter';
 
@@ -639,6 +649,9 @@ export interface ServerSnapshot {
   folders: FolderDef[];
   viewPrefs: ViewPref[];
   savedFilters: SavedFilter[];
+  /** Absent in a snapshot from before habits. */
+  habits?: Habit[];
+  habitCheckIns?: HabitCheckIn[];
   /** What the connected server last advertised. Absent means never probed. */
   serverFeatures?: ServerFeature[];
   /** How long the server keeps trash, as it last said. Absent means it never said. */
@@ -717,6 +730,8 @@ function parseServerSnapshot(raw: string): ServerSnapshot | null {
     // Optional, unlike the collections above: a snapshot written before saved
     // filters existed is still a good snapshot, just one without any.
     savedFilters: isRecordArray(stored.savedFilters) ? (stored.savedFilters as SavedFilter[]) : [],
+    habits: isRecordArray(stored.habits) ? (stored.habits as Habit[]) : [],
+    habitCheckIns: isRecordArray(stored.habitCheckIns) ? (stored.habitCheckIns as HabitCheckIn[]) : [],
     serverFeatures: parseServerFeatures(stored.serverFeatures),
     trashRetentionDays:
       typeof stored.trashRetentionDays === 'number' && stored.trashRetentionDays > 0 ? stored.trashRetentionDays : undefined,

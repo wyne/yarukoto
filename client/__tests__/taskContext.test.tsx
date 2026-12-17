@@ -92,6 +92,8 @@ test('each queued merge keeps the dirty snapshot captured with that action', () 
     folders: [],
     viewPrefs: [],
     savedFilters: [],
+    habits: [],
+    habitCheckIns: [],
     mode: 'server' as const,
     serverUrl: 'http://server.test',
     token: 'token',

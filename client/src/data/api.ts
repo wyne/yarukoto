@@ -1,5 +1,7 @@
 import {
   FolderDef,
+  Habit,
+  HabitCheckIn,
   HouseholdDevice,
   HouseholdMember,
   ListDef,
@@ -40,6 +42,9 @@ export interface SyncBatch {
   folders: FolderDef[];
   viewPrefs: ViewPref[];
   savedFilters: SavedFilter[];
+  /** Filled in by `syncRequest`; optional so a batch built elsewhere needn't carry them. */
+  habits?: Habit[];
+  habitCheckIns?: HabitCheckIn[];
   /**
    * Rows that changed but this person can no longer see — a list unshared, a
    * task moved into someone else's private list. Drop the local copy.
@@ -53,6 +58,8 @@ export interface SyncPush {
   folders?: FolderDef[];
   viewPrefs?: ViewPref[];
   savedFilters?: SavedFilter[];
+  habits?: Habit[];
+  habitCheckIns?: HabitCheckIn[];
 }
 
 export interface ActivityRevision {
@@ -174,6 +181,8 @@ export function createApi(serverUrl: string, token: string): Api {
       ...batch,
       viewPrefs: batch.viewPrefs ?? [],
       savedFilters: batch.savedFilters ?? [],
+      habits: Array.isArray(batch.habits) ? batch.habits : [],
+      habitCheckIns: Array.isArray(batch.habitCheckIns) ? batch.habitCheckIns : [],
       removed: {
         tasks: Array.isArray(batch.removed?.tasks) ? batch.removed.tasks : [],
         lists: Array.isArray(batch.removed?.lists) ? batch.removed.lists : [],

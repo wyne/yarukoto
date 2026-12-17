@@ -3,6 +3,9 @@ import {
   FolderDef,
   GROUP_BY_VALUES,
   GroupBy,
+  Habit,
+  HabitCheckIn,
+  HabitSchedule,
   ListDef,
   SORT_BY_VALUES,
   SavedFilter,
@@ -67,6 +70,28 @@ export interface ViewPrefRow {
   sort_by: string;
   arrangements: string;
   layout: string;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+export interface HabitRow {
+  id: string;
+  name: string;
+  color: string;
+  schedule: string;
+  per_day: number;
+  start_date: string;
+  order_key: number;
+  archived_at: string | null;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+export interface HabitCheckInRow {
+  id: string;
+  habit_id: string;
+  date: string;
+  count: number;
   updated_at: string;
   deleted_at: string | null;
 }
@@ -211,6 +236,68 @@ export function viewPrefFromRow(row: ViewPrefRow): ViewPref {
     sortBy: asSortBy(row.sort_by),
     arrangements: asArrangements(row.arrangements),
     layout: asLayout(row.layout),
+    updatedAt: row.updated_at,
+    deletedAt: row.deleted_at ?? undefined,
+  };
+}
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+export const isISODate = (value: unknown): value is string => typeof value === 'string' && ISO_DATE.test(value);
+
+const wholeNumber = (value: unknown, min: number, max: number): number | null =>
+  typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max ? value : null;
+
+/**
+ * A schedule a client can always read: anything malformed or from a future
+ * build reads as daily, the way unparseable criteria read as "everything".
+ */
+export function normalizeSchedule(value: unknown): HabitSchedule {
+  const v = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+  if (v.kind === 'weekdays' && Array.isArray(v.days)) {
+    const days = [...new Set(v.days.filter((d) => wholeNumber(d, 0, 6) !== null) as number[])].sort();
+    if (days.length > 0) return { kind: 'weekdays', days };
+  }
+  if (v.kind === 'interval') {
+    const every = wholeNumber(v.every, 1, 365);
+    if (every !== null && (v.unit === 'day' || v.unit === 'week')) return { kind: 'interval', every, unit: v.unit };
+  }
+  if (v.kind === 'perPeriod') {
+    const times = wholeNumber(v.times, 1, 31);
+    if (times !== null && (v.period === 'week' || v.period === 'month')) {
+      return { kind: 'perPeriod', times: v.period === 'week' ? Math.min(times, 7) : times, period: v.period };
+    }
+  }
+  return { kind: 'daily' };
+}
+
+export function habitFromRow(row: HabitRow): Habit {
+  let schedule: unknown;
+  try {
+    schedule = JSON.parse(row.schedule || '{}');
+  } catch {
+    schedule = {};
+  }
+  return {
+    id: row.id,
+    name: row.name,
+    color: row.color,
+    schedule: normalizeSchedule(schedule),
+    perDay: Math.max(1, row.per_day),
+    startDate: row.start_date,
+    order: row.order_key,
+    archivedAt: row.archived_at ?? undefined,
+    updatedAt: row.updated_at,
+    deletedAt: row.deleted_at ?? undefined,
+  };
+}
+
+export function habitCheckInFromRow(row: HabitCheckInRow): HabitCheckIn {
+  return {
+    id: row.id,
+    habitId: row.habit_id,
+    date: row.date,
+    count: Math.max(0, row.count),
     updatedAt: row.updated_at,
     deletedAt: row.deleted_at ?? undefined,
   };

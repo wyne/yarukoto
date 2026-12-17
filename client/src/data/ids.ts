@@ -36,4 +36,5 @@ export const newListId = (): string => `l-${uuid()}`;
 export const newFolderId = (): string => `f-${uuid()}`;
 export const newSubtaskId = (): string => `st-${uuid()}`;
 export const newSavedFilterId = (): string => `sf-${uuid()}`;
+export const newHabitId = (): string => `h-${uuid()}`;
 export const newReminderId = (): string => `r-${uuid()}`;
