@@ -48,6 +48,13 @@ eas init          # links the project and writes extra.eas.projectId into app.js
 
 All three need an Apple account: even the ad hoc profiles have to be signed against a team.
 
+`preview` and `production` pin their EAS build image (`ios.image`) to a named Xcode release rather
+than letting EAS pick one for the Expo SDK, because App Store Connect sets the minimum iOS SDK an
+upload may be built with, on Apple's schedule rather than Expo's. When Apple raises it, move the pin
+to an image with that Xcode from the [image list](https://docs.expo.dev/build-reference/infrastructure/).
+Xcode 27 and later only launch apps on iOS 27 that use the UIKit scene life cycle, which
+`plugins/native-glass-keyboard-dismiss` already sets up.
+
 The root `package.json` is the user-facing SemVer, and `app.config.js` supplies it to Expo.
 `cli.appVersionSource` is `remote`, so EAS separately keeps the native iOS build number and Android
 version code on its side and increments them for every production build. That keeps build-number
