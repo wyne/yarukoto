@@ -372,7 +372,7 @@ function WeekGrid({
       <View style={[styles.gridRow, styles.gridHead]}>
         <View style={styles.gridName} />
         {days.map((d) => (
-          <View key={d} style={styles.gridCell}>
+          <View key={d} style={[styles.gridCell, d === today && [styles.todayCol, styles.todayColHead]]}>
             <Text style={[styles.gridDow, d === today && { color: accent }]}>{DOW.format(fromISODate(d))}</Text>
             <Text style={[styles.gridDate, d === today && { color: accent }]}>{Number(d.slice(8))}</Text>
           </View>
@@ -813,7 +813,9 @@ const useStyles = makeStyles((c) => ({
   gridHead: { paddingVertical: 10 },
   gridName: { flex: 1, minWidth: 120, paddingRight: 10 },
   gridCell: { width: 46, alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch' },
-  todayCol: { backgroundColor: c.selectedRowBg, opacity: 0.999 },
+  // Reaches through the row's padding, so today reads as one column rather than a box per row.
+  todayCol: { backgroundColor: c.selectedRowBg, opacity: 0.999, marginVertical: -9 },
+  todayColHead: { marginVertical: -10 },
   gridDow: { fontFamily: fonts.monoRegular, fontSize: 11.5, color: c.textTertiary },
   gridDate: { fontFamily: fonts.monoRegular, fontSize: 11.5, color: c.textTertiary },
   gridStreak: { width: 150, alignItems: 'flex-end' },
