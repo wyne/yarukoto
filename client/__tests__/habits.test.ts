@@ -122,11 +122,29 @@ describe('period habits', () => {
     const two = index(['2026-12-14', '2026-12-15']);
     expect(habitDayState(two, h, TODAY, TODAY)).toBe('open');
     expect(periodProgress(two, h, TODAY)).toEqual({ done: 2, target: 3, period: 'week', daysLeft: 4 });
-    expect(askedOn(two, h, TODAY)).toBe(true);
+    expect(askedOn(two, h, TODAY)).toBe(false);
 
     const three = index(['2026-12-14', '2026-12-15', '2026-12-16']);
     expect(habitDayState(three, h, TODAY, TODAY)).toBe('covered');
     expect(askedOn(three, h, TODAY)).toBe(false);
+  });
+
+  test('asked for only once every day left is needed', () => {
+    // One done by Thursday leaves two to do: Saturday and Sunday are the last chance.
+    const one = index(['2026-12-15']);
+    expect(askedOn(one, h, '2026-12-18')).toBe(false);
+    expect(askedOn(one, h, '2026-12-19')).toBe(true);
+    expect(askedOn(one, h, '2026-12-20')).toBe(true);
+
+    const weekly = habit({ kind: 'perPeriod', times: 1, period: 'week' });
+    expect(askedOn(index([]), weekly, '2026-12-19')).toBe(false);
+    expect(askedOn(index([]), weekly, '2026-12-20')).toBe(true);
+  });
+
+  test('a day is perfect without a period habit that still has days to spare', () => {
+    const daily = habit({ kind: 'daily' }, { id: 'h-2' });
+    const idx = index([TODAY], 1, 'h-2');
+    expect(daySummary(idx, [h, daily], TODAY)).toMatchObject({ done: 1, perfect: true });
   });
 
   test('the streak counts weeks that met the target, and this week does not break it', () => {

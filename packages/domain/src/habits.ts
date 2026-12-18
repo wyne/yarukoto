@@ -166,8 +166,9 @@ export function periodProgress(index: CheckInIndex, habit: Habit, today: string)
  * Whether the habit is asked for on `date` — what the day's ring counts.
  *
  * A habit done that day always counts, so checking off something optional
- * fills the ring rather than leaving it as it was. A period habit counts while
- * its target is still open as of that morning.
+ * fills the ring rather than leaving it as it was. A period habit leaves the
+ * choice of days open, so it is only asked for once it has none to spare: as of
+ * that morning, meeting the target takes every day left in the period.
  */
 export function askedOn(index: CheckInIndex, habit: Habit, date: string): boolean {
   if (habit.archivedAt || habit.deletedAt || date < habit.startDate) return false;
@@ -180,8 +181,9 @@ export function askedOn(index: CheckInIndex, habit: Habit, date: string): boolea
     case 'interval':
       return date >= intervalDueAsOf(index, habit, date);
     case 'perPeriod': {
-      const { start } = periodBounds(date, schedule.period);
-      return doneInPeriod(index, habit, start, shiftDate(date, -1)) < schedule.times;
+      const { start, end } = periodBounds(date, schedule.period);
+      const needed = schedule.times - doneInPeriod(index, habit, start, shiftDate(date, -1));
+      return needed > 0 && needed >= daysBetween(date, end) + 1;
     }
   }
 }
