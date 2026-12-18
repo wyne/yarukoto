@@ -7,6 +7,8 @@ import { habitCheckInId } from '@yarukoto/domain/habits';
 import { runMigrations } from '../src/db';
 import { registerSyncRoutes } from '../src/routes/sync';
 import { runRetention } from '../src/retention';
+import { eraseHousehold } from '../src/household';
+import { OWNER_VIEWER } from '../src/access';
 
 function openDb(): Database.Database {
   const db = new Database(':memory:');
@@ -104,5 +106,36 @@ test('retention purges a deleted habit with its check-ins', async () => {
   });
   runRetention(db);
   assert.equal((db.prepare('SELECT COUNT(*) AS n FROM habits').get() as { n: number }).n, 0);
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM habit_check_ins').get() as { n: number }).n, 0);
+});
+
+test('erasing the household scrubs habits and deletes their dated history', async () => {
+  const db = openDb();
+  const app = await syncApp(db);
+  await push(app, {
+    habits: [habit('h-1', { name: 'Stretch', schedule: { kind: 'weekdays', days: [1, 3, 5] }, perDay: 3, archivedAt: '2026-12-05T00:00:00.000Z' })],
+    habitCheckIns: [checkIn('h-1', '2026-12-02'), checkIn('h-1', '2026-12-03')],
+  });
+  eraseHousehold(db, OWNER_VIEWER, null, Date.parse('2026-12-10T00:00:00.000Z'));
+
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM habit_check_ins').get() as { n: number }).n, 0);
+  const row = db.prepare('SELECT * FROM habits WHERE id = ?').get('h-1') as Record<string, unknown>;
+  assert.equal(row.name, '');
+  assert.equal(row.color, '');
+  assert.equal(row.schedule, '{"kind":"daily"}');
+  assert.equal(row.per_day, 1);
+  assert.equal(row.start_date, '1970-01-01');
+  assert.equal(row.archived_at, null);
+  assert.ok(row.deleted_at);
+
+  const body = await pull(app);
+  assert.equal(body.habitCheckIns.length, 0);
+  assert.equal(body.habits.length, 1);
+  assert.ok(body.habits[0].deletedAt);
+  assert.equal(body.habits[0].name, '');
+
+  // A device that missed the erasure can't push the history back.
+  const res = await push(app, { habitCheckIns: [checkIn('h-1', '2026-12-04', { updatedAt: '2026-12-11T00:00:00.000Z' })] });
+  assert.equal(res.json().habitCheckIns.length, 0);
   assert.equal((db.prepare('SELECT COUNT(*) AS n FROM habit_check_ins').get() as { n: number }).n, 0);
 });

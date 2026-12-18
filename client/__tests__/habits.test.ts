@@ -167,6 +167,19 @@ describe('state and sync', () => {
     expect(undone.habitCheckIns[0].updatedAt).not.toBe('');
   });
 
+  test('a habit that arrives deleted drops its cached days', () => {
+    const h = base.habits[0];
+    expect(base.habitCheckIns.some((c) => c.habitId === h.id)).toBe(true);
+    const merged = reduceTaskState(base, {
+      type: 'MERGE',
+      dirtyIds: new Set(),
+      tasks: [], lists: [], folders: [], viewPrefs: [], savedFilters: [],
+      habits: [{ ...h, name: '', deletedAt: '2099-01-01T00:00:00.000Z', updatedAt: '2099-01-01T00:00:00.000Z' }],
+    });
+    expect(merged.habitCheckIns.some((c) => c.habitId === h.id)).toBe(false);
+    expect(merged.habitCheckIns.length).toBeGreaterThan(0);
+  });
+
   async function pushWith(features: readonly ServerFeature[]) {
     const sent: SyncPush[] = [];
     const empty: SyncBatch = { now: '', tasks: [], lists: [], folders: [], viewPrefs: [], savedFilters: [], removed: { tasks: [], lists: [] } };

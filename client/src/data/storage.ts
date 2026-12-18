@@ -739,7 +739,14 @@ function parseServerSnapshot(raw: string): ServerSnapshot | null {
       typeof stored.trashRetentionDays === 'number' && stored.trashRetentionDays > 0 ? stored.trashRetentionDays : undefined,
     serverName: typeof stored.serverName === 'string' && stored.serverName ? stored.serverName : undefined,
     household: parseHousehold(stored.household),
-    cursor: typeof stored.cursor === 'string' ? stored.cursor : undefined,
+    // A snapshot from before habits were cached may carry a cursor past habit
+    // rows it never kept: an older build pulled them and dropped them. Pulling
+    // from that cursor would skip them for good, so it starts over with one
+    // full pull. The cached rows and pending edits stay.
+    cursor:
+      typeof stored.cursor === 'string' && isRecordArray(stored.habits) && isRecordArray(stored.habitCheckIns)
+        ? stored.cursor
+        : undefined,
     savedAt: typeof stored.savedAt === 'string' ? stored.savedAt : new Date(0).toISOString(),
   };
 }

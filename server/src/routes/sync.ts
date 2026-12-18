@@ -465,8 +465,12 @@ function upsertHabit(db: Database.Database, habit: Habit, ownerId: string): Habi
 function upsertHabitCheckIn(db: Database.Database, checkIn: HabitCheckIn, ownerId: string): HabitCheckIn | null {
   if (!checkIn || typeof checkIn.habitId !== 'string' || !isISODate(checkIn.date)) return null;
   if (typeof checkIn.updatedAt !== 'string' || checkIn.id !== habitCheckInId(checkIn.habitId, checkIn.date)) return null;
-  const habit = db.prepare('SELECT owner_id FROM habits WHERE id = ?').get(checkIn.habitId) as { owner_id: string } | undefined;
-  if (!habit || habit.owner_id !== ownerId) return null;
+  const habit = db.prepare('SELECT owner_id, deleted_at FROM habits WHERE id = ?').get(checkIn.habitId) as
+    | { owner_id: string; deleted_at: string | null }
+    | undefined;
+  // A deleted habit takes no more days: its history is gone or going, and a
+  // stale push must not write it back.
+  if (!habit || habit.owner_id !== ownerId || habit.deleted_at) return null;
   const read = () =>
     habitCheckInFromRow(db.prepare('SELECT * FROM habit_check_ins WHERE id = ?').get(checkIn.id) as HabitCheckInRow);
   const existing = db.prepare('SELECT updated_at FROM habit_check_ins WHERE id = ?').get(checkIn.id) as

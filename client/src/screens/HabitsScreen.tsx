@@ -577,7 +577,7 @@ function DayCell({
   );
 }
 
-type Group = 'due' | 'anyDay' | 'done' | 'later';
+type Group = 'due' | 'anyWeek' | 'anyMonth' | 'done' | 'later';
 /** How long a checked row holds its place before it moves to Done. */
 const SETTLE_MS = 1100;
 
@@ -608,16 +608,22 @@ function TodayList({
 
   const groups = useMemo(() => {
     const due: Habit[] = [];
-    const anyDay: Habit[] = [];
+    const anyWeek: Habit[] = [];
+    const anyMonth: Habit[] = [];
     const done: Habit[] = [];
     const later: Habit[] = [];
-    const lists: Record<Group, Habit[]> = { due, anyDay, done, later };
+    const lists: Record<Group, Habit[]> = { due, anyWeek, anyMonth, done, later };
     for (const h of habits) {
       const state = habitDayState(index, h, today, today);
       const pin = pinned.get(h.id);
       if (pin) lists[pin].push(h);
       else if (doneOn(index, h, today)) done.push(h);
-      else if (h.schedule.kind === 'perPeriod') (state === 'open' ? anyDay : later).push(h);
+      else if (h.schedule.kind === 'perPeriod') {
+        // Open, or started today and not yet at its daily count: either way the
+        // period still wants something from today.
+        const active = state === 'open' || state === 'partial';
+        (active ? (h.schedule.period === 'month' ? anyMonth : anyWeek) : later).push(h);
+      }
       else if (state === 'due' || state === 'late' || state === 'partial') due.push(h);
       else later.push(h);
     }
@@ -665,7 +671,8 @@ function TodayList({
   return (
     <>
       {section('DUE TODAY', groups.due)}
-      {section(`THIS ${'WEEK'} · ANY DAY`, groups.anyDay)}
+      {section('THIS WEEK · ANY DAY', groups.anyWeek)}
+      {section('THIS MONTH · ANY DAY', groups.anyMonth)}
       {section('DONE', groups.done)}
       {groups.later.length > 0 && (
         <View style={styles.section}>

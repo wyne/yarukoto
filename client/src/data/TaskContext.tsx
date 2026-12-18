@@ -581,7 +581,13 @@ function applyAction(state: State, action: Action): State {
       const viewPrefs = apply(state.viewPrefs, action.viewPrefs);
       const savedFilters = apply(state.savedFilters, action.savedFilters);
       const habits = apply(state.habits, action.habits ?? []);
-      const habitCheckIns = apply(state.habitCheckIns, action.habitCheckIns ?? []);
+      let habitCheckIns = apply(state.habitCheckIns, action.habitCheckIns ?? []);
+      // A habit that arrives deleted takes its days with it: the server no
+      // longer keeps them, and won't take them back.
+      const gone = new Set((action.habits ?? []).filter((h) => h.deletedAt).map((h) => h.id));
+      if (gone.size && habitCheckIns.some((c) => gone.has(c.habitId))) {
+        habitCheckIns = habitCheckIns.filter((c) => !gone.has(c.habitId));
+      }
       // Most pulls come back empty. Handing back the same state lets React bail
       // out, instead of re-rendering every consumer on each idle sync tick.
       if (
@@ -1736,8 +1742,10 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       folders: state.folders,
       viewPrefs: state.viewPrefs,
       savedFilters: state.savedFilters,
-      habits: state.habits,
-      habitCheckIns: state.habitCheckIns,
+      // Always written, even empty: a snapshot without them reads as one from
+      // before habits, whose cursor can't be trusted.
+      habits: state.habits ?? [],
+      habitCheckIns: state.habitCheckIns ?? [],
       serverFeatures: serverFeatures ?? undefined,
       trashRetentionDays,
       serverName: serverName ?? undefined,
