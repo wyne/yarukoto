@@ -122,11 +122,33 @@ describe('period habits', () => {
     const two = index(['2026-12-14', '2026-12-15']);
     expect(habitDayState(two, h, TODAY, TODAY)).toBe('open');
     expect(periodProgress(two, h, TODAY)).toEqual({ done: 2, target: 3, period: 'week', daysLeft: 4 });
-    expect(askedOn(two, h, TODAY)).toBe(true);
+    // Any of the four days left will do, so today isn't asked of it yet.
+    expect(askedOn(two, h, TODAY)).toBe(false);
 
     const three = index(['2026-12-14', '2026-12-15', '2026-12-16']);
     expect(habitDayState(three, h, TODAY, TODAY)).toBe('covered');
     expect(askedOn(three, h, TODAY)).toBe(false);
+  });
+
+  test('asked only once the days left are no more than the times still needed', () => {
+    const one = index(['2026-12-14']);
+    // Thu 17: two more needed, four days left.
+    expect(askedOn(one, h, TODAY)).toBe(false);
+    // Sat 19: two more needed, two days left.
+    expect(askedOn(one, h, '2026-12-19')).toBe(true);
+    // A day it was done counts either way.
+    expect(askedOn(index(['2026-12-14', TODAY]), h, TODAY)).toBe(true);
+  });
+
+  test('a week of daily habits kept, and a weekly goal met late, is all perfect days', () => {
+    const daily = habit({ kind: 'daily' }, { id: 'h-d' });
+    const weekly = habit({ kind: 'perPeriod', times: 1, period: 'week' }, { id: 'h-w' });
+    const days = ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17'];
+    const idx = indexCheckIns([
+      ...days.map((date) => ({ id: habitCheckInId('h-d', date), habitId: 'h-d', date, count: 1, updatedAt: '' })),
+      { id: habitCheckInId('h-w', TODAY), habitId: 'h-w', date: TODAY, count: 1, updatedAt: '' },
+    ]);
+    for (const date of days) expect(daySummary(idx, [daily, weekly], date).perfect).toBe(true);
   });
 
   test('the streak counts weeks that met the target, and this week does not break it', () => {
