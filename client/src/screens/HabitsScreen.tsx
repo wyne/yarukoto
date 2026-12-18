@@ -369,10 +369,12 @@ function WeekGrid({
 
   return (
     <Card>
+      {/* Today, as one band down the whole column rather than a box per row. */}
+      <View pointerEvents="none" style={[styles.todayBand, { backgroundColor: `${accent}14` }]} />
       <View style={[styles.gridRow, styles.gridHead]}>
         <View style={styles.gridName} />
         {days.map((d) => (
-          <View key={d} style={[styles.gridCell, d === today && [styles.todayCol, styles.todayColHead]]}>
+          <View key={d} style={styles.gridCell}>
             <Text style={[styles.gridDow, d === today && { color: accent }]}>{DOW.format(fromISODate(d))}</Text>
             <Text style={[styles.gridDate, d === today && { color: accent }]}>{Number(d.slice(8))}</Text>
           </View>
@@ -448,7 +450,7 @@ const WeekRow = React.memo(
             </Text>
           </View>
           {cells.map(({ date: d, state, count }) => (
-            <View key={d} style={[styles.gridCell, d === today && !on && styles.todayCol]}>
+            <View key={d} style={styles.gridCell}>
               {d === today && TODAY_BUTTON.has(state) ? (
                 <HabitCheckButton
                   color={habit.color}
@@ -813,9 +815,8 @@ const useStyles = makeStyles((c) => ({
   gridHead: { paddingVertical: 10 },
   gridName: { flex: 1, minWidth: 120, paddingRight: 10 },
   gridCell: { width: 46, alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch' },
-  // Reaches through the row's padding, so today reads as one column rather than a box per row.
-  todayCol: { backgroundColor: c.selectedRowBg, opacity: 0.999, marginVertical: -9 },
-  todayColHead: { marginVertical: -10 },
+  // Lines up with the last day column: the row's right padding, then the streak column.
+  todayBand: { position: 'absolute', top: 6, bottom: 6, right: 14 + 150, width: 46, borderRadius: 12 },
   gridDow: { fontFamily: fonts.monoRegular, fontSize: 11.5, color: c.textTertiary },
   gridDate: { fontFamily: fonts.monoRegular, fontSize: 11.5, color: c.textTertiary },
   gridStreak: { width: 150, alignItems: 'flex-end' },
