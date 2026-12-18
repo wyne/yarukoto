@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import Constants from 'expo-constants';
 import MacUpdater from '../../modules/mac-updater/src/MacUpdater';
 import { confirmAsync, notify } from './confirm';
@@ -154,6 +155,27 @@ let interactiveCheck: Promise<void> | null = null;
  */
 export function updatesInPlace(): boolean {
   return MAC && (MacUpdater?.isAvailable() ?? false);
+}
+
+/**
+ * The version a scheduled check found and this copy hasn't installed, or null.
+ * Only the Mac's in-place updater finds one on its own; it shows it here,
+ * as an Update button in the sidebar and a card in Settings, rather than
+ * opening a window over whatever the person is doing.
+ */
+export function pendingUpdateVersion(): string | null {
+  return updatesInPlace() ? (MacUpdater?.getPendingVersion() ?? null) : null;
+}
+
+function subscribePendingUpdate(onChange: () => void): () => void {
+  if (!updatesInPlace()) return () => {};
+  const subscription = MacUpdater!.addListener('onPendingUpdate', onChange);
+  return () => subscription.remove();
+}
+
+/** `pendingUpdateVersion`, kept current. */
+export function usePendingUpdate(): string | null {
+  return useSyncExternalStore(subscribePendingUpdate, pendingUpdateVersion, pendingUpdateVersion);
 }
 
 /** Runs one user-requested check and presents its result on the current desktop. */
