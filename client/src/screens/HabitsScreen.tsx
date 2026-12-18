@@ -9,7 +9,7 @@ import GlassIconButton from '../components/GlassIconButton';
 import Sheet from '../components/Sheet';
 import HabitCheckButton from '../components/habits/HabitCheckButton';
 import DayRing, { RingSegment } from '../components/habits/DayRing';
-import CraneField from '../components/habits/CraneField';
+import YearGlance from '../components/habits/YearGlance';
 import HabitDetail from '../components/habits/HabitDetail';
 import HabitEditor, { HabitEditorTarget } from '../components/habits/HabitEditor';
 import { useAccent, useColors } from '../theme/ThemeContext';
@@ -45,10 +45,9 @@ import {
 const LONG_DATE = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
 const SHORT_DATE = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 const DOW = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
-const SINCE = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 /** Width of the habit pane beside the grid, on the desktop. */
 const PANE_WIDTH = 340;
-/** How long the "+1 crane" note stays. */
+/** How long the check-off note stays. */
 const TOAST_MS = 2200;
 const TOAST_DELAY = 420;
 
@@ -68,7 +67,7 @@ function useToday(): string {
 }
 
 /**
- * Habits: the day's ring, each habit's week, and the cranes they have folded.
+ * Habits: the day's ring, each habit's week, and the past year at a glance.
  *
  * On the desktop the week is a grid you click through, with the chosen habit
  * open beside it. On a phone the day comes first — what is due, what can still
@@ -110,31 +109,6 @@ export default function HabitsScreen() {
       })),
     [summary, index, today]
   );
-
-  /** Every kept day as a crane in its habit's colour, oldest first. */
-  const cranes = useMemo(() => {
-    const out: { date: string; order: number; color: string }[] = [];
-    for (const h of all) {
-      for (const [date, count] of index.get(h.id) ?? []) {
-        if (count >= h.perDay && date >= h.startDate) out.push({ date, order: h.order, color: h.color });
-      }
-    }
-    out.sort((a, b) => (a.date === b.date ? a.order - b.order : a.date < b.date ? -1 : 1));
-    return out.map((c) => c.color);
-  }, [all, index]);
-  const legend = useMemo(
-    () =>
-      all
-        .map((h) => {
-          let count = 0;
-          for (const [date, n] of index.get(h.id) ?? []) if (n >= h.perDay && date >= h.startDate) count++;
-          return { id: h.id, name: h.name, color: h.color, count };
-        })
-        .filter((l) => l.count > 0)
-        .sort((a, b) => b.count - a.count),
-    [all, index]
-  );
-  const since = all.length ? all.reduce((min, h) => (h.startDate < min ? h.startDate : min), all[0].startDate) : undefined;
 
   // The week of perfect days, Monday first, for the dots under the ring.
   const week = useMemo(() => {
@@ -182,7 +156,7 @@ export default function HabitsScreen() {
           hapticCelebrate();
           showToast('Perfect day. Every habit kept.', habit.color);
         } else {
-          showToast(`+1 crane · ${streakPhrase(streak)}`, habit.color);
+          showToast(`${habit.name} · ${streakPhrase(streak)}`, habit.color);
         }
       }
     },
@@ -275,7 +249,7 @@ export default function HabitsScreen() {
     <View style={styles.emptyBlock}>
       <Text style={styles.emptyTitle}>Start a habit</Text>
       <Text style={styles.empty}>
-        Something to do every day, a few times a week, or every few days. Each day you keep it folds a paper crane.
+        Something to do every day, a few times a week, or every few days.
       </Text>
       <Pressable onPress={() => setEditor({ kind: 'new' })} style={[styles.primary, { backgroundColor: accent }]}>
         <Text style={styles.primaryText}>New Habit</Text>
@@ -286,8 +260,8 @@ export default function HabitsScreen() {
       {hero}
       <WeekGrid habits={habits} index={index} today={today} selectedId={selectedId} onSelect={setSelectedId} onTap={onTap} />
       <ArchivedList habits={archived} open={showArchived} onToggle={() => setShowArchived((v) => !v)} onSelect={setSelectedId} />
-      <Card style={styles.cranesCard}>
-        <CraneField cranes={cranes} since={since && SINCE.format(fromISODate(since))} legend={legend} side />
+      <Card style={styles.yearCard}>
+        <YearGlance habits={habits} index={index} today={today} />
       </Card>
     </>
   ) : (
@@ -295,8 +269,8 @@ export default function HabitsScreen() {
       {hero}
       <TodayList habits={habits} index={index} today={today} showLater={showLater} onToggleLater={() => setShowLater((v) => !v)} onTap={onTap} onOpen={setSelectedId} />
       <ArchivedList habits={archived} open={showArchived} onToggle={() => setShowArchived((v) => !v)} onSelect={setSelectedId} />
-      <Card style={styles.cranesCard}>
-        <CraneField cranes={cranes} since={since && SINCE.format(fromISODate(since))} />
+      <Card style={styles.yearCard}>
+        <YearGlance habits={habits} index={index} today={today} />
       </Card>
     </>
   );
@@ -876,7 +850,7 @@ const useStyles = makeStyles((c) => ({
   stripBar: { width: 16, height: 5, borderRadius: 3, backgroundColor: c.border },
   archivedRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 11 },
   archivedDot: { width: 10, height: 10, borderRadius: 3 },
-  cranesCard: { padding: 16 },
+  yearCard: { padding: 16 },
   pane: { width: PANE_WIDTH, flexGrow: 0, borderLeftWidth: 1, borderLeftColor: c.border, backgroundColor: c.surfaceMuted },
   paneContent: { padding: 20 },
   toast: {

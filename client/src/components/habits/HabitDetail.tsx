@@ -99,7 +99,7 @@ export default function HabitDetail({ habit, index, today, onEdit, onDeleted }: 
       <View style={styles.stats}>
         <Stat value={String(streak.current)} label={streak.unit === 'time' ? 'IN A ROW' : `${streak.unit.toUpperCase()} STREAK`} />
         <Stat value={String(streak.best)} label="BEST" />
-        <Stat value={String(total)} label="CRANES" />
+        <Stat value={String(total)} label="DAYS KEPT" />
       </View>
 
       <View style={styles.monthHead}>

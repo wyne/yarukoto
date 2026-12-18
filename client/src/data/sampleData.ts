@@ -213,15 +213,19 @@ export function buildSampleData(now: Date): SampleData {
 }
 
 /**
- * A couple of months of history, so the Habits tab opens on streaks, misses and
- * a strand of cranes rather than an empty grid. Which days are done is decided
+ * Most of a year of history, so the Habits tab opens on streaks, misses and a
+ * year that fills in as it goes rather than an empty grid. The older months are
+ * patchier, the way a habit takes hold. Which days are done is decided
  * by fixed rules on the day's offset, never by chance, for the same reason as
  * everything else here.
  */
 function sampleHabits(now: Date): Pick<SampleData, 'habits' | 'habitCheckIns'> {
   const stamp = now.toISOString();
   const iso = (offsetDays: number): string => toISODate(addDays(now, offsetDays));
-  const HISTORY = 70;
+  const HISTORY = 300;
+  /** Before the last ten weeks, some days are skipped: more of them the further back. */
+  const patchy = (offset: number, salt: number) =>
+    offset < -70 && (-offset * 13 + salt * 7) % 10 < (offset < -200 ? 5 : 3);
   const habit = (id: string, name: string, color: string, schedule: Habit['schedule'], order: number, perDay = 1): Habit => ({
     id,
     name,
@@ -243,6 +247,7 @@ function sampleHabits(now: Date): Pick<SampleData, 'habits' | 'habitCheckIns'> {
   ];
   const checkIns: HabitCheckIn[] = [];
   const add = (habitId: string, offset: number, count = 1) =>
+    patchy(offset, habitId.length) ||
     checkIns.push({ id: habitCheckInId(habitId, iso(offset)), habitId, date: iso(offset), count, updatedAt: stamp });
   for (let offset = -HISTORY; offset <= 0; offset++) {
     const weekday = addDays(now, offset).getDay();

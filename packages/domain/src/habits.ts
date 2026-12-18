@@ -256,7 +256,7 @@ export function streakPhrase(streak: Pick<Streak, 'current' | 'unit'>): string {
   return `${streak.current}-${streak.unit} streak`;
 }
 
-/** Every day done, across every habit: one folded crane each. */
+/** Every day done, across every habit. */
 export function craneCount(index: CheckInIndex, habits: readonly Habit[]): number {
   let n = 0;
   for (const habit of habits) {
