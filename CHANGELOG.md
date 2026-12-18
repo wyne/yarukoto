@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.11.0](https://github.com/wyne/yarukoto/compare/v1.10.0...v1.11.0) (2026-12-18)
+
+
+### Features
+
+* add a Habits tab with streaks, a day ring and a year view ([#319](https://github.com/wyne/yarukoto/issues/319)) ([4f5c1be](https://github.com/wyne/yarukoto/commit/4f5c1be17f4ed426520da559824548082e4eec82))
+
 ## [1.10.0](https://github.com/wyne/yarukoto/compare/v1.9.0...v1.10.0) (2026-12-17)
 
 
