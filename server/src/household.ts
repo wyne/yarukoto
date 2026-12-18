@@ -418,7 +418,7 @@ function tombstoneLists(db: Database.Database, where: string, params: Record<str
  * another person's data.
  *
  * Erased: the person, their devices, their private lists and every task in
- * them, their Inbox, their own folders, saved filters and view settings, and
+ * them, their Inbox, their own folders, saved filters, habits and view settings, and
  * every task they added to a shared list, with those tasks' history. A shared
  * list they made is erased too when nothing of anyone else's is in it;
  * otherwise it passes to the owner (out of the folder that no longer exists),
@@ -457,7 +457,7 @@ export function deleteOwnAccount(db: Database.Database, viewer: Viewer, now = Da
     });
     db.prepare('UPDATE tasks SET assignee_id = NULL, server_updated_at = @stamp WHERE assignee_id = @id').run({ id, stamp });
 
-    for (const table of ['folders', 'saved_filters', 'view_prefs']) {
+    for (const table of ['folders', 'saved_filters', 'view_prefs', 'habits', 'habit_check_ins']) {
       db.prepare(`DELETE FROM ${table} WHERE owner_id = ?`).run(id);
     }
     db.prepare('DELETE FROM pairings WHERE user_id = ?').run(id);
@@ -469,14 +469,15 @@ export function deleteOwnAccount(db: Database.Database, viewer: Viewer, now = Da
 /**
  * The owner's account belongs to the server, so the owner's version of
  * "delete my account" erases the household: every task, list, folder, saved
- * filter and view setting, every other person and every signed-in device, and
+ * filter, habit and view setting, every other person and every signed-in device, and
  * the server's backup snapshots. The server keeps running, empty, on the same
  * token; shutting it down is up to whoever runs it.
  *
  * Tasks and lists are tombstoned rather than deleted so the owner's other
  * devices on the server token drop their copies on the next pull instead of
- * pushing them back. Folders, filters and view settings are owner-only and
- * come back to those devices as deleted rows, for the same reason.
+ * pushing them back. Folders, filters, habits and view settings are owner-only and
+ * come back to those devices as deleted rows, for the same reason. Habit
+ * check-ins are deleted outright; their deleted habit stands in for them.
  */
 export function eraseHousehold(db: Database.Database, viewer: Viewer, backupDir: string | null, now = Date.now()): void {
   if (viewer.kind !== 'user' || viewer.userId !== OWNER_ID) {
@@ -496,6 +497,16 @@ export function eraseHousehold(db: Database.Database, viewer: Viewer, backupDir:
     db.prepare(
       `UPDATE view_prefs SET arrangements = '{}', updated_at = @stamp, deleted_at = @stamp, server_updated_at = @stamp`
     ).run({ stamp });
+    // A habit's schedule and start say as much as its name, so they go too.
+    db.prepare(
+      `UPDATE habits SET name = '', color = '', schedule = '{"kind":"daily"}', per_day = 1, start_date = '1970-01-01',
+         order_key = 0, archived_at = NULL, updated_at = @stamp, deleted_at = @stamp, server_updated_at = @stamp`
+    ).run({ stamp });
+    // Check-ins are a dated record of every day kept — the id alone names the
+    // date — so they are deleted rather than tombstoned. The deleted habit is
+    // what tells other devices to drop their copies, and what turns away a
+    // stale push of one.
+    db.prepare('DELETE FROM habit_check_ins').run();
     db.prepare('DELETE FROM pairings').run();
     db.prepare('DELETE FROM devices').run();
     db.prepare('DELETE FROM users WHERE id != ?').run(OWNER_ID);

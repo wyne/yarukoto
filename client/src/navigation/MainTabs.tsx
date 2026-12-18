@@ -57,19 +57,20 @@ import InboxScreen from '../screens/InboxScreen';
 import TodayScreen from '../screens/TodayScreen';
 import CalendarScreen from '../screens/CalendarScreen';
 import ActivityScreen from '../screens/ActivityScreen';
+import HabitsScreen from '../screens/HabitsScreen';
 import BrowseScreen from '../screens/BrowseScreen';
 import TrashScreen from '../screens/TrashScreen';
 import ArchiveScreen from '../screens/ArchiveScreen';
 import NativeListNavigator, { NativeListStackParamList } from './NativeListNavigator';
-import { IconCalendar, IconClock, IconInboxTray, IconSearch, IconStack } from '../icons/Icons';
+import { IconCalendar, IconClock, IconHabit, IconSearch, IconStack } from '../icons/Icons';
 import { ANDROID_TAB_BAR_HEIGHT } from './nativeTabBarLayout';
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
 type NativeMainTabParamList = {
   ListsTab: NavigatorScreenParams<NativeListStackParamList> | undefined;
-  InboxTab: undefined;
   TodayTab: undefined;
   CalendarTab: undefined;
+  HabitsTab: undefined;
   BrowseTab: undefined;
 };
 const AndroidTab = createBottomTabNavigator<NativeMainTabParamList>();
@@ -537,6 +538,7 @@ const Tabs = memo(function Tabs() {
       <Tab.Screen name="InboxTab" component={InboxScreen} options={{ title: 'Inbox' }} />
       <Tab.Screen name="TodayTab" component={TodayScreen} options={{ title: 'Agenda' }} />
       <Tab.Screen name="CalendarTab" component={CalendarScreen} options={{ title: 'Plan' }} />
+      <Tab.Screen name="HabitsTab" component={HabitsScreen} options={{ title: 'Habits' }} />
       <Tab.Screen name="ActivityTab" component={ActivityScreen} options={{ title: 'Activity' }} />
       <Tab.Screen name="BrowseTab" component={BrowseScreen} options={{ title: 'Search' }} />
       <Tab.Screen name="TrashTab" component={TrashScreen} options={{ title: 'Trash' }} />
@@ -594,15 +596,6 @@ function AndroidTabs() {
         }}
       />
       <AndroidTab.Screen
-        name="InboxTab"
-        component={InboxScreen}
-        options={{
-          title: 'Inbox',
-          tabBarLabel: 'Inbox',
-          tabBarIcon: ({ color, size }) => <IconInboxTray size={size} color={color} strokeWidth={1.8} />,
-        }}
-      />
-      <AndroidTab.Screen
         name="TodayTab"
         component={TodayScreen}
         options={{
@@ -618,6 +611,15 @@ function AndroidTabs() {
           title: 'Plan',
           tabBarLabel: 'Plan',
           tabBarIcon: ({ color, size }) => <IconCalendar size={size} color={color} strokeWidth={1.8} />,
+        }}
+      />
+      <AndroidTab.Screen
+        name="HabitsTab"
+        component={HabitsScreen}
+        options={{
+          title: 'Habits',
+          tabBarLabel: 'Habits',
+          tabBarIcon: ({ color, size }) => <IconHabit size={size} color={color} strokeWidth={1.8} />,
         }}
       />
       <AndroidTab.Screen
@@ -677,17 +679,6 @@ function NativeTabs() {
         }}
       />
       <Tabs.Screen
-        name="InboxTab"
-        component={InboxScreen}
-        options={{
-          title: 'Inbox',
-          tabBarLabel: 'Inbox',
-          tabBarIcon: Platform.OS === 'ios'
-            ? ({ focused }) => ({ type: 'sfSymbol', name: focused ? 'tray.fill' : 'tray' })
-            : undefined,
-        }}
-      />
-      <Tabs.Screen
         name="TodayTab"
         component={TodayScreen}
         options={{
@@ -706,6 +697,17 @@ function NativeTabs() {
           tabBarLabel: 'Plan',
           tabBarIcon: Platform.OS === 'ios'
             ? { type: 'sfSymbol', name: 'calendar' }
+            : undefined,
+        }}
+      />
+      <Tabs.Screen
+        name="HabitsTab"
+        component={HabitsScreen}
+        options={{
+          title: 'Habits',
+          tabBarLabel: 'Habits',
+          tabBarIcon: Platform.OS === 'ios'
+            ? ({ focused }) => ({ type: 'sfSymbol', name: focused ? 'checkmark.circle.fill' : 'checkmark.circle' })
             : undefined,
         }}
       />

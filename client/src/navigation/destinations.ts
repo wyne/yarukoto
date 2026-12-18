@@ -4,13 +4,14 @@ import { NativeTaskViewParams, taskViewParams } from './types';
 /**
  * The rows that are views of the first native tab rather than tabs of their own.
  *
- * Inbox and Today are absent because they *are* tabs — see `MainTabs`. Inbox
- * still gets a mention in `tabNavigation` below: a list, folder or tag travels
- * on its route, and those are views of the first tab even though the bare row
- * is not.
+ * Agenda, Plan, Habits and Search are absent because they *are* tabs — see
+ * `MainTabs`. Inbox is a view here: the phone's five tab slots go to the views
+ * used every day, and Habits is one of them. A list, folder or tag travels on
+ * the Inbox row's route too, as a filtered view of the same tab.
  */
 export const NATIVE_LIST_DESTINATIONS = {
   AllTab: { screen: 'Tasks', params: { view: 'all' } },
+  InboxTab: { screen: 'Tasks', params: { view: 'inbox' } },
   ActivityTab: { screen: 'Activity', params: undefined },
   TrashTab: { screen: 'Trash', params: undefined },
   ArchiveTab: { screen: 'Archive', params: undefined },
@@ -27,7 +28,7 @@ export const NATIVE_LIST_DESTINATIONS = {
 export function tabNavigation(route: string, params?: object): [string, object | undefined] {
   // A list, folder or tag travels on the Inbox row's route, carrying the view
   // it wants in its params. Natively those go to the first tab, which is where
-  // filtered views live; the bare Inbox row goes to the Inbox tab.
+  // filtered views live, and so does the bare Inbox row.
   const destination =
     Platform.OS !== 'web'
       ? route === 'InboxTab' && params

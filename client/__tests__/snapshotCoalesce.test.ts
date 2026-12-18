@@ -64,6 +64,8 @@ function payload(overrides: Partial<Parameters<Storage['saveServerSnapshot']>[0]
     folders: [],
     viewPrefs: [],
     savedFilters: [],
+    habits: [],
+    habitCheckIns: [],
     cursor: 'cursor-1',
     ...overrides,
   };
@@ -194,6 +196,8 @@ test('a coalesced snapshot still round-trips through loadServerSnapshot', async 
       lists: [{ id: 'l-1', name: 'Home', color: '#fff', folderId: null, order: 0, updatedAt: '2026-10-01T09:00:00.000Z' }],
       savedFilters: [],
       serverFeatures: ['savedFilters'],
+      habits: [],
+      habitCheckIns: [],
       cursor: 'cursor-round-trip',
     })
   );
@@ -246,13 +250,15 @@ test('a snapshot written by the shipped build still loads', async () => {
   const snapshot = storage.loadServerSnapshot();
   expect(snapshot?.tasks[0].id).toBe('t-old');
   expect(snapshot?.serverFeatures).toEqual(['taskReminders']);
-  expect(snapshot?.cursor).toBe('cursor-shipped');
+  // Its rows load, but not its cursor: it predates cached habits, so the next
+  // pull starts from scratch rather than skipping habit rows it never kept.
+  expect(snapshot?.cursor).toBeUndefined();
   expect(snapshot?.savedAt).toBe('2026-10-01T09:00:00.000Z');
 });
 
 test('a cold start parses the stored snapshot once, and a new write is read fresh', async () => {
   const storage = await freshStorageWith(
-    JSON.stringify({ schemaVersion: 1, tasks: [task('a')], lists: [], folders: [], viewPrefs: [], cursor: 'c1' })
+    JSON.stringify({ schemaVersion: 1, tasks: [task('a')], lists: [], folders: [], viewPrefs: [], habits: [], habitCheckIns: [], cursor: 'c1' })
   );
   const parse = jest.spyOn(JSON, 'parse');
   const first = storage.loadServerSnapshot();

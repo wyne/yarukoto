@@ -5,7 +5,17 @@ import { ACCENT_OPTIONS, AccentColor, DEFAULT_ACCENT, SchemePref } from '../them
 import { BADGE_COUNT_OPTIONS, BadgeCount } from './badgeCount';
 import { SnoozedReminder } from './notificationActions';
 import { Household, parseHousehold } from './household';
-import { FolderDef, ListDef, SERVER_FEATURES, SavedFilter, ServerFeature, Task, ViewPref } from './types';
+import {
+  FolderDef,
+  Habit,
+  HabitCheckIn,
+  ListDef,
+  SERVER_FEATURES,
+  SavedFilter,
+  ServerFeature,
+  Task,
+  ViewPref,
+} from './types';
 import { DESKTOP_UI } from './platform';
 import { EMPTY_CRITERIA, TaskCriteria, isEmptyCriteria, normalizeCriteria } from './taskFilter';
 
@@ -553,6 +563,7 @@ export function saveBrowseCriteria(criteria: TaskCriteria): void {
 export type SavedFirstTabView =
   | { kind: 'all' }
   | { kind: 'today' }
+  | { kind: 'inbox' }
   | { kind: 'list'; id: string }
   | { kind: 'folder'; id: string }
   | { kind: 'tag'; value: string }
@@ -580,6 +591,7 @@ function parseFirstTabView(value: unknown): SavedFirstTabView | null {
   if (
     candidate.kind === 'all' ||
     candidate.kind === 'today' ||
+    candidate.kind === 'inbox' ||
     candidate.kind === 'activity' ||
     candidate.kind === 'trash' ||
     candidate.kind === 'archive'
@@ -639,6 +651,9 @@ export interface ServerSnapshot {
   folders: FolderDef[];
   viewPrefs: ViewPref[];
   savedFilters: SavedFilter[];
+  /** Absent in a snapshot from before habits. */
+  habits?: Habit[];
+  habitCheckIns?: HabitCheckIn[];
   /** What the connected server last advertised. Absent means never probed. */
   serverFeatures?: ServerFeature[];
   /** How long the server keeps trash, as it last said. Absent means it never said. */
@@ -717,12 +732,21 @@ function parseServerSnapshot(raw: string): ServerSnapshot | null {
     // Optional, unlike the collections above: a snapshot written before saved
     // filters existed is still a good snapshot, just one without any.
     savedFilters: isRecordArray(stored.savedFilters) ? (stored.savedFilters as SavedFilter[]) : [],
+    habits: isRecordArray(stored.habits) ? (stored.habits as Habit[]) : [],
+    habitCheckIns: isRecordArray(stored.habitCheckIns) ? (stored.habitCheckIns as HabitCheckIn[]) : [],
     serverFeatures: parseServerFeatures(stored.serverFeatures),
     trashRetentionDays:
       typeof stored.trashRetentionDays === 'number' && stored.trashRetentionDays > 0 ? stored.trashRetentionDays : undefined,
     serverName: typeof stored.serverName === 'string' && stored.serverName ? stored.serverName : undefined,
     household: parseHousehold(stored.household),
-    cursor: typeof stored.cursor === 'string' ? stored.cursor : undefined,
+    // A snapshot from before habits were cached may carry a cursor past habit
+    // rows it never kept: an older build pulled them and dropped them. Pulling
+    // from that cursor would skip them for good, so it starts over with one
+    // full pull. The cached rows and pending edits stay.
+    cursor:
+      typeof stored.cursor === 'string' && isRecordArray(stored.habits) && isRecordArray(stored.habitCheckIns)
+        ? stored.cursor
+        : undefined,
     savedAt: typeof stored.savedAt === 'string' ? stored.savedAt : new Date(0).toISOString(),
   };
 }

@@ -9,6 +9,10 @@
       "types": "./dist/dates.d.ts",
       "default": "./dist/dates.js"
     },
+    "./habits": {
+      "types": "./dist/habits.d.ts",
+      "default": "./dist/habits.js"
+    },
     "./quickAdd": {
       "types": "./dist/quickAdd.d.ts",
       "default": "./dist/quickAdd.js"

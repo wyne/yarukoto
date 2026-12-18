@@ -44,6 +44,7 @@ export type CommandId =
   | 'goInbox'
   | 'goToday'
   | 'goCalendar'
+  | 'goHabits'
   | 'goActivity'
   | 'goBrowse'
   | 'goTrash'
@@ -230,10 +231,11 @@ export const COMMANDS: readonly CommandDef[] = [
   { id: 'goInbox', title: 'Inbox', menu: 'view', group: 'go', shortcut: cmd('2'), hiddenFromPalette: true },
   { id: 'goToday', title: 'Agenda', menu: 'view', group: 'go', shortcut: cmd('3'), hiddenFromPalette: true },
   { id: 'goCalendar', title: 'Plan', menu: 'view', group: 'go', shortcut: cmd('4'), hiddenFromPalette: true },
-  { id: 'goActivity', title: 'Activity', menu: 'view', group: 'go', shortcut: cmd('5'), hiddenFromPalette: true },
-  { id: 'goBrowse', title: 'Search', menu: 'view', group: 'go', shortcut: cmd('6'), hiddenFromPalette: true },
-  { id: 'goTrash', title: 'Trash', menu: 'view', group: 'go', shortcut: cmd('7'), hiddenFromPalette: true },
-  { id: 'goArchive', title: 'Archive', menu: 'view', group: 'go', shortcut: cmd('8'), hiddenFromPalette: true },
+  { id: 'goHabits', title: 'Habits', menu: 'view', group: 'go', shortcut: cmd('5'), hiddenFromPalette: true },
+  { id: 'goActivity', title: 'Activity', menu: 'view', group: 'go', shortcut: cmd('6'), hiddenFromPalette: true },
+  { id: 'goBrowse', title: 'Search', menu: 'view', group: 'go', shortcut: cmd('7'), hiddenFromPalette: true },
+  { id: 'goTrash', title: 'Trash', menu: 'view', group: 'go', shortcut: cmd('8'), hiddenFromPalette: true },
+  { id: 'goArchive', title: 'Archive', menu: 'view', group: 'go', shortcut: cmd('9'), hiddenFromPalette: true },
   // Back and forward through the views you have been to (navHistory.ts), as a
   // browser's ⌘[ and ⌘] do. Left to a field that has the caret, which may have a
   // use for them.

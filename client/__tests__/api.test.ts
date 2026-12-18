@@ -85,6 +85,8 @@ describe('authenticated API requests', () => {
       folders: [],
       viewPrefs: [],
       savedFilters: [],
+      habits: [],
+      habitCheckIns: [],
       removed: { tasks: [], lists: [] },
     });
     expect(fetcher).toHaveBeenCalledWith(

@@ -261,6 +261,20 @@ describe('sync durability', () => {
     });
   });
 
+  test('drops the cursor of a snapshot written before habits were cached, keeping its rows', async () => {
+    // An older build pulled past habit rows it didn't keep, so its cursor would skip them.
+    let storage = await fresh({ 'yarukoto.serverSnapshot': { ...baseSnapshot, cursor: 'c-recent', savedAt: 'saved' } });
+    expect(storage.loadServerSnapshot()).toMatchObject({ ...baseSnapshot, habits: [], habitCheckIns: [], cursor: undefined });
+
+    storage = await fresh({ 'yarukoto.serverSnapshot': { ...baseSnapshot, habits: [], cursor: 'c-recent', savedAt: 'saved' } });
+    expect(storage.loadServerSnapshot()?.cursor).toBeUndefined();
+
+    storage = await fresh({
+      'yarukoto.serverSnapshot': { ...baseSnapshot, habits: [], habitCheckIns: [], cursor: 'c-recent', savedAt: 'saved' },
+    });
+    expect(storage.loadServerSnapshot()?.cursor).toBe('c-recent');
+  });
+
   test.each([
     null,
     { ...baseSnapshot, schemaVersion: 2 },

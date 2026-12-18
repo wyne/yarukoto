@@ -6,7 +6,7 @@ import * as Haptics from 'expo-haptics';
  * rejected promise on a device with haptics disabled are silent no-ops rather
  * than console noise.
  *
- * Kept to four, because a phone that buzzes at everything says nothing. These
+ * Kept to a handful, because a phone that buzzes at everything says nothing. These
  * fire when something is *committed* — a task completed, a row snoozed, a
  * selection changed — never on a press that merely opens something the screen
  * is about to show you anyway.
@@ -41,4 +41,14 @@ export function hapticAction(): void {
 export function hapticSelect(): void {
   if (Platform.OS === 'web') return;
   Haptics.selectionAsync().catch(() => {});
+}
+
+/**
+ * A whole day's habits are done. The success pattern, which `hapticAction`
+ * avoids for single completions, because this is the end of something and
+ * comes at most once a day.
+ */
+export function hapticCelebrate(): void {
+  if (Platform.OS === 'web') return;
+  Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
 }

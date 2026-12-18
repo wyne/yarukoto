@@ -4,6 +4,8 @@ import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
 import { buildSampleData } from './sampleData';
 import {
   FolderDef,
+  Habit,
+  HabitCheckIn,
   HouseholdMember,
   ListDef,
   Priority,
@@ -18,7 +20,8 @@ import { addDays, toISODate } from './dateUtils';
 import { parseQuickAdd, type QuickAddRange } from './quickAdd';
 import { normalizeTaskPatch } from './reminders';
 import { completeRepeating, skipRepeating } from './recurrence';
-import { newFolderId, newListId, newSavedFilterId, newSubtaskId, newTaskId } from './ids';
+import { newFolderId, newHabitId, newListId, newSavedFilterId, newSubtaskId, newTaskId } from './ids';
+import { habitCheckInId } from '@yarukoto/domain/habits';
 import {
   Arrangements,
   DEFAULT_VIEW_OPTIONS,
@@ -74,6 +77,9 @@ interface State {
   viewPrefs: ViewPref[];
   /** Named Browse questions, synced behind the `savedFilters` feature. */
   savedFilters: SavedFilter[];
+  /** Synced behind the `habits` feature, like saved filters. */
+  habits: Habit[];
+  habitCheckIns: HabitCheckIn[];
 }
 
 type Action =
@@ -105,6 +111,10 @@ type Action =
   | { type: 'ADD_SAVED_FILTER'; filter: SavedFilter }
   | { type: 'UPDATE_SAVED_FILTER'; id: string; patch: Partial<Pick<SavedFilter, 'name' | 'criteria'>> }
   | { type: 'DELETE_SAVED_FILTER'; id: string }
+  | { type: 'ADD_HABIT'; habit: Habit }
+  | { type: 'UPDATE_HABIT'; id: string; patch: HabitPatch }
+  | { type: 'DELETE_HABIT'; id: string }
+  | { type: 'SET_CHECK_IN'; habitId: string; date: string; count: number }
   | { type: 'CONNECT'; serverUrl: string; token: string }
   | { type: 'SET_TOKEN'; token: string }
   | { type: 'USE_SAMPLE_DATA'; data: ReturnType<typeof buildSampleData> }
@@ -124,7 +134,14 @@ interface Collections {
   folders: FolderDef[];
   viewPrefs: ViewPref[];
   savedFilters: SavedFilter[];
+  /** Optional so a batch from before habits, or a test, needn't carry them. */
+  habits?: Habit[];
+  habitCheckIns?: HabitCheckIn[];
 }
+
+export type HabitPatch = Partial<Pick<Habit, 'name' | 'color' | 'schedule' | 'perDay' | 'startDate' | 'order' | 'archivedAt'>>;
+
+const EMPTY_HABITS = { habits: [] as Habit[], habitCheckIns: [] as HabitCheckIn[] };
 
 
 /**
@@ -305,16 +322,23 @@ function applyAction(state: State, action: Action): State {
       const folders = drop(state.folders);
       const viewPrefs = drop(state.viewPrefs);
       const savedFilters = drop(state.savedFilters);
+      const habits = drop(state.habits);
+      // A purged habit's check-ins go with it, as they do on the server.
+      const habitCheckIns =
+        habits === state.habits
+          ? state.habitCheckIns
+          : state.habitCheckIns.filter((c) => habits.some((h) => h.id === c.habitId) || action.keep.has(c.id));
       if (
         tasks === state.tasks &&
         lists === state.lists &&
         folders === state.folders &&
         viewPrefs === state.viewPrefs &&
-        savedFilters === state.savedFilters
+        savedFilters === state.savedFilters &&
+        habits === state.habits
       ) {
         return state;
       }
-      return { ...state, tasks, lists, folders, viewPrefs, savedFilters };
+      return { ...state, tasks, lists, folders, viewPrefs, savedFilters, habits, habitCheckIns };
     }
     case 'BULK_UPDATE':
       return {
@@ -477,6 +501,29 @@ function applyAction(state: State, action: Action): State {
         savedFilters: state.savedFilters.map((f) => (f.id === action.id ? { ...f, deletedAt: now } : f)),
       };
     }
+    case 'ADD_HABIT':
+      return { ...state, habits: [...state.habits, action.habit] };
+    case 'UPDATE_HABIT':
+      return { ...state, habits: state.habits.map((h) => (h.id === action.id ? { ...h, ...action.patch } : h)) };
+    case 'DELETE_HABIT': {
+      const now = new Date().toISOString();
+      return { ...state, habits: state.habits.map((h) => (h.id === action.id ? { ...h, deletedAt: now } : h)) };
+    }
+    case 'SET_CHECK_IN': {
+      // One record per habit and day, under an id both make, so every device
+      // writes the same row. Zero is kept rather than removed: it is how an
+      // undone day reaches the others.
+      const id = habitCheckInId(action.habitId, action.date);
+      const count = Math.max(0, action.count);
+      const existing = state.habitCheckIns.find((c) => c.id === id);
+      if (existing) {
+        if (existing.count === count) return state;
+        return { ...state, habitCheckIns: state.habitCheckIns.map((c) => (c.id === id ? { ...c, count } : c)) };
+      }
+      if (count === 0) return state;
+      const checkIn: HabitCheckIn = { id, habitId: action.habitId, date: action.date, count, updatedAt: '' };
+      return { ...state, habitCheckIns: [...state.habitCheckIns, checkIn] };
+    }
     case 'SET_TOKEN':
       // Signing back in as the same person: everything already here stays.
       return { ...state, token: action.token };
@@ -492,6 +539,7 @@ function applyAction(state: State, action: Action): State {
         folders: [],
         viewPrefs: [],
         savedFilters: [],
+        ...EMPTY_HABITS,
       };
     case 'USE_SAMPLE_DATA':
       return { ...state, mode: 'sample', serverUrl: '', token: '', viewPrefs: [], savedFilters: [], ...action.data };
@@ -506,6 +554,7 @@ function applyAction(state: State, action: Action): State {
         folders: [],
         viewPrefs: [],
         savedFilters: [],
+        ...EMPTY_HABITS,
       };
     case 'HYDRATE':
       return {
@@ -515,6 +564,8 @@ function applyAction(state: State, action: Action): State {
         folders: action.folders,
         viewPrefs: action.viewPrefs,
         savedFilters: action.savedFilters,
+        habits: action.habits ?? [],
+        habitCheckIns: action.habitCheckIns ?? [],
       };
     case 'MERGE': {
       // A full batch also says what the server no longer has: anything purged
@@ -529,6 +580,14 @@ function applyAction(state: State, action: Action): State {
       const folders = apply(state.folders, action.folders);
       const viewPrefs = apply(state.viewPrefs, action.viewPrefs);
       const savedFilters = apply(state.savedFilters, action.savedFilters);
+      const habits = apply(state.habits, action.habits ?? []);
+      let habitCheckIns = apply(state.habitCheckIns, action.habitCheckIns ?? []);
+      // A habit that arrives deleted takes its days with it: the server no
+      // longer keeps them, and won't take them back.
+      const gone = new Set((action.habits ?? []).filter((h) => h.deletedAt).map((h) => h.id));
+      if (gone.size && habitCheckIns.some((c) => gone.has(c.habitId))) {
+        habitCheckIns = habitCheckIns.filter((c) => !gone.has(c.habitId));
+      }
       // Most pulls come back empty. Handing back the same state lets React bail
       // out, instead of re-rendering every consumer on each idle sync tick.
       if (
@@ -536,11 +595,13 @@ function applyAction(state: State, action: Action): State {
         lists === state.lists &&
         folders === state.folders &&
         viewPrefs === state.viewPrefs &&
-        savedFilters === state.savedFilters
+        savedFilters === state.savedFilters &&
+        habits === state.habits &&
+        habitCheckIns === state.habitCheckIns
       ) {
         return state;
       }
-      return { ...state, tasks, lists, folders, viewPrefs, savedFilters };
+      return { ...state, tasks, lists, folders, viewPrefs, savedFilters, habits, habitCheckIns };
     }
     default:
       return state;
@@ -578,6 +639,8 @@ export function reduceTaskState(state: State, action: Action): State {
     folders: stamp(state.folders, next.folders),
     viewPrefs: stamp(state.viewPrefs, next.viewPrefs),
     savedFilters: stamp(state.savedFilters, next.savedFilters),
+    habits: stamp(state.habits, next.habits),
+    habitCheckIns: stamp(state.habitCheckIns, next.habitCheckIns),
   };
 }
 
@@ -589,13 +652,15 @@ function initState(): State {
   const cached = mode === 'server' ? loadServerSnapshot() : null;
   const seeded =
     mode === 'sample'
-      ? { ...buildSampleData(new Date()), viewPrefs: [], savedFilters: [] }
+      ? { viewPrefs: [], savedFilters: [], ...buildSampleData(new Date()) }
       : {
           tasks: cached?.tasks ?? [],
           lists: cached?.lists ?? [],
           folders: cached?.folders ?? [],
           viewPrefs: cached?.viewPrefs ?? [],
           savedFilters: cached?.savedFilters ?? [],
+          habits: cached?.habits ?? [],
+          habitCheckIns: cached?.habitCheckIns ?? [],
         };
   return {
     ...seeded,
@@ -732,6 +797,12 @@ interface TaskContextValue {
   addSavedFilter: (name: string, criteria: TaskCriteria) => void;
   updateSavedFilter: (id: string, patch: Partial<Pick<SavedFilter, 'name' | 'criteria'>>) => void;
   deleteSavedFilter: (id: string) => void;
+  /** Appended after the other habits; returns the new habit's id. */
+  addHabit: (fields: Pick<Habit, 'name' | 'color' | 'schedule' | 'perDay' | 'startDate'>) => string;
+  updateHabit: (id: string, patch: HabitPatch) => void;
+  deleteHabit: (id: string) => void;
+  /** Sets a habit's count for one day; 0 undoes it. */
+  setCheckIn: (habitId: string, date: string, count: number) => void;
   /** Validates against the server before committing; throws ApiError on failure. */
   connect: (serverUrl: string, token: string) => Promise<void>;
   /**
@@ -1322,6 +1393,42 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
     },
     [markDirty]
   );
+  const addHabit = useCallback(
+    (fields: Pick<Habit, 'name' | 'color' | 'schedule' | 'perDay' | 'startDate'>) => {
+      const live = state.habits.filter((h) => !h.deletedAt);
+      const habit: Habit = {
+        id: newHabitId(),
+        ...fields,
+        order: live.length ? Math.max(...live.map((h) => h.order)) + 1 : 0,
+        updatedAt: new Date().toISOString(),
+      };
+      dispatch({ type: 'ADD_HABIT', habit });
+      markDirty([habit.id]);
+      return habit.id;
+    },
+    [state.habits, markDirty]
+  );
+  const updateHabit = useCallback(
+    (id: string, patch: HabitPatch) => {
+      dispatch({ type: 'UPDATE_HABIT', id, patch });
+      markDirty([id]);
+    },
+    [markDirty]
+  );
+  const deleteHabit = useCallback(
+    (id: string) => {
+      dispatch({ type: 'DELETE_HABIT', id });
+      markDirty([id]);
+    },
+    [markDirty]
+  );
+  const setCheckIn = useCallback(
+    (habitId: string, date: string, count: number) => {
+      dispatch({ type: 'SET_CHECK_IN', habitId, date, count });
+      markDirty([habitCheckInId(habitId, date)]);
+    },
+    [markDirty]
+  );
   const connect = useCallback(async (serverUrl: string, token: string) => {
     const url = serverUrl.replace(/\/+$/, '');
     const api = createApi(url, token);
@@ -1357,6 +1464,8 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       folders: batch.folders,
       viewPrefs: batch.viewPrefs,
       savedFilters: batch.savedFilters,
+      habits: batch.habits ?? [],
+      habitCheckIns: batch.habitCheckIns ?? [],
     });
   }, []);
   const useSampleData = useCallback(() => {
@@ -1501,6 +1610,8 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
               folders: pushed.folders,
               viewPrefs: pushed.viewPrefs,
               savedFilters: pushed.savedFilters,
+              habits: pushed.habits ?? [],
+              habitCheckIns: pushed.habitCheckIns ?? [],
             });
           }
         }
@@ -1519,6 +1630,8 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
           folders: pulled.folders,
           viewPrefs: pulled.viewPrefs,
           savedFilters: pulled.savedFilters,
+          habits: pulled.habits ?? [],
+          habitCheckIns: pulled.habitCheckIns ?? [],
           removed: pulled.removed,
           full: pulled.full,
         });
@@ -1629,6 +1742,10 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       folders: state.folders,
       viewPrefs: state.viewPrefs,
       savedFilters: state.savedFilters,
+      // Always written, even empty: a snapshot without them reads as one from
+      // before habits, whose cursor can't be trusted.
+      habits: state.habits ?? [],
+      habitCheckIns: state.habitCheckIns ?? [],
       serverFeatures: serverFeatures ?? undefined,
       trashRetentionDays,
       serverName: serverName ?? undefined,
@@ -1642,6 +1759,8 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
     state.folders,
     state.viewPrefs,
     state.savedFilters,
+    state.habits,
+    state.habitCheckIns,
     serverFeatures,
     trashRetentionDays,
     serverName,
@@ -1742,6 +1861,10 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       addSavedFilter,
       updateSavedFilter,
       deleteSavedFilter,
+      addHabit,
+      updateHabit,
+      deleteHabit,
+      setCheckIn,
       connect,
       signedOut,
       signInAgain,
@@ -1794,6 +1917,10 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       addSavedFilter,
       updateSavedFilter,
       deleteSavedFilter,
+      addHabit,
+      updateHabit,
+      deleteHabit,
+      setCheckIn,
       connect,
       signedOut,
       signInAgain,

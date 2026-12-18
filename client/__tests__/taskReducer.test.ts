@@ -27,6 +27,8 @@ function state(overrides: Partial<ReducerState> = {}): ReducerState {
     folders: [],
     viewPrefs: [],
     savedFilters: [] as SavedFilter[],
+    habits: [],
+    habitCheckIns: [],
     mode: 'server' as const,
     serverUrl: 'https://tasks.test',
     token: 'token',
@@ -254,7 +256,7 @@ describe('saved filters and dataset transitions', () => {
 
     const sampleTask = task('sample');
     const sample = reduce(connected, {
-      type: 'USE_SAMPLE_DATA', data: { tasks: [sampleTask], lists: [], folders: [] },
+      type: 'USE_SAMPLE_DATA', data: { tasks: [sampleTask], lists: [], folders: [], habits: [], habitCheckIns: [] },
     });
     expect(sample).toMatchObject({ mode: 'sample', serverUrl: '', token: '' });
     expect(sample.tasks).toEqual([expect.objectContaining({ id: 'sample', updatedAt: NOW })]);

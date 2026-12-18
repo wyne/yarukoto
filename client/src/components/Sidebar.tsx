@@ -73,6 +73,7 @@ import {
   IconSearch,
   IconInboxTray,
   IconPeople,
+  IconHabit,
   IconPulse,
   IconPlus,
   IconSettings,
@@ -123,13 +124,14 @@ const BRAND_LINE = FINE_POINTER ? 22 : 25;
 export { SIDEBAR_COLLAPSED_WIDTH, SIDEBAR_WIDTH };
 
 /** Fixed at module scope: the set never varies, and a fresh array per render
- *  would rebuild eight rows for nothing. */
-/** With the command that reaches each, View ▸ ⌘1–⌘8, for its hint. */
+ *  would rebuild nine rows for nothing. */
+/** With the command that reaches each, View ▸ ⌘1–⌘9, for its hint. */
 const VIEWS = [
   { route: 'AllTab', label: 'All', Icon: IconStack, command: 'goAll' },
   { route: 'InboxTab', label: 'Inbox', Icon: IconInboxTray, command: 'goInbox' },
   { route: 'TodayTab', label: 'Agenda', Icon: IconClock, command: 'goToday' },
   { route: 'CalendarTab', label: 'Plan', Icon: IconCalendar, command: 'goCalendar' },
+  { route: 'HabitsTab', label: 'Habits', Icon: IconHabit, command: 'goHabits' },
   { route: 'ActivityTab', label: 'Activity', Icon: IconPulse, command: 'goActivity' },
   { route: 'BrowseTab', label: 'Search', Icon: IconSearch, command: 'goBrowse' },
   { route: 'TrashTab', label: 'Trash', Icon: IconTrash, command: 'goTrash' },

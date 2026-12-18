@@ -17,6 +17,11 @@ export function runRetention(db: Database.Database): void {
     db.prepare('DELETE FROM folders WHERE deleted_at IS NOT NULL AND deleted_at < ?').run(cutoff);
     db.prepare('DELETE FROM view_prefs WHERE deleted_at IS NOT NULL AND deleted_at < ?').run(cutoff);
     db.prepare('DELETE FROM saved_filters WHERE deleted_at IS NOT NULL AND deleted_at < ?').run(cutoff);
+    // A habit's check-ins go with it; on their own they mean nothing.
+    db.prepare(
+      'DELETE FROM habit_check_ins WHERE habit_id IN (SELECT id FROM habits WHERE deleted_at IS NOT NULL AND deleted_at < ?)'
+    ).run(cutoff);
+    db.prepare('DELETE FROM habits WHERE deleted_at IS NOT NULL AND deleted_at < ?').run(cutoff);
   });
   run();
 }

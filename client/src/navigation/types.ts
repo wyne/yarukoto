@@ -23,7 +23,8 @@ export interface InboxParams {
 
 /** The task view shown by the stateful first native tab. */
 export interface NativeTaskViewParams extends InboxParams {
-  view?: 'all' | 'today';
+  /** `inbox` is the bare Inbox, which on a phone is a view of this tab rather than a tab of its own. */
+  view?: 'all' | 'today' | 'inbox';
 }
 
 /**
@@ -58,6 +59,7 @@ export type MainTabParamList = {
   InboxTab: InboxParams | undefined;
   TodayTab: undefined;
   CalendarTab: undefined;
+  HabitsTab: undefined;
   ActivityTab: undefined;
   BrowseTab: BrowseParams | undefined;
   TrashTab: undefined;

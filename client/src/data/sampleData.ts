@@ -1,4 +1,5 @@
-import { FolderDef, ListDef, Task } from './types';
+import { FolderDef, Habit, HabitCheckIn, ListDef, Task } from './types';
+import { habitCheckInId } from '@yarukoto/domain/habits';
 import { addDays, toISODate } from './dateUtils';
 
 /**
@@ -17,6 +18,8 @@ export interface SampleData {
   tasks: Task[];
   lists: ListDef[];
   folders: FolderDef[];
+  habits: Habit[];
+  habitCheckIns: HabitCheckIn[];
 }
 
 export function buildSampleData(now: Date): SampleData {
@@ -206,5 +209,61 @@ export function buildSampleData(now: Date): SampleData {
     base({ title: 'Cancel the unused domain', listId: null, tags: ['server'] }),
   ];
 
-  return { tasks, lists, folders };
+  return { tasks, lists, folders, ...sampleHabits(now) };
+}
+
+/**
+ * Most of a year of history, so the Habits tab opens on streaks, misses and a
+ * year that fills in as it goes rather than an empty grid. The older months are
+ * patchier, the way a habit takes hold. Which days are done is decided
+ * by fixed rules on the day's offset, never by chance, for the same reason as
+ * everything else here.
+ */
+function sampleHabits(now: Date): Pick<SampleData, 'habits' | 'habitCheckIns'> {
+  const stamp = now.toISOString();
+  const iso = (offsetDays: number): string => toISODate(addDays(now, offsetDays));
+  const HISTORY = 300;
+  /** Before the last ten weeks, some days are skipped: more of them the further back. */
+  const patchy = (offset: number, salt: number) =>
+    offset < -70 && (-offset * 13 + salt * 7) % 10 < (offset < -200 ? 5 : 3);
+  const habit = (id: string, name: string, color: string, schedule: Habit['schedule'], order: number, perDay = 1): Habit => ({
+    id,
+    name,
+    color,
+    schedule,
+    perDay,
+    startDate: iso(-HISTORY),
+    order,
+    updatedAt: stamp,
+  });
+  const habits: Habit[] = [
+    habit('h-stretch', 'Stretch', '#0E8A8A', { kind: 'daily' }, 0),
+    habit('h-read', 'Read 20 pages', '#2E62D9', { kind: 'daily' }, 1),
+    habit('h-water', 'Drink water', '#2E52E0', { kind: 'daily' }, 2, 8),
+    habit('h-run', 'Run', '#C2570A', { kind: 'weekdays', days: [1, 3, 5] }, 3),
+    habit('h-plants', 'Water the plants', '#1E7A3C', { kind: 'interval', every: 3, unit: 'day' }, 4),
+    habit('h-gym', 'Gym', '#8A5FD6', { kind: 'perPeriod', times: 3, period: 'week' }, 5),
+    habit('h-call', 'Call home', '#C2317F', { kind: 'perPeriod', times: 1, period: 'week' }, 6),
+  ];
+  const checkIns: HabitCheckIn[] = [];
+  const add = (habitId: string, offset: number, count = 1) =>
+    patchy(offset, habitId.length) ||
+    checkIns.push({ id: habitCheckInId(habitId, iso(offset)), habitId, date: iso(offset), count, updatedAt: stamp });
+  for (let offset = -HISTORY; offset <= 0; offset++) {
+    const weekday = addDays(now, offset).getDay();
+    // Stretch: a twelve-day run going, after a gap.
+    if (offset !== -12 && offset !== -31) add('h-stretch', offset);
+    // Reading: steady but for a miss three days ago, and not yet today.
+    if (offset < 0 && offset !== -3 && offset % 9 !== 0) add('h-read', offset);
+    // Water: the full eight most days, five so far today.
+    if (offset === 0) add('h-water', offset, 5);
+    else if (offset % 6 !== 0) add('h-water', offset, 8);
+    if ([1, 3, 5].includes(weekday) && offset < 0 && offset !== -22) add('h-run', offset);
+    // Every three days, due again today.
+    if (offset < 0 && (-offset) % 3 === 0) add('h-plants', offset);
+    // Gym on Tuesdays and Saturdays, and some Thursdays.
+    if (offset < 0 && (weekday === 2 || weekday === 6 || (weekday === 4 && offset % 2 === 0))) add('h-gym', offset);
+    if (offset < 0 && weekday === 0) add('h-call', offset);
+  }
+  return { habits, habitCheckIns: checkIns };
 }
