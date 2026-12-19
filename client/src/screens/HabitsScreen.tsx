@@ -14,6 +14,7 @@ import YearGlance from '../components/habits/YearGlance';
 import { yearLabelWeeks } from '../components/habits/yearScale';
 import HabitDetail from '../components/habits/HabitDetail';
 import HabitEditor, { HabitEditorTarget } from '../components/habits/HabitEditor';
+import { useHabitChime } from '../components/habits/useHabitChime';
 import { useAccent, useColors, useTextScale } from '../theme/ThemeContext';
 import { useFontScale } from '../theme/textScale';
 import { useHoverBg } from '../theme/hover';
@@ -91,6 +92,7 @@ export default function HabitsScreen() {
   const hoverBg = useHoverBg();
   const { wide, openDrawer } = useSidebar();
   const { state, supportsFeature, setCheckIn } = useTasks();
+  const chime = useHabitChime();
   const today = useToday();
   const [editor, setEditor] = useState<HabitEditorTarget | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -174,6 +176,7 @@ export default function HabitsScreen() {
         return;
       }
       hapticAction();
+      chime();
       const after = indexCheckIns([
         ...state.habitCheckIns.filter((c) => !(c.habitId === habit.id && c.date === date)),
         { id: '', habitId: habit.id, date, count: next, updatedAt: '' },
@@ -189,7 +192,7 @@ export default function HabitsScreen() {
         }
       }
     },
-    [index, setCheckIn, state.habitCheckIns, today, habits, summary.perfect, showToast]
+    [index, setCheckIn, chime, state.habitCheckIns, today, habits, summary.perfect, showToast]
   );
 
   // Stable across renders, so rows that didn't change can skip rendering.

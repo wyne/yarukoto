@@ -8,6 +8,7 @@ import { fonts } from '../../theme/typography';
 import { useTasks } from '../../data/TaskContext';
 import { Habit } from '../../data/types';
 import { confirmDestructive } from '../../data/confirm';
+import { useHabitChime } from './useHabitChime';
 import { IconChevronLeft, IconChevronRight } from '../../icons/Icons';
 import {
   CheckInIndex,
@@ -45,6 +46,7 @@ export default function HabitDetail({ habit, index, today, onEdit, onDeleted }: 
   const styles = useStyles();
   const hoverBg = useHoverBg();
   const { setCheckIn, updateHabit, deleteHabit } = useTasks();
+  const chime = useHabitChime();
   const [month, setMonth] = useState(() => today.slice(0, 7));
 
   const streak = habitStreak(index, habit, today);
@@ -134,7 +136,10 @@ export default function HabitDetail({ habit, index, today, onEdit, onDeleted }: 
             <Pressable
               key={date}
               disabled={!editable}
-              onPress={() => setCheckIn(habit.id, date, filled ? 0 : habit.perDay)}
+              onPress={() => {
+                setCheckIn(habit.id, date, filled ? 0 : habit.perDay);
+                if (!filled) chime();
+              }}
               accessibilityRole="checkbox"
               accessibilityState={{ checked: filled }}
               accessibilityLabel={SHORT_DATE.format(fromISODate(date))}
