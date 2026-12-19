@@ -5,9 +5,10 @@ import Pressable from '../HoverPressable';
 import { ACCENT_OPTIONS, SchemePref } from '../../theme/colors';
 import { makeStyles } from '../../theme/styles';
 import { fonts } from '../../theme/typography';
-import { useColors, useTheme } from '../../theme/ThemeContext';
+import { useAccent, useColors, useTheme } from '../../theme/ThemeContext';
 import { LINKS, openLink } from '../../data/links';
-import { APP_VERSION, checkForAppUpdatesInteractively } from '../../data/appUpdates';
+import { APP_VERSION, checkForAppUpdatesInteractively, usePendingUpdate } from '../../data/appUpdates';
+import { IconDownload } from '../../icons/Icons';
 import { DESKTOP_APP, MAC, WINDOWS_APP } from '../../data/platform';
 import { BadgeCount } from '../../data/badgeCount';
 import { setBadgeCount, useBadgeCount } from '../../data/badgeCountSetting';
@@ -273,6 +274,39 @@ export function HelpGroup() {
   );
 }
 
+/**
+ * An update the Mac found on its own and hasn't installed, at the top of
+ * Settings. Update opens the updater's window, which shows what's new and
+ * installs it. Nothing at all while there's no update waiting.
+ */
+export function UpdateAvailableGroup() {
+  const version = usePendingUpdate();
+  const styles = useStyles();
+  const accent = useAccent();
+  if (!version) return null;
+  const install = () => void checkForAppUpdatesInteractively();
+  return (
+    <Group label="Update">
+      <Row
+        onPress={install}
+        accessibilityLabel={`Update to Yarukoto ${version}`}
+        leading={
+          <View style={[styles.updateIcon, { backgroundColor: accent }]}>
+            <IconDownload size={16} color="#FFFFFF" strokeWidth={2} />
+          </View>
+        }
+        title={`Yarukoto ${version} is available`}
+        subtitle={APP_VERSION ? `You have ${APP_VERSION}` : null}
+        trailing={
+          <View style={[styles.updateButton, { backgroundColor: accent }]}>
+            <Text style={styles.updateButtonText}>Update</Text>
+          </View>
+        }
+      />
+    </Group>
+  );
+}
+
 /** Version and an explicit update check, only in directly distributed builds. */
 export function UpdatesGroup() {
   const [checking, setChecking] = useState(false);
@@ -317,6 +351,23 @@ const useStyles = makeStyles((c) => ({
   },
   scheme: {
     width: 196,
+  },
+  updateIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  updateButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 7,
+  },
+  updateButtonText: {
+    fontFamily: fonts.sansSemiBold,
+    fontSize: 13,
+    color: '#FFFFFF',
   },
   accentRow: {
     flexDirection: 'row',

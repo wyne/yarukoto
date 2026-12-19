@@ -5,7 +5,12 @@ jest.mock('../src/data/platform', () => ({
 }));
 jest.mock('../modules/mac-updater/src/MacUpdater', () => ({
   __esModule: true,
-  default: { isAvailable: jest.fn(), checkForUpdates: jest.fn(async () => {}) },
+  default: {
+    isAvailable: jest.fn(),
+    getPendingVersion: jest.fn(),
+    checkForUpdates: jest.fn(async () => {}),
+    addListener: jest.fn(() => ({ remove: jest.fn() })),
+  },
 }));
 jest.mock('../src/data/confirm', () => ({
   confirmAsync: jest.fn(async () => false),
@@ -19,10 +24,11 @@ jest.mock('expo-constants', () => ({
 
 import MacUpdater from '../modules/mac-updater/src/MacUpdater';
 import { notify } from '../src/data/confirm';
-import { checkForAppUpdatesInteractively, updatesInPlace } from '../src/data/appUpdates';
+import { checkForAppUpdatesInteractively, pendingUpdateVersion, updatesInPlace } from '../src/data/appUpdates';
 
 const mockUpdater = MacUpdater as unknown as {
   isAvailable: jest.Mock;
+  getPendingVersion: jest.Mock;
   checkForUpdates: jest.Mock;
 };
 const mockNotify = notify as jest.Mock;
@@ -67,5 +73,19 @@ describe('checking for updates on the Mac', () => {
     expect(mockUpdater.checkForUpdates).not.toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(mockNotify).toHaveBeenCalledWith('Yarukoto is up to date', expect.any(String));
+  });
+
+  test('reports the update a scheduled check is holding', () => {
+    mockUpdater.isAvailable.mockReturnValue(true);
+    mockUpdater.getPendingVersion.mockReturnValue('1.12.0');
+    expect(pendingUpdateVersion()).toBe('1.12.0');
+    mockUpdater.getPendingVersion.mockReturnValue(null);
+    expect(pendingUpdateVersion()).toBeNull();
+  });
+
+  test('has no pending update in a build that updates from the release page', () => {
+    mockUpdater.isAvailable.mockReturnValue(false);
+    mockUpdater.getPendingVersion.mockReturnValue('1.12.0');
+    expect(pendingUpdateVersion()).toBeNull();
   });
 });

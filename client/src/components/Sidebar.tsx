@@ -60,6 +60,7 @@ import ShortcutHint, { HINT_ON_ICON_CORNER } from './ShortcutHint';
 import { NavRow, flattenTree, parentOf, resolveDrop } from './sidebar/navTree';
 import { loadCollapsedFolders, saveCollapsedFolders } from '../data/storage';
 import SyncIndicator from './SyncIndicator';
+import { SidebarUpdateButton, UpdateDot } from './UpdateButton';
 import { useWindowSelector } from './useWindowSelector';
 import {
   IconCalendar,
@@ -1010,7 +1011,11 @@ const Sidebar = React.memo(function Sidebar({ state, navigation, onNavigate }: P
             serverName={serverName}
             compact={collapsed}
           />
-          <IconSettings size={18} color={colors.textTertiary} />
+          {!collapsed && <SidebarUpdateButton />}
+          <View>
+            <IconSettings size={18} color={colors.textTertiary} />
+            {collapsed && <UpdateDot />}
+          </View>
           <ShortcutHint
             command="settings"
             compact={collapsed}

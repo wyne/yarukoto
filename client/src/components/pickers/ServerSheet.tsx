@@ -17,6 +17,7 @@ import {
   AppearanceGroup,
   HelpGroup,
   MacAppGroup,
+  UpdateAvailableGroup,
   UpdatesGroup,
   VersionFooter,
   WindowsAppGroup,
@@ -132,6 +133,7 @@ export default function ServerSheet({ visible, onClose, pairCode }: Props) {
               Yarukoto at your own server.
             </Note>
           )}
+          <UpdateAvailableGroup />
           <AppearanceGroup label="Appearance" />
           <MacAppGroup />
           <WindowsAppGroup />
@@ -173,6 +175,7 @@ export default function ServerSheet({ visible, onClose, pairCode }: Props) {
         <View style={{ gap: PAGE_GAP }}>
           {tab === 'general' && (
             <>
+              <UpdateAvailableGroup />
               <AppearanceGroup />
               <MacAppGroup />
               <WindowsAppGroup />
@@ -258,6 +261,8 @@ function PhoneRoot({
           />
         </Group>
       )}
+
+      <UpdateAvailableGroup />
 
       <AppearanceGroup label="General" />
 
