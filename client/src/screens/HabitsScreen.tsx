@@ -9,6 +9,8 @@ import Divider from '../components/Divider';
 import GlassIconButton from '../components/GlassIconButton';
 import Sheet from '../components/Sheet';
 import HabitCheckButton from '../components/habits/HabitCheckButton';
+import CraneGallery from '../components/habits/CraneGallery';
+import { CraneWeek } from '../components/habits/CraneWeek';
 import DayRing, { RingSegment } from '../components/habits/DayRing';
 import YearGlance from '../components/habits/YearGlance';
 import { yearLabelWeeks } from '../components/habits/yearScale';
@@ -141,14 +143,25 @@ export default function HabitsScreen() {
     [summary, index, today]
   );
 
-  // The week of perfect days, Monday first, for the dots under the ring.
-  const week = useMemo(() => {
-    const monday = shiftDate(today, -((fromISODate(today).getDay() + 6) % 7));
-    return Array.from({ length: 7 }, (_, i) => {
-      const date = shiftDate(monday, i);
-      return { date, future: date > today, perfect: date <= today && daySummary(index, habits, date).perfect };
-    });
-  }, [index, habits, today]);
+  // Only a local check-in can request the reveal. Opening Habits, a pull,
+  // or a change to the schedule can fill the ring without interrupting anyone.
+  const [gallery, setGallery] = useState<'collection' | 'celebration' | null>(null);
+  const [earned, setEarned] = useState<string | null>(null);
+  const canCelebrate = focused && available && summary.perfect && !editor;
+  useEffect(() => {
+    if (!focused || !available || (gallery === 'celebration' && !summary.perfect)) setGallery(null);
+    if (!earned) return;
+    if (!canCelebrate || earned !== today || gallery) {
+      setEarned(null);
+      return;
+    }
+    const timer = setTimeout(() => {
+      setEarned(null);
+      setGallery('celebration');
+      hapticCelebrate();
+    }, TOAST_DELAY);
+    return () => clearTimeout(timer);
+  }, [focused, available, summary.perfect, canCelebrate, today, earned, gallery]);
 
   // The toast follows the check-off rather than landing on top of it: it waits
   // for the burst to play, then stays for TOAST_MS.
@@ -161,39 +174,31 @@ export default function HabitsScreen() {
   }, []);
   useEffect(() => () => clearTimeout(toastTimer.current), []);
 
-  /**
-   * One tap on a habit's day: a step toward its count, or the whole day undone
-   * once it is already done. Telling the streak afterwards is the reward.
-   */
-  const tap = useCallback(
-    (habit: Habit, date: string) => {
-      const count = countOn(index, habit.id, date);
-      const done = count >= habit.perDay;
-      const next = done ? 0 : count + 1;
+  const checkIn = useCallback(
+    (habit: Habit, date: string, next: number) => {
       setCheckIn(habit.id, date, next);
-      if (next < habit.perDay) {
-        if (next > 0) hapticAction();
-        return;
-      }
+      if (next >= habit.perDay) chime();
+      if (date !== today || !next || habit.archivedAt) return;
       hapticAction();
-      chime();
-      const after = indexCheckIns([
-        ...state.habitCheckIns.filter((c) => !(c.habitId === habit.id && c.date === date)),
-        { id: '', habitId: habit.id, date, count: next, updatedAt: '' },
-      ]);
-      if (date === today) {
-        const streak = habitStreak(after, habit, today);
-        const nowPerfect = daySummary(after, habits, today).perfect;
-        if (nowPerfect && !summary.perfect) {
-          hapticCelebrate();
-          showToast('Perfect day. Every habit kept.', habit.color);
-        } else {
-          showToast(`${habit.name} · ${streakPhrase(streak)}`, habit.color);
-        }
+      if (next < habit.perDay) return;
+      const after = new Map(index);
+      after.set(habit.id, new Map(index.get(habit.id)).set(date, next));
+      if (!summary.perfect && daySummary(after, habits, today).perfect) {
+        clearTimeout(toastTimer.current);
+        setToast(null);
+        if (!paneBeside) setSelectedId(null);
+        setEarned(date);
+      } else {
+        showToast(`${habit.name} · ${streakPhrase(habitStreak(after, habit, today))}`, habit.color);
       }
     },
-    [index, setCheckIn, chime, state.habitCheckIns, today, habits, summary.perfect, showToast]
+    [index, setCheckIn, chime, today, habits, summary.perfect, showToast, paneBeside]
   );
+
+  const tap = (habit: Habit, date: string) => {
+    const count = countOn(index, habit.id, date);
+    checkIn(habit, date, count >= habit.perDay ? 0 : count + 1);
+  };
 
   // Stable across renders, so rows that didn't change can skip rendering.
   const tapRef = useRef(tap);
@@ -225,37 +230,35 @@ export default function HabitsScreen() {
     </View>
   );
 
-  const hero = habits.length > 0 && (
+  const hero = (
     <View style={[styles.hero, wide && styles.heroWide, !gridFits && styles.heroTight]}>
       <DayRing
         segments={segments}
         size={!gridFits && wide ? 96 : wide ? 132 : 120}
-        label={summary.asked.length ? `${summary.done}/${summary.asked.length}` : '—'}
-        caption={summary.perfect ? 'perfect day' : 'today'}
+        date={today}
+        done={summary.done}
       />
       <View style={styles.heroText}>
         <Text style={styles.heroKicker}>TODAY</Text>
         <Text style={styles.heroLine}>
-          {summary.asked.length === 0
+          {!segments.length
             ? 'Nothing asked of you today.'
             : summary.perfect
-              ? 'Every habit kept.'
-              : `${summary.asked.length - summary.done} more for a perfect day`}
+              ? 'Perfect day'
+              : `${summary.done} of ${segments.length} complete`}
         </Text>
-        <View style={styles.weekDots}>
-          {week.map((d) => (
-            <View
-              key={d.date}
-              style={[
-                styles.weekDot,
-                d.perfect && { backgroundColor: colors.textPrimary, borderColor: colors.textPrimary },
-                d.date === today && !d.perfect && { borderColor: accent, borderWidth: 2 },
-                d.future && { opacity: 0.4 },
-              ]}
-            />
-          ))}
-        </View>
-        <Text style={styles.weekCaption}>perfect days this week</Text>
+        <Pressable
+          onPress={() => setGallery('collection')}
+          accessibilityRole="button"
+          accessibilityLabel="View monthly crane collection"
+          style={hoverBg(styles.collection)}
+        >
+          <CraneWeek habits={all} index={index} date={today} today={today} compact />
+          <View style={styles.collectionLabel}>
+            <Text style={[styles.weekCaption, { color: accent }]}>Crane collection</Text>
+            <IconChevronRight color={accent} size={11} />
+          </View>
+        </Pressable>
       </View>
     </View>
   );
@@ -293,7 +296,7 @@ export default function HabitsScreen() {
       <WeekGrid habits={habits} index={index} today={today} selectedId={selectedId} onSelect={setSelectedId} onTap={onTap} />
       <ArchivedList habits={archived} open={showArchived} onToggle={() => setShowArchived((v) => !v)} onSelect={setSelectedId} />
       <Card style={styles.yearCard}>
-        <YearGlance habits={habits} index={index} today={today} dayNames labelWeeks={labelWeeks} />
+        <YearGlance habits={all} index={index} today={today} dayNames labelWeeks={labelWeeks} />
       </Card>
     </>
   ) : (
@@ -302,7 +305,7 @@ export default function HabitsScreen() {
       <TodayList habits={habits} index={index} today={today} showLater={showLater} onToggleLater={() => setShowLater((v) => !v)} onTap={onTap} onOpen={setSelectedId} />
       <ArchivedList habits={archived} open={showArchived} onToggle={() => setShowArchived((v) => !v)} onSelect={setSelectedId} />
       <Card style={styles.yearCard}>
-        <YearGlance habits={habits} index={index} today={today} labelWeeks={labelWeeks} />
+        <YearGlance habits={all} index={index} today={today} labelWeeks={labelWeeks} />
       </Card>
     </>
   );
@@ -326,6 +329,7 @@ export default function HabitsScreen() {
               habit={selected}
               index={index}
               today={today}
+              onCheckIn={checkIn}
               onEdit={() => setEditor({ kind: 'edit', habit: selected })}
               onDeleted={() => setSelectedId(null)}
             />
@@ -333,12 +337,13 @@ export default function HabitsScreen() {
         )}
       </View>
       {!paneBeside && (
-        <Sheet visible={!!selected && focused} onClose={() => setSelectedId(null)} title={selected?.name ?? 'Habit'} scroll maxHeight={720}>
+        <Sheet visible={!!selected && focused && !gallery} onClose={() => setSelectedId(null)} title={selected?.name ?? 'Habit'} scroll maxHeight={720}>
           {selected && (
             <HabitDetail
               habit={selected}
               index={index}
               today={today}
+              onCheckIn={checkIn}
               onEdit={() => {
                 const h = selected;
                 setSelectedId(null);
@@ -348,6 +353,15 @@ export default function HabitsScreen() {
             />
           )}
         </Sheet>
+      )}
+      {gallery && focused && available && (
+        <CraneGallery
+          habits={all}
+          index={index}
+          today={today}
+          celebrate={gallery === 'celebration'}
+          onClose={() => setGallery(null)}
+        />
       )}
       <HabitEditor target={editor} onClose={() => setEditor(null)} onCreated={(id) => paneBeside && setSelectedId(id)} />
     </View>
@@ -886,9 +900,9 @@ const useStyles = makeStyles((c) => ({
   heroText: { flex: 1 },
   heroKicker: { fontFamily: fonts.monoRegular, fontSize: 11, letterSpacing: 1.4, color: c.textTertiary },
   heroLine: { marginTop: 3, fontFamily: fonts.sansMedium, fontSize: 16, color: c.textPrimary },
-  weekDots: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12 },
-  weekDot: { width: 15, height: 15, borderRadius: 7.5, borderWidth: 1.5, borderColor: c.ringNone },
-  weekCaption: { marginTop: 6, fontFamily: fonts.monoRegular, fontSize: 11, color: c.textTertiary },
+  collection: { alignSelf: 'flex-start', maxWidth: '100%', marginTop: 5, borderRadius: 8, paddingVertical: 4 },
+  collectionLabel: { flexDirection: 'row', gap: 4, alignItems: 'center', marginTop: 4 },
+  weekCaption: { fontFamily: fonts.sansMedium, fontSize: 13 },
   gridRow: {
     flexDirection: 'row',
     alignItems: 'center',

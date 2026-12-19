@@ -6,10 +6,11 @@ import { IconChevronDown } from '../../icons/Icons';
 import { useAccent, useColors } from '../../theme/ThemeContext';
 import { makeStyles } from '../../theme/styles';
 import { fonts } from '../../theme/typography';
-import { fromISODate } from '../../data/dateUtils';
+import { fromISODate, toISODate } from '../../data/dateUtils';
 import type { Habit } from '../../data/types';
 import { AXIS_SIZE, LABEL_W, MAX_PITCH, MONTH, MONTH_WEEKS, WEEKS } from './yearScale';
-import { CheckInIndex, daySummary, habitDayState, shiftDate, weekStart } from '@yarukoto/domain/habits';
+import { historyOn } from './cranes';
+import { CheckInIndex, habitDayState, shiftDate, weekStart } from '@yarukoto/domain/habits';
 
 /**
  * The picture is drawn once, at its widest, and scaled to the room it has. So a
@@ -57,9 +58,10 @@ export default function YearGlance({ habits, index, today, dayNames, labelWeeks 
     const out: Level[] = [];
     let kept = 0;
     let perfect = 0;
+    const archived = habit?.archivedAt && toISODate(new Date(habit.archivedAt));
     for (let i = 0; i < WEEKS * 7; i++) {
       const date = shiftDate(first, i);
-      if (date > today) {
+      if (date > today || (archived && date >= archived)) {
         out.push('empty');
         continue;
       }
@@ -79,7 +81,7 @@ export default function YearGlance({ habits, index, today, dayNames, labelWeeks 
         );
         continue;
       }
-      const s = daySummary(index, habits, date);
+      const s = historyOn(index, habits, date);
       kept += s.done;
       if (s.perfect) perfect++;
       if (s.asked.length === 0) {
