@@ -3,6 +3,9 @@ import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { useTasks } from '../data/TaskContext';
 import { parseTaskReminderNotificationData } from '../data/taskReminderNotifications';
+import { parseHabitReminderNotificationData } from '../data/habitReminderNotifications';
+import { navigationRef } from './DateTimePickerContext';
+import { tabNavigation } from './destinations';
 import { useDetailActions, useDetailPlacement } from './DetailContext';
 import { useShowTask } from './showTask';
 
@@ -22,7 +25,17 @@ export default function TaskReminderNotifications() {
       const responseKey = `${response.notification.request.identifier}:${response.notification.date}`;
       if (handledResponseRef.current === responseKey) return true;
 
-      const data = parseTaskReminderNotificationData(response.notification.request.content.data);
+      const content = response.notification.request.content.data;
+      // A habit reminder opens Habits, where the check-in is.
+      if (parseHabitReminderNotificationData(content)) {
+        if (!navigationRef.isReady()) return false;
+        handledResponseRef.current = responseKey;
+        const [name, params] = tabNavigation('HabitsTab');
+        (navigationRef.navigate as (name: string, params?: object) => void)('Main', { screen: name, params });
+        Notifications.clearLastNotificationResponse();
+        return true;
+      }
+      const data = parseTaskReminderNotificationData(content);
       if (!data) return false;
       const task = state.tasks.find((candidate) => candidate.id === data.taskId && !candidate.deletedAt);
       if (!task) return false;

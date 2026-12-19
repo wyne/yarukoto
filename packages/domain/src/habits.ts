@@ -334,3 +334,144 @@ export function nextDue(index: CheckInIndex, habit: Habit, today: string): strin
   const last = done[done.length - 1];
   return last ? shiftDate(last, intervalDays(habit.schedule)) : habit.startDate;
 }
+
+/** At most this many reminders a day: enough for "morning and evening", short of a nag. */
+export const MAX_HABIT_REMINDERS = 4;
+
+const REMINDER_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/**
+ * Reminder times a client can always use: valid 'HH:mm', each once, in order,
+ * and no more than MAX_HABIT_REMINDERS. Anything else from another build or a
+ * hand-edited row is dropped rather than guessed at.
+ */
+export function normalizeReminderTimes(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const times = value.filter((t): t is string => typeof t === 'string' && REMINDER_TIME.test(t));
+  return [...new Set(times)].sort().slice(0, MAX_HABIT_REMINDERS);
+}
+
+/**
+ * Whether a day still wants a reminder, as far as the check-ins known now can
+ * tell. Read for today and the days after it when reminders are scheduled.
+ *
+ * A day already done never reminds. Past that it follows the schedule, but
+ * kinder than `askedOn` for period habits: "3 times a week" reminds on every
+ * day of the week until the three are in, since any day will do and the
+ * reminder is how the day gets picked. An interval habit reminds from the day
+ * it falls due until it is done, so a late one keeps asking.
+ */
+export function remindsOn(index: CheckInIndex, habit: Habit, date: string): boolean {
+  if (habit.archivedAt || habit.deletedAt || date < habit.startDate) return false;
+  if (doneOn(index, habit, date)) return false;
+  const { schedule } = habit;
+  switch (schedule.kind) {
+    case 'daily':
+    case 'weekdays':
+      return scheduledOn(schedule, date);
+    case 'interval':
+      return date >= intervalDueAsOf(index, habit, date);
+    case 'perPeriod': {
+      const { start, end } = periodBounds(date, schedule.period);
+      return doneInPeriod(index, habit, start, end) < schedule.times;
+    }
+  }
+}
+
+/** Check-ins a smart reminder needs before it trusts what it has learned. */
+export const SMART_REMINDER_MIN_SAMPLES = 5;
+/** How far back, and how many check-ins, a smart reminder learns from. */
+const SMART_REMINDER_WINDOW_DAYS = 42;
+const SMART_REMINDER_MAX_SAMPLES = 30;
+/** How long before the usual time the reminder comes. */
+export const SMART_REMINDER_LEAD_MINUTES = 30;
+/** Weekdays and weekends get their own time only when they differ by this much. */
+const SMART_REMINDER_SPLIT_MINUTES = 60;
+
+export interface UsualTime {
+  /** 'HH:mm' the habit is usually done by. */
+  usual: string;
+  /** 'HH:mm' a smart reminder fires: a little before `usual`, on a five-minute mark. */
+  remindAt: string;
+  /** How many check-ins it was learned from. */
+  samples: number;
+}
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+const hhmm = (minutes: number) => `${pad2(Math.floor(minutes / 60))}:${pad2(minutes % 60)}`;
+const isWeekend = (date: string) => weekday(date) === 0 || weekday(date) === 6;
+
+const DAY_MINUTES = 24 * 60;
+
+/**
+ * The median of times of day, read around the clock rather than along it.
+ *
+ * The day is cut at the widest stretch with no check-ins, not at midnight, so
+ * a habit done at 23:55 one night and 00:05 the next reads as about midnight
+ * rather than as noon, the plain average of the two.
+ */
+function clockMedian(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  let cut = 0;
+  let widest = sorted[0] + DAY_MINUTES - sorted[sorted.length - 1];
+  for (let i = 1; i < sorted.length; i++) {
+    const gap = sorted[i] - sorted[i - 1];
+    if (gap > widest) [widest, cut] = [gap, i];
+  }
+  const unwrapped = [...sorted.slice(cut), ...sorted.slice(0, cut).map((m) => m + DAY_MINUTES)];
+  const mid = unwrapped.length >> 1;
+  const median = unwrapped.length % 2 ? unwrapped[mid] : Math.round((unwrapped[mid - 1] + unwrapped[mid]) / 2);
+  return median % DAY_MINUTES;
+}
+
+/** Minutes between two times of day, the short way round. */
+function clockDistance(a: number, b: number): number {
+  const d = Math.abs(a - b) % DAY_MINUTES;
+  return Math.min(d, DAY_MINUTES - d);
+}
+
+function usualTimeFrom(minutes: number[]): UsualTime {
+  const usual = clockMedian(minutes);
+  // Not back across midnight: a reminder for a habit done just after it comes
+  // at the start of that day, not late the evening before.
+  const remind = Math.max(0, Math.floor((usual - SMART_REMINDER_LEAD_MINUTES) / 5) * 5);
+  return { usual: hhmm(usual), remindAt: hhmm(remind), samples: minutes.length };
+}
+
+/**
+ * When the habit is usually done, as of `date`, from the wall-clock time its
+ * check-ins were last written — read in the device's own zone.
+ *
+ * Only a check-in written on the day it is for counts: one filled in the next
+ * morning, or backdated from the grid, says when the history was tidied, not
+ * when the habit was done. The median is what is kept, so the odd late night
+ * moves nothing. Weekends get their own time when they clearly run later or
+ * earlier and there are enough of them to say so.
+ *
+ * Null until there are SMART_REMINDER_MIN_SAMPLES to go on.
+ */
+export function usualCheckInTime(
+  checkIns: readonly HabitCheckIn[],
+  habit: Habit,
+  date: string
+): UsualTime | null {
+  const since = shiftDate(date, -SMART_REMINDER_WINDOW_DAYS);
+  const samples: { date: string; minutes: number }[] = [];
+  for (const c of checkIns) {
+    if (c.habitId !== habit.id || c.deletedAt || c.count <= 0) continue;
+    if (c.date < since || c.date >= date || c.date < habit.startDate) continue;
+    const at = new Date(c.updatedAt);
+    if (Number.isNaN(at.getTime()) || toISODate(at) !== c.date) continue;
+    samples.push({ date: c.date, minutes: at.getHours() * 60 + at.getMinutes() });
+  }
+  samples.sort((a, b) => (a.date < b.date ? 1 : -1));
+  const recent = samples.slice(0, SMART_REMINDER_MAX_SAMPLES);
+  if (recent.length < SMART_REMINDER_MIN_SAMPLES) return null;
+
+  const all = usualTimeFrom(recent.map((s) => s.minutes));
+  const weekend = recent.filter((s) => isWeekend(s.date)).map((s) => s.minutes);
+  const weekdays = recent.filter((s) => !isWeekend(s.date)).map((s) => s.minutes);
+  if (weekend.length < SMART_REMINDER_MIN_SAMPLES || weekdays.length < SMART_REMINDER_MIN_SAMPLES) return all;
+  if (clockDistance(clockMedian(weekend), clockMedian(weekdays)) < SMART_REMINDER_SPLIT_MINUTES) return all;
+  return usualTimeFrom(isWeekend(date) ? weekend : weekdays);
+}

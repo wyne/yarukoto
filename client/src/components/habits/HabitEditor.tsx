@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Text, TextInput, View } from 'react-native';
+import { Platform, Text, TextInput, View } from 'react-native';
 import Pressable from '../HoverPressable';
 import Sheet from '../Sheet';
 import NativeMenu from '../NativeMenu';
@@ -13,7 +13,17 @@ import { LIST_COLORS } from '../../theme/colors';
 import { useTasks } from '../../data/TaskContext';
 import { Habit, HabitSchedule } from '../../data/types';
 import { toISODate } from '../../data/dateUtils';
-import { IconChevronDown } from '../../icons/Icons';
+import { IconCheckBig, IconChevronDown, IconPlus } from '../../icons/Icons';
+import MacTimeMenus from '../pickers/MacTimeMenus';
+import { MAX_HABIT_REMINDERS, normalizeReminderTimes, usualCheckInTime } from '@yarukoto/domain/habits';
+import { formatTime24to12 } from '../../data/dateUtils';
+
+/** What "Add reminder" offers first: morning, then evening, then the middle of the day. */
+const SUGGESTED_TIMES = ['09:00', '20:00', '12:00', '17:00'];
+
+function nextReminderTime(taken: readonly string[]): string {
+  return SUGGESTED_TIMES.find((t) => !taken.includes(t)) ?? '09:00';
+}
 
 /** The six ways a habit can ask, as the Repeats menu names them. */
 type Repeat = 'daily' | 'weekdays' | 'everyDays' | 'everyWeeks' | 'perWeek' | 'perMonth';
@@ -70,7 +80,8 @@ export default function HabitEditor({ target, onClose, onCreated }: Props) {
   const colors = useColors();
   const styles = useStyles();
   const hoverBg = useHoverBg();
-  const { addHabit, updateHabit } = useTasks();
+  const { state, addHabit, updateHabit, supportsFeature } = useTasks();
+  const remindersSupported = supportsFeature('habitReminders');
   const inputRef = useRef<TextInput>(null);
   const { focusProps, focusStyle } = useFieldFocus();
 
@@ -84,6 +95,8 @@ export default function HabitEditor({ target, onClose, onCreated }: Props) {
   const [perWeek, setPerWeek] = useState(3);
   const [perMonth, setPerMonth] = useState(4);
   const [perDay, setPerDay] = useState(1);
+  const [reminderTimes, setReminderTimes] = useState<string[]>([]);
+  const [smartReminder, setSmartReminder] = useState(false);
 
   useEffect(() => {
     if (!target) return;
@@ -91,6 +104,8 @@ export default function HabitEditor({ target, onClose, onCreated }: Props) {
     setName(h?.name ?? '');
     setColor(h?.color ?? LIST_COLORS[1]);
     setPerDay(h?.perDay ?? 1);
+    setReminderTimes(normalizeReminderTimes(h?.reminderTimes));
+    setSmartReminder(h?.smartReminder === true);
     const s = h?.schedule ?? { kind: 'daily' };
     setRepeat(repeatOf(s));
     if (s.kind === 'weekdays') setDays(s.days);
@@ -121,14 +136,30 @@ export default function HabitEditor({ target, onClose, onCreated }: Props) {
   const canSave = !!trimmed && (repeat !== 'weekdays' || days.length > 0);
   const save = () => {
     if (!canSave) return;
+    // Left off entirely when the server can't keep them, so saving here never
+    // clears times set where they could be kept.
+    const reminders = remindersSupported ? { reminderTimes: normalizeReminderTimes(reminderTimes), smartReminder } : {};
     if (editing) {
-      updateHabit(editing.id, { name: trimmed, color, schedule: schedule(), perDay });
+      updateHabit(editing.id, { name: trimmed, color, schedule: schedule(), perDay, ...reminders });
     } else {
-      const id = addHabit({ name: trimmed, color, schedule: schedule(), perDay, startDate: toISODate(new Date()) });
+      const id = addHabit({
+        name: trimmed,
+        color,
+        schedule: schedule(),
+        perDay,
+        startDate: toISODate(new Date()),
+        ...reminders,
+      });
       onCreated?.(id);
     }
     onClose();
   };
+
+  // What a smart reminder has learned so far, for the habit being edited.
+  const learned = editing ? usualCheckInTime(state.habitCheckIns ?? [], editing, toISODate(new Date())) : null;
+  const smartHint = learned
+    ? `Usually done around ${formatTime24to12(learned.usual)}, so it reminds at ${formatTime24to12(learned.remindAt)}.`
+    : 'Learns when you usually do it from your check-ins, and starts after a few days of them.';
 
   const hint = (() => {
     switch (repeat) {
@@ -251,6 +282,55 @@ export default function HabitEditor({ target, onClose, onCreated }: Props) {
       <Field label="Each day">
         <Stepper value={perDay} min={1} max={30} onChange={setPerDay} unit={perDay === 1 ? 'check-in' : 'check-ins, like glasses of water'} />
       </Field>
+
+      {remindersSupported && (
+        <Field label="Remind me">
+          {reminderTimes.map((time, i) => (
+            <View key={i} style={styles.reminderRow}>
+              <MacTimeMenus
+                value={time}
+                onChange={(next) => setReminderTimes((all) => all.map((t, j) => (j === i ? next : t)))}
+              />
+              <Pressable
+                onPress={() => setReminderTimes((all) => all.filter((_, j) => j !== i))}
+                accessibilityLabel="Remove reminder"
+                style={hoverBg(styles.removeBtn)}
+              >
+                <Text style={styles.removeGlyph}>×</Text>
+              </Pressable>
+            </View>
+          ))}
+          <Pressable
+            onPress={() => setSmartReminder((on) => !on)}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: smartReminder }}
+            style={hoverBg(styles.smartRow)}
+          >
+            <View style={[styles.checkbox, smartReminder && { backgroundColor: color, borderColor: color }]}>
+              {smartReminder && <IconCheckBig size={12} color="#fff" strokeWidth={2.4} />}
+            </View>
+            <Text style={styles.smartText}>Before I usually do it</Text>
+          </Pressable>
+          {smartReminder && <Text style={styles.smartHint}>{smartHint}</Text>}
+          {reminderTimes.length < MAX_HABIT_REMINDERS && (
+            <Pressable
+              onPress={() => setReminderTimes((all) => [...all, nextReminderTime(all)])}
+              accessibilityRole="button"
+              style={hoverBg(styles.addReminder)}
+            >
+              <IconPlus size={13} color={colors.textSecondary} />
+              <Text style={styles.addReminderText}>{reminderTimes.length ? 'Add another time' : 'Add reminder'}</Text>
+            </Pressable>
+          )}
+        </Field>
+      )}
+      {remindersSupported && (reminderTimes.length > 0 || smartReminder) && (
+        <Text style={styles.hint}>
+          {Platform.OS === 'web'
+            ? 'Sent by the iPhone, Android and Mac apps on days it asks for, unless it is already done.'
+            : 'Sent on days it asks for, unless it is already done.'}
+        </Text>
+      )}
 
       {!!editing && (
         <Text style={[styles.hint, { marginTop: 6 }]}>
@@ -390,5 +470,42 @@ const useStyles = makeStyles((c) => ({
   },
   dim: { opacity: 0.35 },
   unit: { flexShrink: 1, fontFamily: fonts.sansRegular, fontSize: 14, color: c.textSecondary },
+  reminderRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8, alignSelf: 'flex-start' },
+  removeBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  removeGlyph: { fontFamily: fonts.sansMedium, fontSize: 20, color: c.textTertiary },
+  smartRow: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderRadius: 7,
+    paddingVertical: 6,
+    paddingRight: 10,
+    marginBottom: 4,
+  },
+  checkbox: {
+    width: 20,
+    height: 20,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: c.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  smartText: { fontFamily: fonts.sansMedium, fontSize: 15, color: c.textPrimary },
+  smartHint: { fontFamily: fonts.sansRegular, fontSize: 13, color: c.textTertiary, marginBottom: 10, marginLeft: 30 },
+  addReminder: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderColor: c.border,
+    borderStyle: 'dashed',
+    borderRadius: 7,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  addReminderText: { fontFamily: fonts.sansMedium, fontSize: 14, color: c.textSecondary },
   hint: { fontFamily: fonts.sansRegular, fontSize: 13, color: c.textTertiary, marginTop: -8, marginBottom: 16 },
 }));

@@ -59,6 +59,11 @@ jest.mock('../src/data/taskReminderNotifications', () => ({
       : null
   ),
   reconcileTaskReminderNotifications: jest.fn(async () => undefined),
+  capReminderRequests: jest.fn((requests: unknown[]) => requests),
+}));
+
+jest.mock('../src/data/habitReminderNotifications', () => ({
+  buildHabitReminderNotificationRequests: jest.fn(() => []),
 }));
 
 import * as Notifications from 'expo-notifications';
@@ -174,7 +179,8 @@ test('drains completion and snooze actions before reconciling their resulting re
   ]);
   expect(buildTaskReminderNotificationRequests).toHaveBeenLastCalledWith(
     [scheduledTask],
-    [{ taskId: 't-1', reminderId: 'r-1', fireAt: '2026-10-20T13:00:00.000Z' }]
+    [{ taskId: 't-1', reminderId: 'r-1', fireAt: '2026-10-20T13:00:00.000Z' }],
+    expect.any(Date)
   );
   expect(reconcileTaskReminderNotifications).toHaveBeenLastCalledWith([
     expect.objectContaining({ identifier: 'desired:1' }),
@@ -236,6 +242,40 @@ test('foregrounding reconciles again and a failed cycle does not block the next 
   expect(reconcileTaskReminderNotifications).toHaveBeenCalledTimes(2);
 
   warning.mockRestore();
+  act(() => root.unmount());
+});
+
+test('coming back the same day rebuilds the list at the new time before reconciling', async () => {
+  const root = await renderScheduler();
+  const cycles = jest.mocked(reconcileTaskReminderNotifications).mock.calls.length;
+
+  // A reminder fired while the app was in the background, earlier the same day.
+  jest.setSystemTime(new Date('2026-10-20T14:30:00.000Z'));
+  act(() => mockRuntime.appStateListeners[0]('active'));
+  await settle();
+
+  const builtAt = jest.mocked(buildTaskReminderNotificationRequests).mock.lastCall?.[2];
+  expect(builtAt?.toISOString()).toBe('2026-10-20T14:30:00.000Z');
+  expect(reconcileTaskReminderNotifications).toHaveBeenCalledTimes(cycles + 1);
+  act(() => root.unmount());
+});
+
+test('an edit while the app stays open rebuilds the list at the current time', async () => {
+  const root = await renderScheduler();
+
+  // Later the same morning, still in front, a task changes.
+  jest.setSystemTime(new Date('2026-10-20T14:30:00.000Z'));
+  jest.mocked(useTasks).mockReturnValue({
+    state: { mode: 'server', tasks: [scheduledTask, { ...scheduledTask, id: 't-2' }] },
+    completeAt,
+  } as unknown as ReturnType<typeof useTasks>);
+  await act(async () => {
+    root.update(<TaskReminderNotificationScheduler />);
+    for (let i = 0; i < 12; i += 1) await Promise.resolve();
+  });
+
+  const builtAt = jest.mocked(buildTaskReminderNotificationRequests).mock.lastCall?.[2];
+  expect(builtAt?.toISOString()).toBe('2026-10-20T14:30:00.000Z');
   act(() => root.unmount());
 });
 

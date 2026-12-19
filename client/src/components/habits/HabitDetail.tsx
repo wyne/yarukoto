@@ -15,11 +15,12 @@ import {
   habitDayState,
   habitStreak,
   nextDue,
+  normalizeReminderTimes,
   periodProgress,
   scheduleLabel,
   streakLabel,
 } from '@yarukoto/domain/habits';
-import { fromISODate, toISODate } from '../../data/dateUtils';
+import { formatTime24to12, fromISODate, toISODate } from '../../data/dateUtils';
 
 interface Props {
   habit: Habit;
@@ -45,7 +46,7 @@ export default function HabitDetail({ habit, index, today, onEdit, onCheckIn, on
   const colors = useColors();
   const styles = useStyles();
   const hoverBg = useHoverBg();
-  const { updateHabit, deleteHabit } = useTasks();
+  const { updateHabit, deleteHabit, supportsFeature } = useTasks();
   const [month, setMonth] = useState(() => today.slice(0, 7));
 
   const streak = habitStreak(index, habit, today);
@@ -78,6 +79,14 @@ export default function HabitDetail({ habit, index, today, onEdit, onCheckIn, on
       ? `Next due ${SHORT_DATE.format(fromISODate(due))}`
       : scheduleLabel(habit);
 
+  const reminders = normalizeReminderTimes(habit.reminderTimes);
+  // Hidden, never cleared, where the server can't keep reminders: the editor
+  // hides them there too, and the stored times stay for when it can.
+  const reminderLabel = !supportsFeature('habitReminders') ? '' : [
+    ...(reminders.length ? [`Reminds at ${reminders.map(formatTime24to12).join(', ')}`] : []),
+    ...(habit.smartReminder ? [reminders.length ? 'and before you usually do it' : 'Reminds before you usually do it'] : []),
+  ].join(' ');
+
   const remove = () =>
     confirmDestructive(`Delete "${habit.name}"?`, 'Its history goes with it. Archive it instead to keep the record.', () => {
       deleteHabit(habit.id);
@@ -95,6 +104,7 @@ export default function HabitDetail({ habit, index, today, onEdit, onCheckIn, on
       <Text style={styles.subtitle}>
         {scheduleLabel(habit)}
         {subtitle !== scheduleLabel(habit) ? ` · ${subtitle}` : ''}
+        {reminderLabel ? ` · ${reminderLabel}` : ''}
       </Text>
 
       <View style={styles.stats}>
