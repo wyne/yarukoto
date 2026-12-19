@@ -60,6 +60,7 @@ type Item =
   | { kind: 'header'; key: string; group: TaskGroup; collapsed: boolean; first: boolean }
   | { kind: 'completedHeader'; key: string; count: number; collapsed: boolean; first: boolean }
   | { kind: 'empty'; key: string }
+  | { kind: 'lead'; key: string }
   | {
       kind: 'task';
       key: string;
@@ -81,6 +82,8 @@ interface Props {
   completedCollapsed: boolean;
   toggleCompleted: () => void;
   emptyText: string;
+  /** Drawn above the groups, and in place of `emptyText` when there are none. */
+  lead?: React.ReactElement;
   dragEnabled: boolean;
   /** Animate rows into place as the list changes. Off for a change of view. */
   animateLayout: boolean;
@@ -148,6 +151,7 @@ const VirtualTaskList = forwardRef<FlatList<Item>, Props>(function VirtualTaskLi
     completedCollapsed,
     toggleCompleted,
     emptyText,
+    lead,
     dragEnabled,
     animateLayout,
     renderRow,
@@ -185,10 +189,13 @@ const VirtualTaskList = forwardRef<FlatList<Item>, Props>(function VirtualTaskLi
     []
   );
 
+  const hasLead = !!lead;
   const items = useMemo(() => {
     const out: Item[] = [];
-    if (active === 0) out.push({ kind: 'empty', key: 'empty' });
-    else {
+    if (hasLead) out.push({ kind: 'lead', key: 'lead' });
+    if (active === 0) {
+      if (!hasLead) out.push({ kind: 'empty', key: 'empty' });
+    } else {
       groups.forEach((group, gi) => {
         const headed = grouped || !!group.headed;
         const collapsed = headed && isGroupCollapsed(group.key);
@@ -232,7 +239,7 @@ const VirtualTaskList = forwardRef<FlatList<Item>, Props>(function VirtualTaskLi
       }
     }
     return out;
-  }, [active, groups, grouped, isGroupCollapsed, completed, completedCollapsed]);
+  }, [active, groups, grouped, isGroupCollapsed, completed, completedCollapsed, hasLead]);
 
   /**
    * Re-renders the list without changing its data.
@@ -461,6 +468,8 @@ const VirtualTaskList = forwardRef<FlatList<Item>, Props>(function VirtualTaskLi
     switch (item.kind) {
       case 'empty':
         return <EmptyCell text={emptyText} />;
+      case 'lead':
+        return lead ?? null;
       case 'header':
         return (
           <HeaderCell

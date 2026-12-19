@@ -65,6 +65,7 @@ const SIDEBAR_WIDTH_KEY = 'yarukoto.sidebarWidth';
 const TODAY_DAYS_KEY = 'yarukoto.todayDays';
 const TEXT_SCALE_KEY = 'yarukoto.textScale';
 const CRANE_SOUND_KEY = 'yarukoto.craneSound';
+const SEALED_DAYS_KEY = 'yarukoto.sealedDays';
 const BADGE_COUNT_KEY = 'yarukoto.badgeCount';
 
 const ALL_KEYS = [
@@ -87,6 +88,7 @@ const ALL_KEYS = [
   TODAY_DAYS_KEY,
   TEXT_SCALE_KEY,
   CRANE_SOUND_KEY,
+  SEALED_DAYS_KEY,
   BADGE_COUNT_KEY,
 ];
 
@@ -282,6 +284,27 @@ export function loadCraneSound(): boolean {
 export function saveCraneSound(enabled: boolean): void {
   if (enabled) write(CRANE_SOUND_KEY, '1');
   else remove(CRANE_SOUND_KEY);
+}
+
+/**
+ * The days this device saw the Agenda cleared, as ISO dates. A seal is a memory
+ * of a moment on this screen rather than a fact about the tasks, which can be
+ * rescheduled or repeated afterwards, so it stays on the device.
+ */
+export function loadSealedDays(): string[] {
+  const raw = read(SEALED_DAYS_KEY);
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((d): d is string => typeof d === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveSealedDays(days: string[]): void {
+  if (days.length) write(SEALED_DAYS_KEY, JSON.stringify(days));
+  else remove(SEALED_DAYS_KEY);
 }
 
 const SCHEME_PREFS: SchemePref[] = ['system', 'light', 'dark'];

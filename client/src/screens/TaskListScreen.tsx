@@ -94,6 +94,7 @@ import DueDatePickerSheet from '../components/pickers/DueDatePickerSheet';
 import ListPickerSheet from '../components/pickers/ListPickerSheet';
 import TagPickerSheet from '../components/pickers/TagPickerSheet';
 import { IconCheckBig, IconChevronDown, IconDotsHorizontal, IconMenu, IconViewOptions } from '../icons/Icons';
+import { useDaySeal } from '../components/seal/DaySeal';
 
 const TITLES = { all: 'All', inbox: 'Inbox', today: 'Agenda' } as const;
 /** The Agenda's title is the stretch it covers, so it always says what is on screen. */
@@ -359,6 +360,14 @@ const TaskListBody = memo(
     }
     return { active: a, completed: c };
   }, [state.tasks, mode, filter, untriagedOnly, folderListIds, days]);
+
+  // The Agenda's day is sealed once what is due by today is finished.
+  const dueByToday = useMemo(() => {
+    if (days === 1) return active;
+    const iso = toISODate(now);
+    return active.filter((t) => !t.dueDate || t.dueDate <= iso);
+  }, [active, days]);
+  const daySeal = useDaySeal(mode === 'today' && !filter, dueByToday, completed, now);
 
   /**
    * Drawn as a board: chosen for this view, on any device. A window too narrow
@@ -1343,6 +1352,7 @@ const TaskListBody = memo(
           completedCollapsed={sections.completedCollapsed}
           toggleCompleted={sections.toggleCompleted}
           emptyText="Nothing here. Nice work."
+          lead={daySeal}
           dragEnabled={canReorder}
           animateLayout={!switchingView}
           renderRow={renderVirtualRow}
