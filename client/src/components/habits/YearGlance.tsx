@@ -8,22 +8,15 @@ import { makeStyles } from '../../theme/styles';
 import { fonts } from '../../theme/typography';
 import { fromISODate } from '../../data/dateUtils';
 import type { Habit } from '../../data/types';
+import { AXIS_SIZE, LABEL_W, MAX_PITCH, MONTH, MONTH_WEEKS, WEEKS } from './yearScale';
 import { CheckInIndex, daySummary, habitDayState, shiftDate, weekStart } from '@yarukoto/domain/habits';
 
-/** A year of weeks, plus the one under way. */
-const WEEKS = 53;
-/** The widest a day gets. Past this the year reads as a grid of buttons rather than one picture. */
-const MAX_PITCH = 15;
-const LABEL_W = 26;
 /**
  * The picture is drawn once, at its widest, and scaled to the room it has. So a
  * window resize is layout alone: nothing is measured and no path is rebuilt.
  */
 const CELL = MAX_PITCH * 0.8;
 const RADIUS = CELL * 0.2;
-/** A month's name needs this many weeks to itself, at a phone's width. */
-const MONTH_WEEKS = 4;
-const MONTH = new Intl.DateTimeFormat(undefined, { month: 'short' });
 const ROW_LABELS: Record<number, string> = { 0: 'Mon', 2: 'Wed', 4: 'Fri' };
 
 /**
@@ -38,22 +31,8 @@ interface Props {
   today: string;
   /** Names the weekdays down the side, where a row is tall enough to carry one. */
   dayNames?: boolean;
-  /** The fewest weeks between month names; see `yearLabelWeeks`. */
+  /** The fewest weeks between month names; see `yearLabelWeeks` in yearScale.ts. */
   labelWeeks?: number;
-}
-
-/** What a three-letter month name takes at the axis size, with room to breathe. */
-const MONTH_LABEL_W = 20;
-
-/**
- * The fewest weeks between month names for a picture `width` points wide,
- * day names included when it has them. A narrow picture keeps every other
- * month rather than running one name into the next. A small integer, so a
- * container can read it from the window size and re-render only when it moves.
- */
-export function yearLabelWeeks(width: number, dayNames = false): number {
-  const drawn = Math.min(width - (dayNames ? LABEL_W : 0), WEEKS * MAX_PITCH);
-  return Math.max(MONTH_WEEKS, Math.ceil(MONTH_LABEL_W / (Math.max(1, drawn) / WEEKS)));
 }
 
 /**
@@ -238,7 +217,7 @@ const useStyles = makeStyles((c) => ({
   year: { flex: 1, maxWidth: WEEKS * MAX_PITCH },
   monthRow: { height: 16 },
   days: { width: '100%', aspectRatio: WEEKS / 7 },
-  axis: { fontFamily: fonts.monoRegular, fontSize: 10, color: c.textTertiary },
+  axis: { fontFamily: fonts.monoRegular, fontSize: AXIS_SIZE, color: c.textTertiary },
   foot: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 10 },
   key: { width: 10, height: 10, borderRadius: 2 },
   spacer: { flex: 1 },
