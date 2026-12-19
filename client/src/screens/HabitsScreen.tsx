@@ -16,6 +16,7 @@ import YearGlance from '../components/habits/YearGlance';
 import { yearLabelWeeks } from '../components/habits/yearScale';
 import HabitDetail from '../components/habits/HabitDetail';
 import HabitEditor, { HabitEditorTarget } from '../components/habits/HabitEditor';
+import { useHabitChime } from '../components/habits/useHabitChime';
 import { useAccent, useColors, useTextScale } from '../theme/ThemeContext';
 import { useFontScale } from '../theme/textScale';
 import { useHoverBg } from '../theme/hover';
@@ -93,6 +94,7 @@ export default function HabitsScreen() {
   const hoverBg = useHoverBg();
   const { wide, openDrawer } = useSidebar();
   const { state, supportsFeature, setCheckIn } = useTasks();
+  const chime = useHabitChime();
   const today = useToday();
   const [editor, setEditor] = useState<HabitEditorTarget | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -175,6 +177,7 @@ export default function HabitsScreen() {
   const checkIn = useCallback(
     (habit: Habit, date: string, next: number) => {
       setCheckIn(habit.id, date, next);
+      if (next >= habit.perDay) chime();
       if (date !== today || !next || habit.archivedAt) return;
       hapticAction();
       if (next < habit.perDay) return;
@@ -189,7 +192,7 @@ export default function HabitsScreen() {
         showToast(`${habit.name} · ${streakPhrase(habitStreak(after, habit, today))}`, habit.color);
       }
     },
-    [index, setCheckIn, today, habits, summary.perfect, showToast, paneBeside]
+    [index, setCheckIn, chime, today, habits, summary.perfect, showToast, paneBeside]
   );
 
   const tap = (habit: Habit, date: string) => {
