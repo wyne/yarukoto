@@ -8,7 +8,7 @@ import { fonts } from '../theme/typography';
 import { useTasks } from '../data/TaskContext';
 import { activeLists, isTrashed } from '../data/selectors';
 import { MAC, MAC_KEYS } from '../data/platform';
-import { useDetail } from '../navigation/DetailContext';
+import { useDetail, useDetailPlacement } from '../navigation/DetailContext';
 import { useShowTask } from '../navigation/showTask';
 import {
   SWITCHER_CLOSED,
@@ -34,6 +34,9 @@ export default function TaskSwitcher() {
   const styles = useStyles();
   const { state } = useTasks();
   const { openTaskId } = useDetail();
+  // A task kept open behind a screen that hides it (Habits) isn't the one in
+  // front, so the switcher can go back to it rather than treat it as current.
+  const shownTaskId = useDetailPlacement() === 'none' ? null : openTaskId;
   const showTask = useShowTask();
   const [switcher, setSwitcher] = useState<SwitcherState>(SWITCHER_CLOSED);
 
@@ -43,8 +46,8 @@ export default function TaskSwitcher() {
   const listName = useMemo(() => new Map(activeLists(state.lists).map((l) => [l.id, l.name])), [state.lists]);
 
   // Read by the key handlers, which outlive any one render.
-  const latest = useRef({ switcher, openTaskId, byId, showTask });
-  latest.current = { switcher, openTaskId, byId, showTask };
+  const latest = useRef({ switcher, openTaskId: shownTaskId, byId, showTask });
+  latest.current = { switcher, openTaskId: shownTaskId, byId, showTask };
 
   const step = useCallback((delta: 1 | -1) => {
     const { switcher: now, openTaskId: open, byId: tasks } = latest.current;

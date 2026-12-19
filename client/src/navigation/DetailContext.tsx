@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useId, useMemo, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 
 interface DetailActions {
@@ -26,8 +26,13 @@ const DetailActionsContext = createContext<DetailActions | null>(null);
 export type DetailPlacement = 'beside' | 'over' | 'none';
 const PlacementContext = createContext<{
   placement: DetailPlacement;
-  setPlacement: (placement: DetailPlacement) => void;
+  /** Sets the placement on behalf of `owner`, the screen now in front. */
+  claim: (owner: string, placement: DetailPlacement) => void;
+  /** Back to beside, unless another screen has claimed it since. */
+  release: (owner: string) => void;
 } | null>(null);
+
+const BESIDE = { owner: null, placement: 'beside' } as const;
 
 /**
  * Which task is open is layout-independent: wide layouts render it as a third
@@ -36,8 +41,20 @@ const PlacementContext = createContext<{
  */
 export function DetailProvider({ children }: { children: React.ReactNode }) {
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
-  const [placement, setPlacement] = useState<DetailPlacement>('beside');
-  const placementValue = useMemo(() => ({ placement, setPlacement }), [placement]);
+  /**
+   * Who set the placement, as well as what it is. A screen arriving for the first
+   * time claims it as it mounts, which is before the navigator blurs the screen
+   * it replaces — so the departing screen's release must not undo the newcomer's
+   * claim, only its own.
+   */
+  const [claimed, setClaimed] = useState<{ owner: string | null; placement: DetailPlacement }>(BESIDE);
+  const claim = useCallback((owner: string, placement: DetailPlacement) => setClaimed({ owner, placement }), []);
+  const release = useCallback(
+    (owner: string) => setClaimed((now) => (now.owner === owner ? BESIDE : now)),
+    []
+  );
+  const placement = claimed.placement;
+  const placementValue = useMemo(() => ({ placement, claim, release }), [placement, claim, release]);
 
   const openTask = useCallback((taskId: string) => setOpenTaskId(taskId), []);
   const closeTask = useCallback(() => setOpenTaskId(null), []);
@@ -77,12 +94,13 @@ export function useDetailPlacement(): DetailPlacement {
 function usePlacementWhileFocused(placement: DetailPlacement): void {
   const ctx = useContext(PlacementContext);
   if (!ctx) throw new Error('A detail placement must be set within a DetailProvider');
-  const { setPlacement } = ctx;
+  const { claim, release } = ctx;
+  const owner = useId();
   useFocusEffect(
     useCallback(() => {
-      setPlacement(placement);
-      return () => setPlacement('beside');
-    }, [setPlacement, placement])
+      claim(owner, placement);
+      return () => release(owner);
+    }, [claim, release, owner, placement])
   );
 }
 

@@ -95,6 +95,9 @@ export default function HabitsScreen() {
   const [showLater, setShowLater] = useState(false);
   const paneFits = useScreenWidthSelector((width) => width - PANE_WIDTH >= GRID_MIN_WIDTH);
   const paneBeside = wide && paneFits;
+  // The smallest desktop windows can't hold even a few days beside a name and a
+  // streak, so they get the phone's day list instead of a clipped grid.
+  const gridFits = useScreenWidthSelector((width) => width - SCREEN_PAD * 2 >= GRID_TIGHT_MIN);
   const [toast, setToast] = useState<{ key: number; text: string; color: string } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // Nothing here is a task, so a task left open in a list stays out of the way.
@@ -205,10 +208,10 @@ export default function HabitsScreen() {
   );
 
   const hero = habits.length > 0 && (
-    <View style={[styles.hero, wide && styles.heroWide]}>
+    <View style={[styles.hero, wide && styles.heroWide, !gridFits && styles.heroTight]}>
       <DayRing
         segments={segments}
-        size={wide ? 132 : 120}
+        size={!gridFits && wide ? 96 : wide ? 132 : 120}
         label={summary.asked.length ? `${summary.done}/${summary.asked.length}` : '—'}
         caption={summary.perfect ? 'perfect day' : 'today'}
       />
@@ -266,7 +269,7 @@ export default function HabitsScreen() {
         <Text style={styles.primaryText}>New Habit</Text>
       </Pressable>
     </View>
-  ) : wide ? (
+  ) : wide && gridFits ? (
     <>
       {hero}
       <WeekGrid habits={habits} index={index} today={today} selectedId={selectedId} onSelect={setSelectedId} onTap={onTap} />
@@ -451,6 +454,9 @@ const GRID_DAYS_TIGHT = 4;
 const SCREEN_PAD = 13;
 /** The narrowest grid that holds a whole week. The full sidebar never leaves less. */
 const GRID_WEEK_MIN = GRID_PAD_LEFT + GRID_PAD_RIGHT + GRID_NAME_MIN + GRID_DAYS * GRID_CELL_MIN + GRID_STREAK_MIN;
+/** The narrowest grid at all, with only its tight run of days. */
+const GRID_TIGHT_MIN =
+  GRID_PAD_LEFT + GRID_PAD_RIGHT + GRID_NAME_MIN + GRID_DAYS_TIGHT * GRID_CELL_MIN + GRID_STREAK_MIN;
 
 /**
  * One habit's week. A check-off changes one row, so each row renders only when
@@ -856,10 +862,11 @@ const useStyles = makeStyles((c) => ({
   scrollMobileTabs: { paddingBottom: NATIVE_TAB_CONTENT_PADDING },
   hero: { flexDirection: 'row', alignItems: 'center', gap: 22, paddingHorizontal: 8, paddingVertical: 6 },
   heroWide: { paddingVertical: 4 },
+  heroTight: { gap: 14, paddingHorizontal: 4 },
   heroText: { flex: 1 },
   heroKicker: { fontFamily: fonts.monoRegular, fontSize: 11, letterSpacing: 1.4, color: c.textTertiary },
   heroLine: { marginTop: 3, fontFamily: fonts.sansMedium, fontSize: 16, color: c.textPrimary },
-  weekDots: { flexDirection: 'row', gap: 6, marginTop: 12 },
+  weekDots: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12 },
   weekDot: { width: 15, height: 15, borderRadius: 7.5, borderWidth: 1.5, borderColor: c.ringNone },
   weekCaption: { marginTop: 6, fontFamily: fonts.monoRegular, fontSize: 11, color: c.textTertiary },
   gridRow: {

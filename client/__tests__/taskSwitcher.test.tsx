@@ -4,13 +4,17 @@ import { act, create, ReactTestRenderer } from 'react-test-renderer';
 
 const mockShowTask = jest.fn();
 let mockOpenTaskId: string | null = null;
+let mockPlacement = 'beside';
 let mockDialog: Record<string, any> = {};
 const mockTasks = ['a', 'b', 'c'].map((id) => ({ id, title: id.toUpperCase(), listId: null, completed: id === 'c' }));
 
 jest.mock('../src/data/platform', () => ({ MAC: false, MAC_KEYS: false, DESKTOP_UI: true, FINE_POINTER: true }));
 jest.mock('../modules/mac-menu/src/MacMenu', () => null);
 jest.mock('../src/data/TaskContext', () => ({ useTasks: () => ({ state: { tasks: mockTasks, lists: [] } }) }));
-jest.mock('../src/navigation/DetailContext', () => ({ useDetail: () => ({ openTaskId: mockOpenTaskId }) }));
+jest.mock('../src/navigation/DetailContext', () => ({
+  useDetail: () => ({ openTaskId: mockOpenTaskId }),
+  useDetailPlacement: () => mockPlacement,
+}));
 jest.mock('../src/navigation/showTask', () => ({ useShowTask: () => mockShowTask }));
 jest.mock('../src/components/Dialog', () => (props: Record<string, any>) => {
   mockDialog = props;
@@ -33,6 +37,7 @@ const fire = (type: string, e: Record<string, unknown>) => {
 beforeEach(() => {
   jest.useFakeTimers();
   resetRecentTasks();
+  mockPlacement = 'beside';
   mockShowTask.mockClear();
   for (const k of Object.keys(listeners)) delete listeners[k];
   Object.defineProperty(Platform, 'OS', { configurable: true, value: 'web' });
@@ -70,6 +75,16 @@ test('a quick Ctrl+Tab goes back to the task before', () => {
   fire('keyup', { key: 'Control' });
   expect(mockShowTask).toHaveBeenCalledWith('a');
   expect(mockDialog.visible).toBe(false);
+  act(() => root.unmount());
+});
+
+test('from a screen that hides the task pane, a quick Ctrl+Tab goes back to the open task', () => {
+  const root = renderHaving(['a', 'b']);
+  mockPlacement = 'none';
+  act(() => root.update(<TaskSwitcher />));
+  fire('keydown', { key: 'Tab', ctrlKey: true });
+  fire('keyup', { key: 'Control' });
+  expect(mockShowTask).toHaveBeenCalledWith('b');
   act(() => root.unmount());
 });
 
