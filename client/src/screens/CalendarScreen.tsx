@@ -19,6 +19,7 @@ import AddExistingTaskSheet, { AddExistingTaskButton } from './calendar/AddExist
 import MonthGrid from './calendar/MonthGrid';
 import SchedulePane, { SCHEDULE_PANE_WIDTH, SchedulePaneRail } from './calendar/SchedulePane';
 import WeekGrid from './calendar/WeekGrid';
+import SeasonBand from '../components/seasons/SeasonBand';
 import QuickAddBar from '../components/QuickAddBar';
 import { useWindowSelector } from '../components/useWindowSelector';
 import AddTaskFab from '../components/AddTaskFab';
@@ -431,46 +432,48 @@ export default function CalendarScreen() {
         style={[styles.calendarCol, showPlan && DESKTOP_UI && styles.calendarColResizable]}
         onLayout={handleCalendarLayout}
       >
-        <View style={styles.header}>
-          {!wide && (
-            <GlassIconButton onPress={openDrawer} label="Menu" shortcut="toggleSidebar">
-              <IconMenu />
-            </GlassIconButton>
-          )}
-          <View style={styles.titleGroup}>
-            <Pressable onPress={goToday} style={styles.titleBtn}>
-              <Text style={styles.title}>{calendarLabel}</Text>
-            </Pressable>
-            {/* The title does this too, but nothing about a title says so. Beside
-                it because it is about what the title names, and gone when there
-                is nowhere for it to go. */}
-            {!onToday && (
-              <Pressable
-                onPress={goToday}
-                accessibilityRole="button"
-                accessibilityLabel="Go to today"
-                style={[styles.todayBtn, { borderColor: colors.border }]}
-              >
-                <Text style={[styles.todayBtnText, { color: colors.textSecondary }]}>Today</Text>
-              </Pressable>
+        <SeasonBand date={today}>
+          <View style={styles.header}>
+            {!wide && (
+              <GlassIconButton onPress={openDrawer} label="Menu" shortcut="toggleSidebar">
+                <IconMenu />
+              </GlassIconButton>
             )}
-          </View>
-          {controlsInHeader && (
-            <View style={styles.headerControls}>
-              {viewMenu}
-              {sortMenu}
-              {completedPill}
+            <View style={styles.titleGroup}>
+              <Pressable onPress={goToday} style={styles.titleBtn}>
+                <Text style={styles.title}>{calendarLabel}</Text>
+              </Pressable>
+              {/* The title does this too, but nothing about a title says so. Beside
+                  it because it is about what the title names, and gone when there
+                  is nowhere for it to go. */}
+              {!onToday && (
+                <Pressable
+                  onPress={goToday}
+                  accessibilityRole="button"
+                  accessibilityLabel="Go to today"
+                  style={[styles.todayBtn, { borderColor: colors.border }]}
+                >
+                  <Text style={[styles.todayBtnText, { color: colors.textSecondary }]}>Today</Text>
+                </Pressable>
+              )}
             </View>
-          )}
-          <GlassIconButtonGroup>
-            <GlassIconButton onPress={() => step(-1)} label="Previous">
-              <IconChevronLeft size={18} />
-            </GlassIconButton>
-            <GlassIconButton onPress={() => step(1)} label="Next">
-              <IconChevronRight size={18} />
-            </GlassIconButton>
-          </GlassIconButtonGroup>
-        </View>
+            {controlsInHeader && (
+              <View style={styles.headerControls}>
+                {viewMenu}
+                {sortMenu}
+                {completedPill}
+              </View>
+            )}
+            <GlassIconButtonGroup>
+              <GlassIconButton onPress={() => step(-1)} label="Previous">
+                <IconChevronLeft size={18} />
+              </GlassIconButton>
+              <GlassIconButton onPress={() => step(1)} label="Next">
+                <IconChevronRight size={18} />
+              </GlassIconButton>
+            </GlassIconButtonGroup>
+          </View>
+        </SeasonBand>
 
         {effectiveMode !== 'day' ? (
           <>
