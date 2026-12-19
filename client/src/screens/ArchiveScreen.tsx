@@ -20,6 +20,7 @@ import Card from '../components/Card';
 import Divider from '../components/Divider';
 import GlassIconButton from '../components/GlassIconButton';
 import TaskRow from '../components/TaskRow';
+import SandGarden from '../components/archive/SandGarden';
 import { IconMenu } from '../icons/Icons';
 import type { Task } from '../data/types';
 
@@ -108,6 +109,7 @@ export default function ArchiveScreen() {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
       >
+        {!query && <SandGarden tasks={state.tasks} now={now} />}
         {archived.length === 0 ? (
           <Text style={styles.empty}>
             Nothing archived yet. Tasks move here {ARCHIVE_AFTER_DAYS} days after you complete them.
