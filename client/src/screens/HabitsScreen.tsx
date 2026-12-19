@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, LayoutChangeEvent, ScrollView, Text, View } from 'react-native';
+import { AppState, LayoutChangeEvent, ScrollView, StyleProp, Text, View, ViewStyle } from 'react-native';
 import Animated, { FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Pressable from '../components/HoverPressable';
@@ -379,7 +379,9 @@ function WeekGrid({
   const accent = useAccent();
   const [width, setWidth] = useState(0);
   const onLayout = useCallback((e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width), []);
-  const dayCount = gridDays(width);
+  const { dayCount, cell, streak } = gridFit(width);
+  const cellStyle = useMemo(() => [styles.gridCell, { width: cell }], [styles.gridCell, cell]);
+  const streakStyle = useMemo(() => [styles.gridStreak, { width: streak }], [styles.gridStreak, streak]);
   const band = `${accent}14`;
   const days = useMemo(
     () => Array.from({ length: dayCount }, (_, i) => shiftDate(today, i - (dayCount - 1))),
@@ -392,12 +394,12 @@ function WeekGrid({
         <View style={[styles.gridRow, styles.gridHead]}>
           <View style={styles.gridName} />
           {days.map((d) => (
-            <View key={d} style={[styles.gridCell, d === today && [styles.bandHead, { backgroundColor: band }]]}>
+            <View key={d} style={[cellStyle, d === today && [styles.bandHead, { backgroundColor: band }]]}>
               <Text style={[styles.gridDow, d === today && { color: accent }]}>{DOW.format(fromISODate(d))}</Text>
               <Text style={[styles.gridDate, d === today && { color: accent }]}>{Number(d.slice(8))}</Text>
             </View>
           ))}
-          <Text style={[styles.gridStreak, styles.gridStreakHead]} numberOfLines={1}>
+          <Text style={[streakStyle, styles.gridStreakHead]} numberOfLines={1}>
             STREAK
           </Text>
         </View>
@@ -411,6 +413,8 @@ function WeekGrid({
               first={i === 0}
               last={i === habits.length - 1}
               band={band}
+              cellStyle={cellStyle}
+              streakStyle={streakStyle}
               today={today}
               selected={habit.id === selectedId}
               sig={`${cells.map((c) => `${c.state}${c.count}`).join(' ')}|${s.main}|${s.sub ?? ''}|${s.late ? 1 : 0}`}
@@ -433,18 +437,33 @@ const GRID_NAME_MIN = 100;
 const GRID_CELL = 46;
 const GRID_CELL_MIN = 34;
 const GRID_STREAK = 150;
-const GRID_STREAK_MIN = 96;
+const GRID_STREAK_MIN = 124;
 
 /**
- * How many days fit the grid's width. The columns narrow with the window on
- * their own, so this only steps in once even the narrowest columns would run
- * past the card: then the oldest days go first, and today stays the last
- * column. Before the grid is measured, the whole week.
+ * How much of the week fits the grid's width, and how wide its columns are.
+ * The columns narrow with the window a point at a time, days and streak
+ * together; only once both are at their narrowest do days go, oldest first, so
+ * today stays the last column. Widths are worked out here rather than left to
+ * flex shrinking, which the native layout engine doesn't apply the same way as
+ * the browser. Before the grid is measured, the whole week at full width.
  */
-function gridDays(width: number): number {
-  if (!width) return 7;
-  const room = width - GRID_PAD_LEFT - GRID_PAD_RIGHT - GRID_NAME_MIN - GRID_STREAK_MIN;
-  return Math.max(1, Math.min(7, Math.floor(room / GRID_CELL_MIN)));
+function gridFit(width: number): { dayCount: number; cell: number; streak: number } {
+  const full = { dayCount: 7, cell: GRID_CELL, streak: GRID_STREAK };
+  if (!width) return full;
+  const room = width - GRID_PAD_LEFT - GRID_PAD_RIGHT - GRID_NAME_MIN;
+  const wide = 7 * GRID_CELL + GRID_STREAK;
+  if (room >= wide) return full;
+  const narrow = 7 * GRID_CELL_MIN + GRID_STREAK_MIN;
+  if (room >= narrow) {
+    const t = (wide - room) / (wide - narrow);
+    return {
+      dayCount: 7,
+      cell: GRID_CELL - t * (GRID_CELL - GRID_CELL_MIN),
+      streak: GRID_STREAK - t * (GRID_STREAK - GRID_STREAK_MIN),
+    };
+  }
+  const dayCount = Math.max(1, Math.floor((room - GRID_STREAK_MIN) / GRID_CELL_MIN));
+  return { dayCount, cell: GRID_CELL_MIN, streak: GRID_STREAK_MIN };
 }
 
 /**
@@ -458,6 +477,8 @@ const WeekRow = React.memo(
     first,
     last,
     band,
+    cellStyle,
+    streakStyle,
     today,
     selected: on,
     cells,
@@ -469,6 +490,8 @@ const WeekRow = React.memo(
     first: boolean;
     last: boolean;
     band: string;
+    cellStyle: StyleProp<ViewStyle>;
+    streakStyle: StyleProp<ViewStyle>;
     today: string;
     selected: boolean;
     sig: string;
@@ -500,7 +523,7 @@ const WeekRow = React.memo(
           {cells.map(({ date: d, state, count }) => (
             <View
               key={d}
-              style={[styles.gridCell, d === today && [styles.bandRow, last && styles.bandFoot, { backgroundColor: band }]]}
+              style={[cellStyle, d === today && [styles.bandRow, last && styles.bandFoot, { backgroundColor: band }]]}
             >
               {d === today && TODAY_BUTTON.has(state) ? (
                 <HabitCheckButton
@@ -517,7 +540,7 @@ const WeekRow = React.memo(
               )}
             </View>
           ))}
-          <View style={styles.gridStreak}>
+          <View style={streakStyle}>
             <Text style={[styles.streakMain, s.late && { color: colors.priorityHigh }]} numberOfLines={1}>
               {s.main}
             </Text>
@@ -536,6 +559,8 @@ const WeekRow = React.memo(
     a.first === b.first &&
     a.last === b.last &&
     a.band === b.band &&
+    a.cellStyle === b.cellStyle &&
+    a.streakStyle === b.streakStyle &&
     a.today === b.today &&
     a.selected === b.selected &&
     a.sig === b.sig &&
@@ -866,16 +891,8 @@ const useStyles = makeStyles((c) => ({
   },
   gridHead: { paddingVertical: 10 },
   gridName: { flex: 1, minWidth: GRID_NAME_MIN, paddingRight: 10 },
-  // Days and streak give up width together, in step, as the window narrows.
-  gridCell: {
-    flexGrow: 0,
-    flexShrink: 1,
-    flexBasis: GRID_CELL,
-    minWidth: GRID_CELL_MIN,
-    alignItems: 'center',
-    justifyContent: 'center',
-    alignSelf: 'stretch',
-  },
+  // Widths come from gridFit.
+  gridCell: { alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch' },
   /**
    * Today, as one band down the whole column rather than a box per row. Each
    * row's today cell paints its own stretch, reaching over the row's padding to
@@ -886,7 +903,7 @@ const useStyles = makeStyles((c) => ({
   bandFoot: { marginBottom: -3, paddingBottom: 3, borderBottomLeftRadius: 12, borderBottomRightRadius: 12 },
   gridDow: { fontFamily: fonts.monoRegular, fontSize: 11.5, color: c.textTertiary },
   gridDate: { fontFamily: fonts.monoRegular, fontSize: 11.5, color: c.textTertiary },
-  gridStreak: { flexGrow: 0, flexShrink: 1, flexBasis: GRID_STREAK, minWidth: GRID_STREAK_MIN, alignItems: 'flex-end' },
+  gridStreak: { paddingLeft: 6, alignItems: 'flex-end' },
   gridStreakHead: {
     textAlign: 'right',
     fontFamily: fonts.monoRegular,
