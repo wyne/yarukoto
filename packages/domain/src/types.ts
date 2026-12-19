@@ -11,7 +11,7 @@ export type Priority = 'none' | 'low' | 'medium' | 'high';
  * the client hides the UI but keeps sending the field, since a wrongly stripped field
  * is unrecoverable and a wrongly hidden row is not. See AGENTS.md.
  */
-export const SERVER_FEATURES = ['taskReminders', 'savedFilters', 'household', 'taskRepeat', 'deleteAccount', 'eraseHousehold', 'taskHistory', 'boardLayout', 'habits'] as const;
+export const SERVER_FEATURES = ['taskReminders', 'savedFilters', 'household', 'taskRepeat', 'deleteAccount', 'eraseHousehold', 'taskHistory', 'boardLayout', 'habits', 'habitReminders'] as const;
 export type ServerFeature = (typeof SERVER_FEATURES)[number];
 
 export interface Subtask {
@@ -211,6 +211,12 @@ export interface Habit extends Synced {
   order: number;
   /** Set = put away: kept with its history, but no longer asked for. */
   archivedAt?: string;
+  /**
+   * Times of day, 24h 'HH:mm' in the device's local time, at which a day the
+   * habit asks for sends a reminder — unless it is already done by then.
+   * Gated behind `habitReminders`.
+   */
+  reminderTimes?: string[];
 }
 
 /**

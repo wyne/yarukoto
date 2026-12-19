@@ -17,7 +17,11 @@ export const TASK_REMINDER_NOTIFICATION_PREFIX = 'yarukoto:taskReminder:';
 export const TASK_REMINDER_CHANNEL_ID = 'task-reminders';
 export const MAX_SCHEDULED_TASK_REMINDERS = 60;
 
-const FINGERPRINT_KEY = 'yarukotoReminderFingerprint';
+/** Owned by the same reconciler; built in habitReminderNotifications.ts. */
+export const HABIT_REMINDER_NOTIFICATION_PREFIX = 'yarukoto:habitReminder:';
+export const HABIT_REMINDER_CHANNEL_ID = 'habit-reminders';
+
+export const FINGERPRINT_KEY = 'yarukotoReminderFingerprint';
 
 export interface TaskReminderNotificationData {
   kind: 'taskReminder';
@@ -26,13 +30,20 @@ export interface TaskReminderNotificationData {
   fireAt: string;
 }
 
-export interface TaskReminderNotificationRequest {
+/**
+ * One notification the reconciler should have queued. Task and habit reminders
+ * share it so a single reconciler can own both — see below for why that matters.
+ */
+export interface ReminderNotificationRequest {
   identifier: string;
-  taskId: string;
-  reminderId: string;
   fireAt: Date;
   fingerprint: string;
   request: Notifications.NotificationRequestInput;
+}
+
+export interface TaskReminderNotificationRequest extends ReminderNotificationRequest {
+  taskId: string;
+  reminderId: string;
 }
 
 export function taskReminderNotificationIdentifier(taskId: string, reminderId: string): string {
@@ -74,7 +85,7 @@ function titleForTask(task: Pick<Task, 'title'>): string {
   return task.title.trim() || 'Task reminder';
 }
 
-function fingerprintFor(title: string, body: string, fireAt: Date): string {
+export function fingerprintFor(title: string, body: string, fireAt: Date): string {
   return JSON.stringify({
     title,
     body,
@@ -178,9 +189,19 @@ export function buildTaskReminderNotificationRequests(
     );
   }
 
-  // Sorting by fire time before the cap is what keeps a snooze — always imminent
-  // — from being crowded out by reminders for next month.
-  return requests
+  return capReminderRequests(requests);
+}
+
+/**
+ * The soonest requests, up to the cap, from any mix of sources. The cap is
+ * shared because the OS's limit is per app, not per kind of reminder.
+ *
+ * Sorting by fire time before the cap is what keeps a snooze — always imminent
+ * — from being crowded out by reminders for next month, and a habit's evening
+ * reminder from being crowded out by a task's next week.
+ */
+export function capReminderRequests<T extends ReminderNotificationRequest>(requests: T[]): T[] {
+  return [...requests]
     .sort((a, b) => a.fireAt.getTime() - b.fireAt.getTime() || a.identifier.localeCompare(b.identifier))
     .slice(0, MAX_SCHEDULED_TASK_REMINDERS);
 }
@@ -189,7 +210,8 @@ export function buildTaskReminderNotificationRequests(
 function ownsIdentifier(identifier: string): boolean {
   return (
     identifier.startsWith(TASK_REMINDER_NOTIFICATION_PREFIX) ||
-    identifier.startsWith(TASK_SNOOZE_NOTIFICATION_PREFIX)
+    identifier.startsWith(TASK_SNOOZE_NOTIFICATION_PREFIX) ||
+    identifier.startsWith(HABIT_REMINDER_NOTIFICATION_PREFIX)
   );
 }
 
@@ -207,6 +229,11 @@ async function ensureNotificationChannel(): Promise<void> {
   await Notifications.setNotificationChannelAsync(TASK_REMINDER_CHANNEL_ID, {
     name: 'Task reminders',
     description: 'Due date reminder notifications',
+    importance: Notifications.AndroidImportance.DEFAULT,
+  });
+  await Notifications.setNotificationChannelAsync(HABIT_REMINDER_CHANNEL_ID, {
+    name: 'Habit reminders',
+    description: 'Reminders to keep up a habit',
     importance: Notifications.AndroidImportance.DEFAULT,
   });
 }
@@ -248,7 +275,7 @@ async function ensureNotificationPermission(): Promise<boolean> {
 }
 
 export async function reconcileTaskReminderNotifications(
-  desired: TaskReminderNotificationRequest[]
+  desired: ReminderNotificationRequest[]
 ): Promise<void> {
   if (Platform.OS === 'web') return;
 

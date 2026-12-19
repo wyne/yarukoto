@@ -139,7 +139,7 @@ interface Collections {
   habitCheckIns?: HabitCheckIn[];
 }
 
-export type HabitPatch = Partial<Pick<Habit, 'name' | 'color' | 'schedule' | 'perDay' | 'startDate' | 'order' | 'archivedAt'>>;
+export type HabitPatch = Partial<Pick<Habit, 'name' | 'color' | 'schedule' | 'perDay' | 'startDate' | 'order' | 'archivedAt' | 'reminderTimes'>>;
 
 const EMPTY_HABITS = { habits: [] as Habit[], habitCheckIns: [] as HabitCheckIn[] };
 
@@ -798,7 +798,7 @@ interface TaskContextValue {
   updateSavedFilter: (id: string, patch: Partial<Pick<SavedFilter, 'name' | 'criteria'>>) => void;
   deleteSavedFilter: (id: string) => void;
   /** Appended after the other habits; returns the new habit's id. */
-  addHabit: (fields: Pick<Habit, 'name' | 'color' | 'schedule' | 'perDay' | 'startDate'>) => string;
+  addHabit: (fields: Pick<Habit, 'name' | 'color' | 'schedule' | 'perDay' | 'startDate' | 'reminderTimes'>) => string;
   updateHabit: (id: string, patch: HabitPatch) => void;
   deleteHabit: (id: string) => void;
   /** Sets a habit's count for one day; 0 undoes it. */
@@ -1394,7 +1394,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
     [markDirty]
   );
   const addHabit = useCallback(
-    (fields: Pick<Habit, 'name' | 'color' | 'schedule' | 'perDay' | 'startDate'>) => {
+    (fields: Pick<Habit, 'name' | 'color' | 'schedule' | 'perDay' | 'startDate' | 'reminderTimes'>) => {
       const live = state.habits.filter((h) => !h.deletedAt);
       const habit: Habit = {
         id: newHabitId(),

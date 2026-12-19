@@ -334,3 +334,46 @@ export function nextDue(index: CheckInIndex, habit: Habit, today: string): strin
   const last = done[done.length - 1];
   return last ? shiftDate(last, intervalDays(habit.schedule)) : habit.startDate;
 }
+
+/** At most this many reminders a day: enough for "morning and evening", short of a nag. */
+export const MAX_HABIT_REMINDERS = 4;
+
+const REMINDER_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/**
+ * Reminder times a client can always use: valid 'HH:mm', each once, in order,
+ * and no more than MAX_HABIT_REMINDERS. Anything else from another build or a
+ * hand-edited row is dropped rather than guessed at.
+ */
+export function normalizeReminderTimes(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const times = value.filter((t): t is string => typeof t === 'string' && REMINDER_TIME.test(t));
+  return [...new Set(times)].sort().slice(0, MAX_HABIT_REMINDERS);
+}
+
+/**
+ * Whether a day still wants a reminder, as far as the check-ins known now can
+ * tell. Read for today and the days after it when reminders are scheduled.
+ *
+ * A day already done never reminds. Past that it follows the schedule, but
+ * kinder than `askedOn` for period habits: "3 times a week" reminds on every
+ * day of the week until the three are in, since any day will do and the
+ * reminder is how the day gets picked. An interval habit reminds from the day
+ * it falls due until it is done, so a late one keeps asking.
+ */
+export function remindsOn(index: CheckInIndex, habit: Habit, date: string): boolean {
+  if (habit.archivedAt || habit.deletedAt || date < habit.startDate) return false;
+  if (doneOn(index, habit, date)) return false;
+  const { schedule } = habit;
+  switch (schedule.kind) {
+    case 'daily':
+    case 'weekdays':
+      return scheduledOn(schedule, date);
+    case 'interval':
+      return date >= intervalDueAsOf(index, habit, date);
+    case 'perPeriod': {
+      const { start, end } = periodBounds(date, schedule.period);
+      return doneInPeriod(index, habit, start, end) < schedule.times;
+    }
+  }
+}

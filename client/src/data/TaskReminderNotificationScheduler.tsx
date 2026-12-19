@@ -15,9 +15,11 @@ import {
   withSnooze,
 } from './notificationActions';
 import { loadSnoozes, saveSnoozes } from './storage';
+import { buildHabitReminderNotificationRequests } from './habitReminderNotifications';
 import {
-  TaskReminderNotificationRequest,
+  ReminderNotificationRequest,
   buildTaskReminderNotificationRequests,
+  capReminderRequests,
   parseTaskReminderNotificationData,
   reconcileTaskReminderNotifications,
 } from './taskReminderNotifications';
@@ -37,11 +39,21 @@ export default function TaskReminderNotificationScheduler() {
   const { state, completeAt } = useTasks();
   const [snoozes, setSnoozes] = useState<SnoozedReminder[]>(() => pruneSnoozes(loadSnoozes()));
 
-  const desired = useMemo(
-    () => (state.mode === 'none' ? [] : buildTaskReminderNotificationRequests(state.tasks, snoozes)),
-    [state.mode, state.tasks, snoozes]
+  // The day this list was built for. Habit reminders are queued a week ahead,
+  // so coming back on a later day has to rebuild them to keep the week full.
+  const [today, setToday] = useState(() => new Date().toDateString());
+  const desired = useMemo<ReminderNotificationRequest[]>(
+    () =>
+      state.mode === 'none'
+        ? []
+        : capReminderRequests([
+            ...buildTaskReminderNotificationRequests(state.tasks, snoozes),
+            ...buildHabitReminderNotificationRequests(state.habits ?? [], state.habitCheckIns ?? []),
+          ]),
+    // `today` is read through `new Date()` inside the builders.
+    [state.mode, state.tasks, state.habits, state.habitCheckIns, snoozes, today]
   );
-  const desiredRef = useRef<TaskReminderNotificationRequest[]>(desired);
+  const desiredRef = useRef<ReminderNotificationRequest[]>(desired);
   const reconcileRef = useRef(Promise.resolve());
 
   useEffect(() => {
@@ -115,7 +127,11 @@ export default function TaskReminderNotificationScheduler() {
   useEffect(() => {
     if (Platform.OS === 'web') return;
     const subscription = AppState.addEventListener('change', (next) => {
-      if (next === 'active') requestReconcile();
+      if (next !== 'active') return;
+      // A new day rebuilds the list, which reconciles; otherwise reconcile as is.
+      const now = new Date().toDateString();
+      setToday((prev) => (prev === now ? prev : now));
+      requestReconcile();
     });
     return () => subscription.remove();
   }, [requestReconcile]);

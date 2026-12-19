@@ -17,6 +17,7 @@ import {
 } from '@yarukoto/domain/types';
 import { normalizeCriteria } from '@yarukoto/domain/taskFilter';
 import { normalizeRepeat } from '@yarukoto/domain/recurrence';
+import { normalizeReminderTimes } from '@yarukoto/domain/habits';
 import { env } from './env';
 
 export interface TaskRow {
@@ -83,6 +84,7 @@ export interface HabitRow {
   start_date: string;
   order_key: number;
   archived_at: string | null;
+  reminder_times: string;
   updated_at: string;
   deleted_at: string | null;
 }
@@ -278,6 +280,12 @@ export function habitFromRow(row: HabitRow): Habit {
   } catch {
     schedule = {};
   }
+  let reminderTimes: unknown;
+  try {
+    reminderTimes = JSON.parse(row.reminder_times || '[]');
+  } catch {
+    reminderTimes = [];
+  }
   return {
     id: row.id,
     name: row.name,
@@ -287,6 +295,7 @@ export function habitFromRow(row: HabitRow): Habit {
     startDate: row.start_date,
     order: row.order_key,
     archivedAt: row.archived_at ?? undefined,
+    reminderTimes: normalizeReminderTimes(reminderTimes),
     updatedAt: row.updated_at,
     deletedAt: row.deleted_at ?? undefined,
   };

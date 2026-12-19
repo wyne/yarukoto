@@ -15,11 +15,12 @@ import {
   habitDayState,
   habitStreak,
   nextDue,
+  normalizeReminderTimes,
   periodProgress,
   scheduleLabel,
   streakLabel,
 } from '@yarukoto/domain/habits';
-import { fromISODate, toISODate } from '../../data/dateUtils';
+import { formatTime24to12, fromISODate, toISODate } from '../../data/dateUtils';
 
 interface Props {
   habit: Habit;
@@ -77,6 +78,8 @@ export default function HabitDetail({ habit, index, today, onEdit, onDeleted }: 
       ? `Next due ${SHORT_DATE.format(fromISODate(due))}`
       : scheduleLabel(habit);
 
+  const reminders = normalizeReminderTimes(habit.reminderTimes);
+
   const remove = () =>
     confirmDestructive(`Delete "${habit.name}"?`, 'Its history goes with it. Archive it instead to keep the record.', () => {
       deleteHabit(habit.id);
@@ -94,6 +97,7 @@ export default function HabitDetail({ habit, index, today, onEdit, onDeleted }: 
       <Text style={styles.subtitle}>
         {scheduleLabel(habit)}
         {subtitle !== scheduleLabel(habit) ? ` · ${subtitle}` : ''}
+        {reminders.length > 0 ? ` · Reminds at ${reminders.map(formatTime24to12).join(', ')}` : ''}
       </Text>
 
       <View style={styles.stats}>

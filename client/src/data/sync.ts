@@ -154,6 +154,13 @@ function viewPrefForFeatures(pref: ViewPref, features: readonly ServerFeature[])
   return compatible;
 }
 
+/** Reminder times stay on the device when the server has said it can't keep them. */
+function habitForFeatures(habit: Habit, features: readonly ServerFeature[]): Habit {
+  if (hasServerFeature(features, 'habitReminders')) return habit;
+  const { reminderTimes: _unsupported, ...compatible } = habit;
+  return compatible;
+}
+
 /**
  * Sends every dirty record except tasks whose detail editor is still open.
  * Held tasks remain in the outbox, so pulls cannot overwrite them and the next
@@ -179,7 +186,9 @@ export async function pushDirty(
   // rest, since there is no later push that could succeed where this one didn't.
   const sendFilters = hasServerFeature(supportedFeatures, 'savedFilters');
   // Whole collections too, under the same reasoning.
-  const habits = (state.habits ?? []).filter((h) => outbox.has(h.id));
+  const habits = (state.habits ?? [])
+    .filter((h) => outbox.has(h.id))
+    .map((habit) => habitForFeatures(habit, supportedFeatures));
   const habitCheckIns = (state.habitCheckIns ?? []).filter((c) => outbox.has(c.id));
   const sendHabits = hasServerFeature(supportedFeatures, 'habits');
 

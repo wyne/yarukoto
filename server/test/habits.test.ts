@@ -139,3 +139,28 @@ test('erasing the household scrubs habits and deletes their dated history', asyn
   assert.equal(res.json().habitCheckIns.length, 0);
   assert.equal((db.prepare('SELECT COUNT(*) AS n FROM habit_check_ins').get() as { n: number }).n, 0);
 });
+
+test('habit reminders are advertised', () => {
+  assert.ok(SERVER_FEATURES.includes('habitReminders'));
+});
+
+test('habit reminder times round-trip, normalised', async () => {
+  const app = await syncApp(openDb());
+  await push(app, { habits: [habit('h-1', { reminderTimes: ['20:30', '07:00', '07:00', '25:00', 'soon'] })] });
+  const body = await pull(app);
+  assert.deepEqual(body.habits[0].reminderTimes, ['07:00', '20:30']);
+});
+
+test('a push without reminderTimes keeps the stored ones', async () => {
+  const app = await syncApp(openDb());
+  await push(app, { habits: [habit('h-1', { reminderTimes: ['08:00'] })] });
+  // An older build renames the habit and knows nothing of reminders.
+  await push(app, { habits: [habit('h-1', { name: 'Renamed', updatedAt: '2026-12-02T00:00:00.000Z' })] });
+  let body = await pull(app);
+  assert.equal(body.habits[0].name, 'Renamed');
+  assert.deepEqual(body.habits[0].reminderTimes, ['08:00']);
+  // An empty list is sent on purpose, and clears them.
+  await push(app, { habits: [habit('h-1', { reminderTimes: [], updatedAt: '2026-12-03T00:00:00.000Z' })] });
+  body = await pull(app);
+  assert.deepEqual(body.habits[0].reminderTimes, []);
+});

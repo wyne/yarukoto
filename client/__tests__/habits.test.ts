@@ -21,7 +21,9 @@ import {
   habitDayState,
   habitStreak,
   indexCheckIns,
+  normalizeReminderTimes,
   periodProgress,
+  remindsOn,
   scheduleLabel,
   shiftDate,
 } from '@yarukoto/domain/habits';
@@ -202,11 +204,11 @@ describe('state and sync', () => {
     expect(merged.habitCheckIns.length).toBeGreaterThan(0);
   });
 
-  async function pushWith(features: readonly ServerFeature[]) {
+  async function pushWith(features: readonly ServerFeature[], patch: Partial<Habit> = {}) {
     const sent: SyncPush[] = [];
     const empty: SyncBatch = { now: '', tasks: [], lists: [], folders: [], viewPrefs: [], savedFilters: [], removed: { tasks: [], lists: [] } };
     const api = { push: async (batch: SyncPush) => (sent.push(batch), empty) } as Partial<Api> as Api;
-    const h = base.habits[0];
+    const h = { ...base.habits[0], ...patch };
     const c = base.habitCheckIns[0];
     const outbox = new Outbox([h.id, c.id]);
     await pushDirty(api, outbox, { ...base, habits: [h], habitCheckIns: [c] }, new Set(), features);
@@ -220,9 +222,62 @@ describe('state and sync', () => {
     expect(outbox.size).toBe(0);
   });
 
+  test('reminder times go up only to a server that keeps them', async () => {
+    const patch = { reminderTimes: ['08:00'] };
+    expect((await pushWith(['habits', 'habitReminders'], patch)).sent[0].habits?.[0].reminderTimes).toEqual(['08:00']);
+    const stripped = (await pushWith(['habits'], patch)).sent[0].habits?.[0];
+    expect(stripped).toBeDefined();
+    expect(stripped && 'reminderTimes' in stripped).toBe(false);
+  });
+
   test('habits are left off for a server that has said it cannot keep them', async () => {
     const { sent } = await pushWith([]);
     expect(sent[0].habits).toBeUndefined();
     expect(sent[0].habitCheckIns).toBeUndefined();
+  });
+});
+
+describe('habit reminders', () => {
+  test('reminder times are kept valid, unique, sorted and few', () => {
+    expect(normalizeReminderTimes(['21:00', '07:30', '07:30', '24:00', '7:00', 3, null])).toEqual(['07:30', '21:00']);
+    expect(normalizeReminderTimes(['01:00', '02:00', '03:00', '04:00', '05:00'])).toHaveLength(4);
+    expect(normalizeReminderTimes(undefined)).toEqual([]);
+  });
+
+  test('a day already done never reminds', () => {
+    const h = habit({ kind: 'daily' });
+    expect(remindsOn(index([]), h, TODAY)).toBe(true);
+    expect(remindsOn(index([TODAY]), h, TODAY)).toBe(false);
+    // Part of the way to the goal still reminds.
+    expect(remindsOn(index([TODAY], 1), habit({ kind: 'daily' }, { perDay: 3 }), TODAY)).toBe(true);
+  });
+
+  test('fixed days remind only on their days', () => {
+    const h = habit({ kind: 'weekdays', days: [1, 3, 5] });
+    expect(remindsOn(index([]), h, TODAY)).toBe(false); // Thursday
+    expect(remindsOn(index([]), h, shiftDate(TODAY, 1))).toBe(true); // Friday
+  });
+
+  test('an interval habit reminds from its due day until done', () => {
+    const h = habit({ kind: 'interval', every: 3, unit: 'day' });
+    const idx = index([back(1)]);
+    expect(remindsOn(idx, h, TODAY)).toBe(false);
+    expect(remindsOn(idx, h, shiftDate(TODAY, 1))).toBe(false);
+    expect(remindsOn(idx, h, shiftDate(TODAY, 2))).toBe(true);
+    expect(remindsOn(idx, h, shiftDate(TODAY, 5))).toBe(true);
+  });
+
+  test('a period habit reminds every day until its target is met', () => {
+    const h = habit({ kind: 'perPeriod', times: 2, period: 'week' });
+    // Mon 14th and Tue 15th done: the week is met, so the rest of it is quiet.
+    expect(remindsOn(index(['2026-12-14', '2026-12-15']), h, TODAY)).toBe(false);
+    expect(remindsOn(index(['2026-12-14']), h, TODAY)).toBe(true);
+    // Next week starts over.
+    expect(remindsOn(index(['2026-12-14', '2026-12-15']), h, '2026-12-21')).toBe(true);
+  });
+
+  test('archived and not-yet-started habits stay quiet', () => {
+    expect(remindsOn(index([]), habit({ kind: 'daily' }, { archivedAt: '2026-12-01T00:00:00.000Z' }), TODAY)).toBe(false);
+    expect(remindsOn(index([]), habit({ kind: 'daily' }, { startDate: shiftDate(TODAY, 1) }), TODAY)).toBe(false);
   });
 });

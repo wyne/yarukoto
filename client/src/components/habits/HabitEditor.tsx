@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Text, TextInput, View } from 'react-native';
+import { Platform, Text, TextInput, View } from 'react-native';
 import Pressable from '../HoverPressable';
 import Sheet from '../Sheet';
 import NativeMenu from '../NativeMenu';
@@ -13,7 +13,16 @@ import { LIST_COLORS } from '../../theme/colors';
 import { useTasks } from '../../data/TaskContext';
 import { Habit, HabitSchedule } from '../../data/types';
 import { toISODate } from '../../data/dateUtils';
-import { IconChevronDown } from '../../icons/Icons';
+import { IconChevronDown, IconPlus } from '../../icons/Icons';
+import MacTimeMenus from '../pickers/MacTimeMenus';
+import { MAX_HABIT_REMINDERS, normalizeReminderTimes } from '@yarukoto/domain/habits';
+
+/** What "Add reminder" offers first: morning, then evening, then the middle of the day. */
+const SUGGESTED_TIMES = ['09:00', '20:00', '12:00', '17:00'];
+
+function nextReminderTime(taken: readonly string[]): string {
+  return SUGGESTED_TIMES.find((t) => !taken.includes(t)) ?? '09:00';
+}
 
 /** The six ways a habit can ask, as the Repeats menu names them. */
 type Repeat = 'daily' | 'weekdays' | 'everyDays' | 'everyWeeks' | 'perWeek' | 'perMonth';
@@ -70,7 +79,8 @@ export default function HabitEditor({ target, onClose, onCreated }: Props) {
   const colors = useColors();
   const styles = useStyles();
   const hoverBg = useHoverBg();
-  const { addHabit, updateHabit } = useTasks();
+  const { addHabit, updateHabit, supportsFeature } = useTasks();
+  const remindersSupported = supportsFeature('habitReminders');
   const inputRef = useRef<TextInput>(null);
   const { focusProps, focusStyle } = useFieldFocus();
 
@@ -84,6 +94,7 @@ export default function HabitEditor({ target, onClose, onCreated }: Props) {
   const [perWeek, setPerWeek] = useState(3);
   const [perMonth, setPerMonth] = useState(4);
   const [perDay, setPerDay] = useState(1);
+  const [reminderTimes, setReminderTimes] = useState<string[]>([]);
 
   useEffect(() => {
     if (!target) return;
@@ -91,6 +102,7 @@ export default function HabitEditor({ target, onClose, onCreated }: Props) {
     setName(h?.name ?? '');
     setColor(h?.color ?? LIST_COLORS[1]);
     setPerDay(h?.perDay ?? 1);
+    setReminderTimes(normalizeReminderTimes(h?.reminderTimes));
     const s = h?.schedule ?? { kind: 'daily' };
     setRepeat(repeatOf(s));
     if (s.kind === 'weekdays') setDays(s.days);
@@ -121,10 +133,20 @@ export default function HabitEditor({ target, onClose, onCreated }: Props) {
   const canSave = !!trimmed && (repeat !== 'weekdays' || days.length > 0);
   const save = () => {
     if (!canSave) return;
+    // Left off entirely when the server can't keep them, so saving here never
+    // clears times set where they could be kept.
+    const reminders = remindersSupported ? { reminderTimes: normalizeReminderTimes(reminderTimes) } : {};
     if (editing) {
-      updateHabit(editing.id, { name: trimmed, color, schedule: schedule(), perDay });
+      updateHabit(editing.id, { name: trimmed, color, schedule: schedule(), perDay, ...reminders });
     } else {
-      const id = addHabit({ name: trimmed, color, schedule: schedule(), perDay, startDate: toISODate(new Date()) });
+      const id = addHabit({
+        name: trimmed,
+        color,
+        schedule: schedule(),
+        perDay,
+        startDate: toISODate(new Date()),
+        ...reminders,
+      });
       onCreated?.(id);
     }
     onClose();
@@ -251,6 +273,43 @@ export default function HabitEditor({ target, onClose, onCreated }: Props) {
       <Field label="Each day">
         <Stepper value={perDay} min={1} max={30} onChange={setPerDay} unit={perDay === 1 ? 'check-in' : 'check-ins, like glasses of water'} />
       </Field>
+
+      {remindersSupported && (
+        <Field label="Remind me">
+          {reminderTimes.map((time, i) => (
+            <View key={i} style={styles.reminderRow}>
+              <MacTimeMenus
+                value={time}
+                onChange={(next) => setReminderTimes((all) => all.map((t, j) => (j === i ? next : t)))}
+              />
+              <Pressable
+                onPress={() => setReminderTimes((all) => all.filter((_, j) => j !== i))}
+                accessibilityLabel="Remove reminder"
+                style={hoverBg(styles.removeBtn)}
+              >
+                <Text style={styles.removeGlyph}>×</Text>
+              </Pressable>
+            </View>
+          ))}
+          {reminderTimes.length < MAX_HABIT_REMINDERS && (
+            <Pressable
+              onPress={() => setReminderTimes((all) => [...all, nextReminderTime(all)])}
+              accessibilityRole="button"
+              style={hoverBg(styles.addReminder)}
+            >
+              <IconPlus size={13} color={colors.textSecondary} />
+              <Text style={styles.addReminderText}>{reminderTimes.length ? 'Add another time' : 'Add reminder'}</Text>
+            </Pressable>
+          )}
+        </Field>
+      )}
+      {remindersSupported && reminderTimes.length > 0 && (
+        <Text style={styles.hint}>
+          {Platform.OS === 'web'
+            ? 'Sent by the iPhone, Android and Mac apps on days it asks for, unless it is already done.'
+            : 'Sent on days it asks for, unless it is already done.'}
+        </Text>
+      )}
 
       {!!editing && (
         <Text style={[styles.hint, { marginTop: 6 }]}>
@@ -390,5 +449,21 @@ const useStyles = makeStyles((c) => ({
   },
   dim: { opacity: 0.35 },
   unit: { flexShrink: 1, fontFamily: fonts.sansRegular, fontSize: 14, color: c.textSecondary },
+  reminderRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8, alignSelf: 'flex-start' },
+  removeBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  removeGlyph: { fontFamily: fonts.sansMedium, fontSize: 20, color: c.textTertiary },
+  addReminder: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderColor: c.border,
+    borderStyle: 'dashed',
+    borderRadius: 7,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  addReminderText: { fontFamily: fonts.sansMedium, fontSize: 14, color: c.textSecondary },
   hint: { fontFamily: fonts.sansRegular, fontSize: 13, color: c.textTertiary, marginTop: -8, marginBottom: 16 },
 }));

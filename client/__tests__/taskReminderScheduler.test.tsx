@@ -59,6 +59,11 @@ jest.mock('../src/data/taskReminderNotifications', () => ({
       : null
   ),
   reconcileTaskReminderNotifications: jest.fn(async () => undefined),
+  capReminderRequests: jest.fn((requests: unknown[]) => requests),
+}));
+
+jest.mock('../src/data/habitReminderNotifications', () => ({
+  buildHabitReminderNotificationRequests: jest.fn(() => []),
 }));
 
 import * as Notifications from 'expo-notifications';
