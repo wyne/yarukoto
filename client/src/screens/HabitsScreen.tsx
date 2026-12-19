@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState, ScrollView, Text, View } from 'react-native';
 import Animated, { FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useIsFocused } from '@react-navigation/native';
 import Pressable from '../components/HoverPressable';
 import Card from '../components/Card';
 import Divider from '../components/Divider';
@@ -9,7 +10,7 @@ import GlassIconButton from '../components/GlassIconButton';
 import Sheet from '../components/Sheet';
 import HabitCheckButton from '../components/habits/HabitCheckButton';
 import DayRing, { RingSegment } from '../components/habits/DayRing';
-import YearGlance from '../components/habits/YearGlance';
+import YearGlance, { yearLabelWeeks } from '../components/habits/YearGlance';
 import HabitDetail from '../components/habits/HabitDetail';
 import HabitEditor, { HabitEditorTarget } from '../components/habits/HabitEditor';
 import { useAccent, useColors } from '../theme/ThemeContext';
@@ -95,9 +96,19 @@ export default function HabitsScreen() {
   const [showLater, setShowLater] = useState(false);
   const paneFits = useScreenWidthSelector((width) => width - PANE_WIDTH >= GRID_MIN_WIDTH);
   const paneBeside = wide && paneFits;
+  // The tab stays mounted behind others, and a resize there can still move the
+  // habit from the pane to a dialog: a dialog shows only with Habits in front,
+  // and the selection waits for the return.
+  const focused = useIsFocused();
   // The smallest desktop windows can't hold even a few days beside a name and a
   // streak, so they get the phone's day list instead of a clipped grid.
   const gridFits = useScreenWidthSelector((width) => width - SCREEN_PAD * 2 >= GRID_TIGHT_MIN);
+  // How far apart the year's month names sit, read from the window rather than
+  // measured, and re-rendering only when the spacing steps.
+  const wideYear = wide && gridFits;
+  const labelWeeks = useScreenWidthSelector((width) =>
+    yearLabelWeeks(width - (paneBeside ? PANE_WIDTH : 0) - SCREEN_PAD * 2 - YEAR_CARD_PAD * 2, wideYear)
+  );
   const [toast, setToast] = useState<{ key: number; text: string; color: string } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // Nothing here is a task, so a task left open in a list stays out of the way.
@@ -275,7 +286,7 @@ export default function HabitsScreen() {
       <WeekGrid habits={habits} index={index} today={today} selectedId={selectedId} onSelect={setSelectedId} onTap={onTap} />
       <ArchivedList habits={archived} open={showArchived} onToggle={() => setShowArchived((v) => !v)} onSelect={setSelectedId} />
       <Card style={styles.yearCard}>
-        <YearGlance habits={habits} index={index} today={today} dayNames />
+        <YearGlance habits={habits} index={index} today={today} dayNames labelWeeks={labelWeeks} />
       </Card>
     </>
   ) : (
@@ -284,7 +295,7 @@ export default function HabitsScreen() {
       <TodayList habits={habits} index={index} today={today} showLater={showLater} onToggleLater={() => setShowLater((v) => !v)} onTap={onTap} onOpen={setSelectedId} />
       <ArchivedList habits={archived} open={showArchived} onToggle={() => setShowArchived((v) => !v)} onSelect={setSelectedId} />
       <Card style={styles.yearCard}>
-        <YearGlance habits={habits} index={index} today={today} />
+        <YearGlance habits={habits} index={index} today={today} labelWeeks={labelWeeks} />
       </Card>
     </>
   );
@@ -315,7 +326,7 @@ export default function HabitsScreen() {
         )}
       </View>
       {!paneBeside && (
-        <Sheet visible={!!selected} onClose={() => setSelectedId(null)} title={selected?.name ?? 'Habit'} scroll maxHeight={720}>
+        <Sheet visible={!!selected && focused} onClose={() => setSelectedId(null)} title={selected?.name ?? 'Habit'} scroll maxHeight={720}>
           {selected && (
             <HabitDetail
               habit={selected}
@@ -450,6 +461,8 @@ const GRID_STREAK_MAX = 150;
 const GRID_DAYS = 7;
 /** The days kept, ending today, in a window too narrow for a whole week. */
 const GRID_DAYS_TIGHT = 4;
+/** The year card's padding. */
+const YEAR_CARD_PAD = 16;
 /** The screen's side padding, and the card's border with it. */
 const SCREEN_PAD = 13;
 /** The narrowest grid that holds a whole week. The full sidebar never leaves less. */
@@ -931,7 +944,7 @@ const useStyles = makeStyles((c) => ({
   stripBar: { width: 16, height: 5, borderRadius: 3, backgroundColor: c.border },
   archivedRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 11 },
   archivedDot: { width: 10, height: 10, borderRadius: 3 },
-  yearCard: { padding: 16 },
+  yearCard: { padding: YEAR_CARD_PAD },
   pane: { width: PANE_WIDTH, flexGrow: 0, borderLeftWidth: 1, borderLeftColor: c.border, backgroundColor: c.surfaceMuted },
   paneContent: { padding: 20 },
   toast: {

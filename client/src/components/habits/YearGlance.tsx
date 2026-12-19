@@ -38,6 +38,22 @@ interface Props {
   today: string;
   /** Names the weekdays down the side, where a row is tall enough to carry one. */
   dayNames?: boolean;
+  /** The fewest weeks between month names; see `yearLabelWeeks`. */
+  labelWeeks?: number;
+}
+
+/** What a three-letter month name takes at the axis size, with room to breathe. */
+const MONTH_LABEL_W = 20;
+
+/**
+ * The fewest weeks between month names for a picture `width` points wide,
+ * day names included when it has them. A narrow picture keeps every other
+ * month rather than running one name into the next. A small integer, so a
+ * container can read it from the window size and re-render only when it moves.
+ */
+export function yearLabelWeeks(width: number, dayNames = false): number {
+  const drawn = Math.min(width - (dayNames ? LABEL_W : 0), WEEKS * MAX_PITCH);
+  return Math.max(MONTH_WEEKS, Math.ceil(MONTH_LABEL_W / (Math.max(1, drawn) / WEEKS)));
 }
 
 /**
@@ -49,7 +65,7 @@ interface Props {
  * habit (not scheduled, or covered by an earlier check-in) is drawn apart
  * from a missed one, so a three-times-a-week habit doesn't read as patchy.
  */
-export default function YearGlance({ habits, index, today, dayNames }: Props) {
+export default function YearGlance({ habits, index, today, dayNames, labelWeeks = MONTH_WEEKS }: Props) {
   const styles = useStyles();
   const colors = useColors();
   const accent = useAccent();
@@ -133,10 +149,17 @@ export default function YearGlance({ habits, index, today, dayNames }: Props) {
       if (month !== last && (w > 0 || date.slice(8) <= '07')) out.push({ week: w, label: MONTH.format(fromISODate(date)) });
       last = month;
     }
-    // Two labels too close together would overlap; the later one wins.
-    // The last label keeps clear of the right edge.
-    return out.filter((m, i) => (out[i + 1]?.week ?? WEEKS) - m.week >= MONTH_WEEKS);
-  }, [first]);
+    // Two labels too close together would overlap; the later one wins, so a
+    // narrow picture keeps every other month. The last keeps clear of the edge.
+    const kept: typeof out = [];
+    let next = WEEKS;
+    for (let i = out.length - 1; i >= 0; i--) {
+      if (next - out[i].week < labelWeeks) continue;
+      kept.unshift(out[i]);
+      next = out[i].week;
+    }
+    return kept;
+  }, [first, labelWeeks]);
 
   const summary = habit
     ? `${kept.toLocaleString()} ${kept === 1 ? 'day' : 'days'} kept`
