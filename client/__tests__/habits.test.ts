@@ -8,6 +8,8 @@ jest.mock('../modules/notification-actions/src/NotificationActionsModule', () =>
 }));
 
 jest.mock('../src/data/storage', () => ({}));
+import { adjacentMonth, craneMonth, craneWeek, foldProgress, historyOn, paperFor } from '../src/components/habits/cranes';
+import { craneFrame } from '../src/components/habits/craneFold';
 import { Api, SyncBatch, SyncPush } from '../src/data/api';
 import { Outbox, pushDirty } from '../src/data/sync';
 import { Habit, HabitCheckIn, ServerFeature } from '../src/data/types';
@@ -52,6 +54,64 @@ function index(dates: string[], count = 1, habitId = 'h-1') {
 }
 
 const back = (n: number) => shiftDate(TODAY, -n);
+
+describe('paper cranes', () => {
+  test('one crane per perfect day, including corrected days and excluding future or partial days', () => {
+    const daily = habit({ kind: 'daily' });
+    const water = habit({ kind: 'daily' }, { id: 'water', perDay: 2 });
+    const flexible = habit({ kind: 'perPeriod', period: 'week', times: 1 }, { id: 'gym' });
+    const habits = [daily, water, flexible];
+    const dates = [back(17), back(16), back(1), TODAY, shiftDate(TODAY, 1)];
+    const idx = index(dates);
+    idx.set('water', new Map(dates.map((d) => [d, d === TODAY ? 1 : 2])));
+    const december = () => craneMonth(idx, habits, '2026-12', TODAY);
+    expect(december()).toEqual(['2026-12-01', back(1)]);
+    idx.get('water')!.set(TODAY, 2);
+    expect(december()).toEqual(['2026-12-01', back(1), TODAY]);
+    idx.set('gym', new Map([[TODAY, 1]]));
+    expect(december()).toHaveLength(3);
+    idx.get('water')!.set(back(1), 0);
+    expect(december()).toEqual(['2026-12-01', TODAY]);
+    expect(craneWeek(idx, habits, TODAY, TODAY).filter((d) => d.perfect)).toEqual([{ date: TODAY, perfect: true }]);
+    expect(craneMonth(idx, [], '2026-12', TODAY)).toEqual([]);
+  });
+
+  test('archiving retains earlier cranes and no longer asks for the habit today', () => {
+    const archived = habit({ kind: 'daily' }, { archivedAt: TODAY + 'T12:00:00Z' });
+    const idx = index([back(1)]);
+    expect(historyOn(idx, [archived], back(1)).perfect).toBe(true);
+    expect(historyOn(idx, [archived], TODAY).asked).toHaveLength(0);
+    expect(craneMonth(idx, [archived], '2026-12', TODAY)).toEqual([back(1)]);
+  });
+
+  test('month changes cross years and include the last day of a leap month', () => {
+    expect(adjacentMonth('2026-12', 1)).toBe('2027-01');
+    expect(adjacentMonth('2027-01', -1)).toBe('2026-12');
+    const leap = '2028-02-29';
+    expect(craneMonth(index([leap]), [habit({ kind: 'daily' })], '2028-02', leap)).toEqual([leap]);
+  });
+
+  test('each completion advances the paper, and only a complete day finishes the crane', () => {
+    expect(foldProgress(0, 0)).toBe(0);
+    for (const total of [1, 2, 3, 4, 7, 20]) {
+      let previous = 0;
+      for (let done = 1; done <= total; done++) {
+        const next = foldProgress(done, total);
+        expect(next).toBeGreaterThan(previous);
+        expect(next === 1).toBe(done === total);
+        previous = next;
+      }
+    }
+    expect(new Set(Array.from({ length: 7 }, (_, day) => paperFor(back(day)))).size).toBeGreaterThan(1);
+  });
+
+  test('the folding faces stay finite through the turn and finish on the icon silhouette', () => {
+    for (let i = 0; i <= 100; i++) {
+      for (const d of Object.values(craneFrame(i / 100))) expect(d).toMatch(/^M[-.0-9 L]+Z$/);
+    }
+    expect(craneFrame(1).wing).toBe('M-65.00 320.00L-104.00 77.00L372.00 -329.00Z');
+  });
+});
 
 describe('fixed-day habits', () => {
   test('today undone is due, not a break; a past undone day breaks the run', () => {

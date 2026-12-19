@@ -14,7 +14,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import Svg, { Circle, G } from 'react-native-svg';
-import { fonts } from '../../theme/typography';
+import { DayFold } from './PaperCrane';
 import { useColors } from '../../theme/ThemeContext';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
@@ -35,9 +35,8 @@ export interface RingSegment {
 interface Props {
   segments: RingSegment[];
   size?: number;
-  /** Shown in the middle. */
-  label: string;
-  caption?: string;
+  date: string;
+  done: number;
 }
 
 /**
@@ -47,7 +46,7 @@ interface Props {
  * round on the UI thread. When the last one closes, the ring swells once and
  * throws a halo outward — the perfect day — and settles.
  */
-export default function DayRing({ segments, size = 150, label, caption }: Props) {
+export default function DayRing({ segments, size = 150, date, done }: Props) {
   const colors = useColors();
   const reduceMotion = useReducedMotion();
   const perfect = segments.length > 0 && segments.every((s) => s.progress >= 1);
@@ -86,7 +85,7 @@ export default function DayRing({ segments, size = 150, label, caption }: Props)
   }));
 
   return (
-    <View style={{ width: size, height: size }} accessibilityRole="progressbar" accessibilityLabel={`${label} ${caption ?? ''}`}>
+    <View style={{ width: size, height: size }} accessibilityRole="progressbar" accessibilityLabel={segments.length ? `${done} of ${segments.length} habits complete today` : 'No habits due today'}>
       <Animated.View
         pointerEvents="none"
         style={[
@@ -120,9 +119,10 @@ export default function DayRing({ segments, size = 150, label, caption }: Props)
           </G>
         </Svg>
         <View style={[StyleSheet.absoluteFill, styles.center]}>
-          <Text style={[styles.label, { color: colors.textPrimary, fontSize: size * 0.2 }]}>{label}</Text>
-          {!!caption && (
-            <Text style={[styles.caption, { color: perfect ? segments[0]?.color : colors.textTertiary }]}>{caption}</Text>
+          {segments.length ? (
+            <DayFold key={date} date={date} done={done} total={segments.length} size={size * 0.72} />
+          ) : (
+            <Text style={{ color: colors.textTertiary }}>—</Text>
           )}
         </View>
       </Animated.View>
@@ -199,6 +199,4 @@ function Segment({
 
 const styles = StyleSheet.create({
   center: { alignItems: 'center', justifyContent: 'center' },
-  label: { fontFamily: fonts.sansSemiBold },
-  caption: { fontFamily: fonts.monoRegular, fontSize: 11, marginTop: 1 },
 });
