@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.12.0](https://github.com/wyne/yarukoto/compare/v1.11.0...v1.12.0) (2026-12-19)
+
+
+### Features
+
+* fold paper cranes as habits are completed and collect perfect days ([#328](https://github.com/wyne/yarukoto/issues/328)) ([46beec4](https://github.com/wyne/yarukoto/commit/46beec4ba6e468caaf58902b3aa423f37c983b10))
+* give a kept habit its own sound ([#326](https://github.com/wyne/yarukoto/issues/326)) ([53d9fa6](https://github.com/wyne/yarukoto/commit/53d9fa6cdcbb28ac89770d05a0a14e92eb9c4764))
+* **mac:** show a pending update in the sidebar and Settings ([#323](https://github.com/wyne/yarukoto/issues/323)) ([bb77676](https://github.com/wyne/yarukoto/commit/bb7767653f37e2344f1696ffa0b29fb37921470b))
+* remind about habits at set or learned times ([#327](https://github.com/wyne/yarukoto/issues/327)) ([bf0a2c0](https://github.com/wyne/yarukoto/commit/bf0a2c0fe042bec7eae9a2ad74a64c6d16b51abc))
+
+
+### Bug Fixes
+
+* polish the habits tab and resize it without re-rendering ([#324](https://github.com/wyne/yarukoto/issues/324)) ([82f3941](https://github.com/wyne/yarukoto/commit/82f39419dd93e4ec15e55ad8687700425fb4520e))
+
+
+### Miscellaneous
+
+* build iOS releases with Xcode 27 ([#322](https://github.com/wyne/yarukoto/issues/322)) ([09e5d2d](https://github.com/wyne/yarukoto/commit/09e5d2de9f2781e0a3102003dcb5b1500ad1724d))
+
 ## [1.11.0](https://github.com/wyne/yarukoto/compare/v1.10.0...v1.11.0) (2026-12-18)
 
 
