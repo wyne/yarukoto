@@ -114,6 +114,16 @@ describe('device-local view state', () => {
     expect(storage.loadTodayDays()).toBe(7);
   });
 
+  test('remembers which week the Sunday scroll last opened for', async () => {
+    expect((await fresh({})).loadInkWeekSeen()).toBeNull();
+    const storage = await fresh({ 'yarukoto.inkWeekSeen': '2026-12-07' });
+    expect(storage.loadInkWeekSeen()).toBe('2026-12-07');
+    storage.saveInkWeekSeen('2026-12-14');
+    expect(storage.loadInkWeekSeen()).toBe('2026-12-14');
+    await Promise.resolve();
+    expect(mockAsyncData['yarukoto.inkWeekSeen']).toBe('2026-12-14');
+  });
+
   test('remembers what the badge counts, and reads anything else as Today', async () => {
     expect((await fresh({})).loadBadgeCount()).toBe('today');
     expect((await fresh({ 'yarukoto.badgeCount': 'all' })).loadBadgeCount()).toBe('today');

@@ -65,6 +65,7 @@ const SIDEBAR_WIDTH_KEY = 'yarukoto.sidebarWidth';
 const TODAY_DAYS_KEY = 'yarukoto.todayDays';
 const TEXT_SCALE_KEY = 'yarukoto.textScale';
 const CRANE_SOUND_KEY = 'yarukoto.craneSound';
+const INK_WEEK_KEY = 'yarukoto.inkWeekSeen';
 const BADGE_COUNT_KEY = 'yarukoto.badgeCount';
 
 const ALL_KEYS = [
@@ -87,6 +88,7 @@ const ALL_KEYS = [
   TODAY_DAYS_KEY,
   TEXT_SCALE_KEY,
   CRANE_SOUND_KEY,
+  INK_WEEK_KEY,
   BADGE_COUNT_KEY,
 ];
 
@@ -282,6 +284,18 @@ export function loadCraneSound(): boolean {
 export function saveCraneSound(enabled: boolean): void {
   if (enabled) write(CRANE_SOUND_KEY, '1');
   else remove(CRANE_SOUND_KEY);
+}
+
+/**
+ * The Monday of the last week whose Sunday scroll opened by itself. Per device,
+ * like the crane sound: a phone and a desktop each unroll it once.
+ */
+export function loadInkWeekSeen(): string | null {
+  return read(INK_WEEK_KEY);
+}
+
+export function saveInkWeekSeen(weekStart: string): void {
+  write(INK_WEEK_KEY, weekStart);
 }
 
 const SCHEME_PREFS: SchemePref[] = ['system', 'light', 'dark'];
