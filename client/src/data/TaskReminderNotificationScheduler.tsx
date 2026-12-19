@@ -39,24 +39,25 @@ export default function TaskReminderNotificationScheduler() {
   const { state, completeAt } = useTasks();
   const [snoozes, setSnoozes] = useState<SnoozedReminder[]>(() => pruneSnoozes(loadSnoozes()));
 
-  // The moment this list was built for, renewed every time the app comes to
-  // the front. A notification that fired while the app was away has left the
-  // OS's pending list; a list built before then would still hold it, and the
-  // reconciler would queue it again. Rebuilding drops it and lets the next one
-  // waiting take its place under the cap. It also keeps habit reminders, which
-  // reach a week ahead, a full week ahead of today. An object, so each
-  // activation is a new value even when the clock reads the same.
-  const [clock, setClock] = useState(() => ({ now: new Date() }));
-  const desired = useMemo<ReminderNotificationRequest[]>(
-    () =>
-      state.mode === 'none'
-        ? []
-        : capReminderRequests([
-            ...buildTaskReminderNotificationRequests(state.tasks, snoozes, clock.now),
-            ...buildHabitReminderNotificationRequests(state.habits ?? [], state.habitCheckIns ?? [], clock.now),
-          ]),
-    [state.mode, state.tasks, state.habits, state.habitCheckIns, snoozes, clock]
-  );
+  // Renewed every time the app comes to the front, so the list is rebuilt
+  // then even if nothing in it changed. A notification that fired while the
+  // app was away has left the OS's pending list; a list built before then
+  // would still hold it, and the reconciler would queue it again. Rebuilding
+  // drops it and lets the next one waiting take its place under the cap. It
+  // also keeps habit reminders, which reach a week ahead, a full week ahead of
+  // today. An object, so each activation is a new value.
+  const [activation, setActivation] = useState(() => ({}));
+  const desired = useMemo<ReminderNotificationRequest[]>(() => {
+    if (state.mode === 'none') return [];
+    // Read on every rebuild, not only at activation: an edit while the app
+    // stays open must not leave a reminder that has since fired holding a slot.
+    const now = new Date();
+    return capReminderRequests([
+      ...buildTaskReminderNotificationRequests(state.tasks, snoozes, now),
+      ...buildHabitReminderNotificationRequests(state.habits ?? [], state.habitCheckIns ?? [], now),
+    ]);
+    // `activation` only asks for a rebuild; the time is read above.
+  }, [state.mode, state.tasks, state.habits, state.habitCheckIns, snoozes, activation]);
   const desiredRef = useRef<ReminderNotificationRequest[]>(desired);
   const reconcileRef = useRef(Promise.resolve());
 
@@ -133,7 +134,7 @@ export default function TaskReminderNotificationScheduler() {
     const subscription = AppState.addEventListener('change', (next) => {
       // Rebuilding the list is what reconciles: `desired` changes, and the
       // effect above queues a cycle with the new list rather than the old one.
-      if (next === 'active') setClock({ now: new Date() });
+      if (next === 'active') setActivation({});
     });
     return () => subscription.remove();
   }, []);

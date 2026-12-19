@@ -260,6 +260,25 @@ test('coming back the same day rebuilds the list at the new time before reconcil
   act(() => root.unmount());
 });
 
+test('an edit while the app stays open rebuilds the list at the current time', async () => {
+  const root = await renderScheduler();
+
+  // Later the same morning, still in front, a task changes.
+  jest.setSystemTime(new Date('2026-10-20T14:30:00.000Z'));
+  jest.mocked(useTasks).mockReturnValue({
+    state: { mode: 'server', tasks: [scheduledTask, { ...scheduledTask, id: 't-2' }] },
+    completeAt,
+  } as unknown as ReturnType<typeof useTasks>);
+  await act(async () => {
+    root.update(<TaskReminderNotificationScheduler />);
+    for (let i = 0; i < 12; i += 1) await Promise.resolve();
+  });
+
+  const builtAt = jest.mocked(buildTaskReminderNotificationRequests).mock.lastCall?.[2];
+  expect(builtAt?.toISOString()).toBe('2026-10-20T14:30:00.000Z');
+  act(() => root.unmount());
+});
+
 test('web mode installs no native listeners and performs no reconciliation', async () => {
   mockRuntime.os = 'web';
   const root = await renderScheduler();
