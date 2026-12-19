@@ -44,6 +44,7 @@ import ServerSheet from '../components/pickers/ServerSheet';
 import PairLinkHandler from './PairLinkHandler';
 import JoinLinkHandler from './JoinLinkHandler';
 import NavSheets from '../components/sidebar/NavSheets';
+import InkWeek from '../components/inkWeek/InkWeek';
 import TaskReminderNotifications from './TaskReminderNotifications';
 import MenuCommands, { dispatchCommand } from './MenuCommands';
 import TaskSwitcher from '../components/TaskSwitcher';
@@ -385,6 +386,7 @@ function Layout() {
       <PairLinkHandler />
       <JoinLinkHandler />
       <NavSheets />
+      <InkWeek />
       <DragOverlay />
       <TaskReminderNotifications />
       <MenuCommands />

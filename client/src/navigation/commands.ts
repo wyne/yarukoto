@@ -45,6 +45,7 @@ export type CommandId =
   | 'goToday'
   | 'goCalendar'
   | 'goHabits'
+  | 'weekRecap'
   | 'goActivity'
   | 'goBrowse'
   | 'goTrash'
@@ -236,6 +237,8 @@ export const COMMANDS: readonly CommandDef[] = [
   { id: 'goBrowse', title: 'Search', menu: 'view', group: 'go', shortcut: cmd('7'), hiddenFromPalette: true },
   { id: 'goTrash', title: 'Trash', menu: 'view', group: 'go', shortcut: cmd('8'), hiddenFromPalette: true },
   { id: 'goArchive', title: 'Archive', menu: 'view', group: 'go', shortcut: cmd('9'), hiddenFromPalette: true },
+  // The Sunday scroll of the week's finished tasks, which opens by itself once on Sunday evening.
+  { id: 'weekRecap', title: 'Week in Review', menu: 'view', group: 'review', keywords: 'recap summary sunday scroll ink done' },
   // Back and forward through the views you have been to (navHistory.ts), as a
   // browser's ⌘[ and ⌘] do. Left to a field that has the caret, which may have a
   // use for them.
