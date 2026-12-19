@@ -23,8 +23,9 @@ On a computer, open **Settings → General → Check for updates** at any time. 
 **Yarukoto → Check for Updates…** in its menu bar, and Windows offers the same command under
 Ctrl+K.
 
-The Mac app also checks once a day on its own. When a release is available it shows what's new,
-and **Install Update** downloads it, replaces the app and relaunches it.
+The Mac app also checks once a day on its own. When it finds a release, an **Update** button
+appears beside the settings gear, and at the top of Settings. Choosing it shows what's new, and
+**Install Update** downloads the release, replaces the app and relaunches it.
 
 On Windows, when a release is available, Yarukoto opens its release page in your browser. Choose
 the same installer format (`.exe` or `.msi`) that you originally installed. The Windows installer

@@ -426,6 +426,23 @@ export function IconServer({ size = 16, color: colorProp, strokeWidth = 1.5 }: I
   );
 }
 
+/** An arrow down onto a line: an update to download and install. */
+export function IconDownload({ size = 18, color: colorProp, strokeWidth = 1.8 }: IconProps) {
+  const c = useColors();
+  const color = colorProp ?? c.textSecondary;
+  return (
+    <Svg width={size} height={size} viewBox="0 0 18 18" fill="none">
+      <Path
+        d="M9 3v8.5M5.25 8L9 11.75 12.75 8M4 15h10"
+        stroke={color}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
 export function IconSettings({ size = 18, color: colorProp }: IconProps) {
   const c = useColors();
   const color = colorProp ?? c.textTertiary;

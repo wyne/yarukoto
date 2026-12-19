@@ -18,6 +18,9 @@
     },
     "preview": {
       "distribution": "internal",
+      "ios": {
+        "image": "macos-tahoe-26.6-xcode-27.2"
+      },
       "env": {
         "APP_VARIANT": "preview",
         "SHARP_IGNORE_GLOBAL_LIBVIPS": "1"
@@ -25,6 +28,9 @@
     },
     "production": {
       "autoIncrement": true,
+      "ios": {
+        "image": "macos-tahoe-26.6-xcode-27.2"
+      },
       "env": {
         "APP_VARIANT": "production",
         "SHARP_IGNORE_GLOBAL_LIBVIPS": "1"
