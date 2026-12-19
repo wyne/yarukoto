@@ -19,11 +19,15 @@ const DetailContext = createContext<DetailValue | null>(null);
  */
 const DetailActionsContext = createContext<DetailActions | null>(null);
 /**
- * Whether the screen in front wants an open task over it rather than beside it.
- * Separate from the rest so that setting it, once per focus, redraws only the
- * layout that reads it.
+ * Where the screen in front wants an open task: beside it as a column, over it,
+ * or nowhere at all. Separate from the rest so that setting it, once per focus,
+ * redraws only the layout that reads it.
  */
-const OverlayContext = createContext<{ overlay: boolean; setOverlay: (on: boolean) => void } | null>(null);
+export type DetailPlacement = 'beside' | 'over' | 'none';
+const PlacementContext = createContext<{
+  placement: DetailPlacement;
+  setPlacement: (placement: DetailPlacement) => void;
+} | null>(null);
 
 /**
  * Which task is open is layout-independent: wide layouts render it as a third
@@ -32,8 +36,8 @@ const OverlayContext = createContext<{ overlay: boolean; setOverlay: (on: boolea
  */
 export function DetailProvider({ children }: { children: React.ReactNode }) {
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
-  const [overlay, setOverlay] = useState(false);
-  const overlayValue = useMemo(() => ({ overlay, setOverlay }), [overlay]);
+  const [placement, setPlacement] = useState<DetailPlacement>('beside');
+  const placementValue = useMemo(() => ({ placement, setPlacement }), [placement]);
 
   const openTask = useCallback((taskId: string) => setOpenTaskId(taskId), []);
   const closeTask = useCallback(() => setOpenTaskId(null), []);
@@ -42,11 +46,11 @@ export function DetailProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<DetailValue>(() => ({ openTaskId, ...actions }), [openTaskId, actions]);
 
   return (
-    <OverlayContext.Provider value={overlayValue}>
+    <PlacementContext.Provider value={placementValue}>
       <DetailActionsContext.Provider value={actions}>
         <DetailContext.Provider value={value}>{children}</DetailContext.Provider>
       </DetailActionsContext.Provider>
-    </OverlayContext.Provider>
+    </PlacementContext.Provider>
   );
 }
 
@@ -63,11 +67,23 @@ export function useDetailActions(): DetailActions {
   return ctx;
 }
 
-/** Whether an open task should slide over the screen in front instead of taking a column. */
-export function useDetailOverlay(): boolean {
-  const ctx = useContext(OverlayContext);
-  if (!ctx) throw new Error('useDetailOverlay must be used within a DetailProvider');
-  return ctx.overlay;
+/** Where an open task goes, for the screen in front. */
+export function useDetailPlacement(): DetailPlacement {
+  const ctx = useContext(PlacementContext);
+  if (!ctx) throw new Error('useDetailPlacement must be used within a DetailProvider');
+  return ctx.placement;
+}
+
+function usePlacementWhileFocused(placement: DetailPlacement): void {
+  const ctx = useContext(PlacementContext);
+  if (!ctx) throw new Error('A detail placement must be set within a DetailProvider');
+  const { setPlacement } = ctx;
+  useFocusEffect(
+    useCallback(() => {
+      setPlacement(placement);
+      return () => setPlacement('beside');
+    }, [setPlacement, placement])
+  );
 }
 
 /**
@@ -76,13 +92,14 @@ export function useDetailOverlay(): boolean {
  * it has, where a column arriving and leaving reflows everything on it.
  */
 export function useOverlayDetailWhileFocused(): void {
-  const ctx = useContext(OverlayContext);
-  if (!ctx) throw new Error('useOverlayDetailWhileFocused must be used within a DetailProvider');
-  const { setOverlay } = ctx;
-  useFocusEffect(
-    useCallback(() => {
-      setOverlay(true);
-      return () => setOverlay(false);
-    }, [setOverlay])
-  );
+  usePlacementWhileFocused('over');
+}
+
+/**
+ * Keeps the task pane, and a selection's actions, away while this screen is in
+ * front, for a screen with no tasks on it. The task stays open, and comes back
+ * with the list it was opened from.
+ */
+export function useHideDetailWhileFocused(): void {
+  usePlacementWhileFocused('none');
 }
