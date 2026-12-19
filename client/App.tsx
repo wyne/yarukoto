@@ -4,6 +4,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { StatusBar } from 'expo-status-bar';
 import { DarkTheme, DefaultTheme, LinkingOptions, NavigationContainer } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import SteadyInsets from './src/components/SteadyInsets';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { useFonts } from 'expo-font';
 import { fontMap } from './src/theme/typography';
@@ -118,19 +119,21 @@ export default function App() {
   return (
     <GestureHandlerRootView style={styles.flex}>
       <SafeAreaProvider>
-        <ThemeProvider>
-          <TaskProvider>
-            <TaskReminderNotificationScheduler />
-            <AppBadge />
-            <DateTimePickerProvider>
-              <DragProvider>
-                <BottomSheetModalProvider>
-                  <Chrome />
-                </BottomSheetModalProvider>
-              </DragProvider>
-            </DateTimePickerProvider>
-          </TaskProvider>
-        </ThemeProvider>
+        <SteadyInsets>
+          <ThemeProvider>
+            <TaskProvider>
+              <TaskReminderNotificationScheduler />
+              <AppBadge />
+              <DateTimePickerProvider>
+                <DragProvider>
+                  <BottomSheetModalProvider>
+                    <Chrome />
+                  </BottomSheetModalProvider>
+                </DragProvider>
+              </DateTimePickerProvider>
+            </TaskProvider>
+          </ThemeProvider>
+        </SteadyInsets>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

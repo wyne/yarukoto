@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState, ScrollView, Text, View } from 'react-native';
 import Animated, { FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useIsFocused } from '@react-navigation/native';
 import Pressable from '../components/HoverPressable';
 import Card from '../components/Card';
 import Divider from '../components/Divider';
@@ -10,13 +11,16 @@ import Sheet from '../components/Sheet';
 import HabitCheckButton from '../components/habits/HabitCheckButton';
 import DayRing, { RingSegment } from '../components/habits/DayRing';
 import YearGlance from '../components/habits/YearGlance';
+import { yearLabelWeeks } from '../components/habits/yearScale';
 import HabitDetail from '../components/habits/HabitDetail';
 import HabitEditor, { HabitEditorTarget } from '../components/habits/HabitEditor';
-import { useAccent, useColors } from '../theme/ThemeContext';
+import { useAccent, useColors, useTextScale } from '../theme/ThemeContext';
+import { useFontScale } from '../theme/textScale';
 import { useHoverBg } from '../theme/hover';
 import { makeStyles } from '../theme/styles';
 import { fonts } from '../theme/typography';
-import { useSidebar } from '../navigation/SidebarContext';
+import { useScreenWidthSelector, useSidebar } from '../navigation/SidebarContext';
+import { useHideDetailWhileFocused } from '../navigation/DetailContext';
 import { NATIVE_TAB_CONTENT_PADDING } from '../navigation/nativeTabBarLayout';
 import { FINE_POINTER, FLOATING_TAB_BAR } from '../data/platform';
 import { useTasks } from '../data/TaskContext';
@@ -47,6 +51,12 @@ const SHORT_DATE = new Intl.DateTimeFormat(undefined, { weekday: 'short', month:
 const DOW = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
 /** Width of the habit pane beside the grid, on the desktop. */
 const PANE_WIDTH = 340;
+/**
+ * The narrowest the grid's side gets with the pane open beside it. Below this
+ * the pane would squeeze the week to a day or two, so a habit opens as a
+ * dialog instead.
+ */
+const GRID_MIN_WIDTH = 520;
 /** How long the check-off note stays. */
 const TOAST_MS = 2200;
 const TOAST_DELAY = 420;
@@ -86,8 +96,27 @@ export default function HabitsScreen() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [showLater, setShowLater] = useState(false);
+  const paneFits = useScreenWidthSelector((width) => width - PANE_WIDTH >= GRID_MIN_WIDTH);
+  const paneBeside = wide && paneFits;
+  // The tab stays mounted behind others, and a resize there can still move the
+  // habit from the pane to a dialog: a dialog shows only with Habits in front,
+  // and the selection waits for the return.
+  const focused = useIsFocused();
+  // The smallest desktop windows can't hold even a few days beside a name and a
+  // streak, so they get the phone's day list instead of a clipped grid.
+  const gridFits = useScreenWidthSelector((width) => width - SCREEN_PAD * 2 >= GRID_TIGHT_MIN);
+  // How far apart the year's month names sit, read from the window rather than
+  // measured, and re-rendering only when the spacing steps.
+  const wideYear = wide && gridFits;
+  // The desktop's own text size, or the phone's.
+  const textSize = useTextScale() * useFontScale();
+  const labelWeeks = useScreenWidthSelector((width) =>
+    yearLabelWeeks(width - (paneBeside ? PANE_WIDTH : 0) - SCREEN_PAD * 2 - YEAR_CARD_PAD * 2, wideYear, textSize)
+  );
   const [toast, setToast] = useState<{ key: number; text: string; color: string } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // Nothing here is a task, so a task left open in a list stays out of the way.
+  useHideDetailWhileFocused();
 
   const available = state.mode !== 'server' || supportsFeature('habits');
   const all = useMemo(
@@ -194,10 +223,10 @@ export default function HabitsScreen() {
   );
 
   const hero = habits.length > 0 && (
-    <View style={[styles.hero, wide && styles.heroWide]}>
+    <View style={[styles.hero, wide && styles.heroWide, !gridFits && styles.heroTight]}>
       <DayRing
         segments={segments}
-        size={wide ? 132 : 120}
+        size={!gridFits && wide ? 96 : wide ? 132 : 120}
         label={summary.asked.length ? `${summary.done}/${summary.asked.length}` : '—'}
         caption={summary.perfect ? 'perfect day' : 'today'}
       />
@@ -255,13 +284,13 @@ export default function HabitsScreen() {
         <Text style={styles.primaryText}>New Habit</Text>
       </Pressable>
     </View>
-  ) : wide ? (
+  ) : wide && gridFits ? (
     <>
       {hero}
       <WeekGrid habits={habits} index={index} today={today} selectedId={selectedId} onSelect={setSelectedId} onTap={onTap} />
       <ArchivedList habits={archived} open={showArchived} onToggle={() => setShowArchived((v) => !v)} onSelect={setSelectedId} />
       <Card style={styles.yearCard}>
-        <YearGlance habits={habits} index={index} today={today} />
+        <YearGlance habits={habits} index={index} today={today} dayNames labelWeeks={labelWeeks} />
       </Card>
     </>
   ) : (
@@ -270,7 +299,7 @@ export default function HabitsScreen() {
       <TodayList habits={habits} index={index} today={today} showLater={showLater} onToggleLater={() => setShowLater((v) => !v)} onTap={onTap} onOpen={setSelectedId} />
       <ArchivedList habits={archived} open={showArchived} onToggle={() => setShowArchived((v) => !v)} onSelect={setSelectedId} />
       <Card style={styles.yearCard}>
-        <YearGlance habits={habits} index={index} today={today} />
+        <YearGlance habits={habits} index={index} today={today} labelWeeks={labelWeeks} />
       </Card>
     </>
   );
@@ -287,7 +316,7 @@ export default function HabitsScreen() {
           </ScrollView>
           {toastView}
         </View>
-        {wide && selected && (
+        {paneBeside && selected && (
           <ScrollView style={styles.pane} contentContainerStyle={styles.paneContent}>
             <HabitDetail
               key={selected.id}
@@ -300,8 +329,8 @@ export default function HabitsScreen() {
           </ScrollView>
         )}
       </View>
-      {!wide && (
-        <Sheet visible={!!selected} onClose={() => setSelectedId(null)} title={selected?.name ?? 'Habit'} scroll maxHeight={720}>
+      {!paneBeside && (
+        <Sheet visible={!!selected && focused} onClose={() => setSelectedId(null)} title={selected?.name ?? 'Habit'} scroll maxHeight={720}>
           {selected && (
             <HabitDetail
               habit={selected}
@@ -317,7 +346,7 @@ export default function HabitsScreen() {
           )}
         </Sheet>
       )}
-      <HabitEditor target={editor} onClose={() => setEditor(null)} onCreated={(id) => wide && setSelectedId(id)} />
+      <HabitEditor target={editor} onClose={() => setEditor(null)} onCreated={(id) => paneBeside && setSelectedId(id)} />
     </View>
   );
 }
@@ -365,43 +394,86 @@ function WeekGrid({
 }) {
   const styles = useStyles();
   const accent = useAccent();
-  const days = useMemo(() => Array.from({ length: 7 }, (_, i) => shiftDate(today, i - 6)), [today]);
+  // The pane beside the grid only ever opens where a whole week still fits.
+  const week = useScreenWidthSelector((width) => width - SCREEN_PAD * 2 >= GRID_WEEK_MIN);
+  const dayCount = week ? GRID_DAYS : GRID_DAYS_TIGHT;
+  const band = `${accent}14`;
+  const days = useMemo(
+    () => Array.from({ length: dayCount }, (_, i) => shiftDate(today, i - (dayCount - 1))),
+    [today, dayCount]
+  );
 
   return (
     <Card>
-      {/* Today, as one band down the whole column rather than a box per row. */}
-      <View pointerEvents="none" style={[styles.todayBand, { backgroundColor: `${accent}14` }]} />
-      <View style={[styles.gridRow, styles.gridHead]}>
-        <View style={styles.gridName} />
-        {days.map((d) => (
-          <View key={d} style={styles.gridCell}>
-            <Text style={[styles.gridDow, d === today && { color: accent }]}>{DOW.format(fromISODate(d))}</Text>
-            <Text style={[styles.gridDate, d === today && { color: accent }]}>{Number(d.slice(8))}</Text>
+      <View>
+        <View style={[styles.gridRow, styles.gridHead]}>
+          <View style={styles.gridName} />
+          {days.map((d) => (
+            <View key={d} style={[styles.gridCell, d === today && [styles.bandHead, { backgroundColor: band }]]}>
+              <Text style={[styles.gridDow, d === today && { color: accent }]}>{DOW.format(fromISODate(d))}</Text>
+              <Text style={[styles.gridDate, d === today && { color: accent }]}>{Number(d.slice(8))}</Text>
+            </View>
+          ))}
+          <View style={styles.gridStreak}>
+            <Text style={styles.gridStreakHead} numberOfLines={1}>
+              STREAK
+            </Text>
           </View>
-        ))}
-        <Text style={[styles.gridStreak, styles.gridStreakHead]}>STREAK</Text>
+        </View>
+        {habits.map((habit, i) => {
+          const cells = days.map((d) => ({ date: d, state: habitDayState(index, habit, d, today), count: countOn(index, habit.id, d) }));
+          const s = standing(index, habit, today);
+          return (
+            <WeekRow
+              key={habit.id}
+              habit={habit}
+              first={i === 0}
+              last={i === habits.length - 1}
+              band={band}
+              today={today}
+              selected={habit.id === selectedId}
+              sig={`${cells.map((c) => `${c.state}${c.count}`).join(' ')}|${s.main}|${s.sub ?? ''}|${s.late ? 1 : 0}`}
+              cells={cells}
+              standing={s}
+              onSelect={onSelect}
+              onTap={onTap}
+            />
+          );
+        })}
       </View>
-      {habits.map((habit, i) => {
-        const cells = days.map((d) => ({ date: d, state: habitDayState(index, habit, d, today), count: countOn(index, habit.id, d) }));
-        const s = standing(index, habit, today);
-        return (
-          <WeekRow
-            key={habit.id}
-            habit={habit}
-            first={i === 0}
-            today={today}
-            selected={habit.id === selectedId}
-            sig={`${cells.map((c) => `${c.state}${c.count}`).join(' ')}|${s.main}|${s.sub ?? ''}|${s.late ? 1 : 0}`}
-            cells={cells}
-            standing={s}
-            onSelect={onSelect}
-            onTap={onTap}
-          />
-        );
-      })}
     </Card>
   );
 }
+
+/**
+ * The grid's columns. Each starts at its narrowest and grows into the row, the
+ * days and the streak up to their widest and the name without limit. No width
+ * comes from a column's content, so every row agrees, and none is worked out in
+ * JavaScript, so a resize moves them all in the same frame as the window.
+ *
+ * Grown rather than shrunk: the Mac left shrinking columns at full width and
+ * ran the streak off the card.
+ */
+const GRID_PAD_LEFT = 16;
+const GRID_PAD_RIGHT = 14;
+const GRID_NAME_MIN = 76;
+/** As wide as today's button. */
+const GRID_CELL_MIN = 30;
+const GRID_CELL_MAX = 46;
+const GRID_STREAK_MIN = 96;
+const GRID_STREAK_MAX = 150;
+const GRID_DAYS = 7;
+/** The days kept, ending today, in a window too narrow for a whole week. */
+const GRID_DAYS_TIGHT = 4;
+/** The year card's padding. */
+const YEAR_CARD_PAD = 16;
+/** The screen's side padding, and the card's border with it. */
+const SCREEN_PAD = 13;
+/** The narrowest grid that holds a whole week. The full sidebar never leaves less. */
+const GRID_WEEK_MIN = GRID_PAD_LEFT + GRID_PAD_RIGHT + GRID_NAME_MIN + GRID_DAYS * GRID_CELL_MIN + GRID_STREAK_MIN;
+/** The narrowest grid at all, with only its tight run of days. */
+const GRID_TIGHT_MIN =
+  GRID_PAD_LEFT + GRID_PAD_RIGHT + GRID_NAME_MIN + GRID_DAYS_TIGHT * GRID_CELL_MIN + GRID_STREAK_MIN;
 
 /**
  * One habit's week. A check-off changes one row, so each row renders only when
@@ -412,6 +484,8 @@ const WeekRow = React.memo(
   function WeekRow({
     habit,
     first,
+    last,
+    band,
     today,
     selected: on,
     cells,
@@ -421,6 +495,8 @@ const WeekRow = React.memo(
   }: {
     habit: Habit;
     first: boolean;
+    last: boolean;
+    band: string;
     today: string;
     selected: boolean;
     sig: string;
@@ -450,7 +526,10 @@ const WeekRow = React.memo(
             </Text>
           </View>
           {cells.map(({ date: d, state, count }) => (
-            <View key={d} style={styles.gridCell}>
+            <View
+              key={d}
+              style={[styles.gridCell, d === today && [styles.bandRow, last && styles.bandFoot, { backgroundColor: band }]]}
+            >
               {d === today && TODAY_BUTTON.has(state) ? (
                 <HabitCheckButton
                   color={habit.color}
@@ -483,6 +562,8 @@ const WeekRow = React.memo(
   (a, b) =>
     a.habit === b.habit &&
     a.first === b.first &&
+    a.last === b.last &&
+    a.band === b.band &&
     a.today === b.today &&
     a.selected === b.selected &&
     a.sig === b.sig &&
@@ -554,8 +635,12 @@ function DayCell({
 }
 
 type Group = 'due' | 'anyWeek' | 'anyMonth' | 'done' | 'later';
-/** How long a checked row holds its place before it moves to Done. */
-const SETTLE_MS = 1100;
+/**
+ * How long checked rows hold their places after the last tap before they move
+ * to Done. Each tap starts it over, so a run of check-offs down the list stays
+ * where the finger expects it until the run is over.
+ */
+const SETTLE_MS = 1500;
 
 /** The phone's day: what is due, what can still count, what is done, and what can wait. */
 function TodayList({
@@ -577,10 +662,11 @@ function TodayList({
 }) {
   const styles = useStyles();
   // A row just tapped stays in its section until its check-off has played:
-  // moving it at once would remount its button and cut the burst off.
+  // moving it at once would remount its button and cut the burst off. Rows
+  // settle together once the taps stop, so none moves under the next tap.
   const [pinned, setPinned] = useState<ReadonlyMap<string, Group>>(new Map());
-  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
-  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(settleTimer.current), []);
 
   const groups = useMemo(() => {
     const due: Habit[] = [];
@@ -609,21 +695,9 @@ function TodayList({
   const tapAndHold = useCallback(
     (habit: Habit, date: string) => {
       const group = (Object.keys(groups) as Group[]).find((g) => groups[g].some((h) => h.id === habit.id));
-      if (group) {
-        clearTimeout(timers.current.get(habit.id));
-        setPinned((m) => new Map(m).set(habit.id, group));
-        timers.current.set(
-          habit.id,
-          setTimeout(() => {
-            timers.current.delete(habit.id);
-            setPinned((m) => {
-              const next = new Map(m);
-              next.delete(habit.id);
-              return next;
-            });
-          }, SETTLE_MS)
-        );
-      }
+      if (group) setPinned((m) => new Map(m).set(habit.id, group));
+      clearTimeout(settleTimer.current);
+      settleTimer.current = setTimeout(() => setPinned(new Map()), SETTLE_MS);
       onTap(habit, date);
     },
     [groups, onTap]
@@ -805,21 +879,42 @@ const useStyles = makeStyles((c) => ({
   scrollMobileTabs: { paddingBottom: NATIVE_TAB_CONTENT_PADDING },
   hero: { flexDirection: 'row', alignItems: 'center', gap: 22, paddingHorizontal: 8, paddingVertical: 6 },
   heroWide: { paddingVertical: 4 },
+  heroTight: { gap: 14, paddingHorizontal: 4 },
   heroText: { flex: 1 },
   heroKicker: { fontFamily: fonts.monoRegular, fontSize: 11, letterSpacing: 1.4, color: c.textTertiary },
   heroLine: { marginTop: 3, fontFamily: fonts.sansMedium, fontSize: 16, color: c.textPrimary },
-  weekDots: { flexDirection: 'row', gap: 6, marginTop: 12 },
+  weekDots: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12 },
   weekDot: { width: 15, height: 15, borderRadius: 7.5, borderWidth: 1.5, borderColor: c.ringNone },
   weekCaption: { marginTop: 6, fontFamily: fonts.monoRegular, fontSize: 11, color: c.textTertiary },
-  gridRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 9, paddingLeft: 16, paddingRight: 14 },
+  gridRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 9,
+    paddingLeft: GRID_PAD_LEFT,
+    paddingRight: GRID_PAD_RIGHT,
+  },
   gridHead: { paddingVertical: 10 },
-  gridName: { flex: 1, minWidth: 120, paddingRight: 10 },
-  gridCell: { width: 46, alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch' },
-  // Lines up with the last day column: the row's right padding, then the streak column.
-  todayBand: { position: 'absolute', top: 6, bottom: 6, right: 14 + 150, width: 46, borderRadius: 12 },
+  gridName: { flexGrow: 4, flexShrink: 0, flexBasis: GRID_NAME_MIN, minWidth: 0, paddingRight: 10 },
+  gridCell: {
+    flexGrow: 1,
+    flexShrink: 0,
+    flexBasis: GRID_CELL_MIN,
+    maxWidth: GRID_CELL_MAX,
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'stretch',
+  },
+  /**
+   * Today, as one band down the whole column rather than a box per row. Each
+   * row's today cell paints its own stretch, reaching over the row's padding to
+   * meet the next, so the band is always exactly where the column is.
+   */
+  bandHead: { marginTop: -4, paddingTop: 4, marginBottom: -10, paddingBottom: 10, borderTopLeftRadius: 12, borderTopRightRadius: 12 },
+  bandRow: { marginVertical: -9, paddingVertical: 9 },
+  bandFoot: { marginBottom: -3, paddingBottom: 3, borderBottomLeftRadius: 12, borderBottomRightRadius: 12 },
   gridDow: { fontFamily: fonts.monoRegular, fontSize: 11.5, color: c.textTertiary },
   gridDate: { fontFamily: fonts.monoRegular, fontSize: 11.5, color: c.textTertiary },
-  gridStreak: { width: 150, alignItems: 'flex-end' },
+  gridStreak: { flexGrow: 3, flexShrink: 0, flexBasis: GRID_STREAK_MIN, maxWidth: GRID_STREAK_MAX, paddingLeft: 6, alignItems: 'flex-end' },
   gridStreakHead: {
     textAlign: 'right',
     fontFamily: fonts.monoRegular,
@@ -853,7 +948,7 @@ const useStyles = makeStyles((c) => ({
   stripBar: { width: 16, height: 5, borderRadius: 3, backgroundColor: c.border },
   archivedRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 11 },
   archivedDot: { width: 10, height: 10, borderRadius: 3 },
-  yearCard: { padding: 16 },
+  yearCard: { padding: YEAR_CARD_PAD },
   pane: { width: PANE_WIDTH, flexGrow: 0, borderLeftWidth: 1, borderLeftColor: c.border, backgroundColor: c.surfaceMuted },
   paneContent: { padding: 20 },
   toast: {

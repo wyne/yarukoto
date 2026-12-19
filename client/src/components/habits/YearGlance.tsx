@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { LayoutChangeEvent, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import NativeMenu from '../NativeMenu';
 import { IconChevronDown } from '../../icons/Icons';
@@ -8,14 +8,15 @@ import { makeStyles } from '../../theme/styles';
 import { fonts } from '../../theme/typography';
 import { fromISODate } from '../../data/dateUtils';
 import type { Habit } from '../../data/types';
+import { AXIS_SIZE, LABEL_W, MAX_PITCH, MONTH, MONTH_WEEKS, WEEKS } from './yearScale';
 import { CheckInIndex, daySummary, habitDayState, shiftDate, weekStart } from '@yarukoto/domain/habits';
 
-/** A year of weeks, plus the one under way. */
-const WEEKS = 53;
-/** The widest a day gets. Past this the year reads as a grid of buttons rather than one picture. */
-const MAX_PITCH = 15;
-const LABEL_W = 26;
-const MONTH = new Intl.DateTimeFormat(undefined, { month: 'short' });
+/**
+ * The picture is drawn once, at its widest, and scaled to the room it has. So a
+ * window resize is layout alone: nothing is measured and no path is rebuilt.
+ */
+const CELL = MAX_PITCH * 0.8;
+const RADIUS = CELL * 0.2;
 const ROW_LABELS: Record<number, string> = { 0: 'Mon', 2: 'Wed', 4: 'Fri' };
 
 /**
@@ -28,6 +29,10 @@ interface Props {
   habits: Habit[];
   index: CheckInIndex;
   today: string;
+  /** Names the weekdays down the side, where a row is tall enough to carry one. */
+  dayNames?: boolean;
+  /** The fewest weeks between month names; see `yearLabelWeeks` in yearScale.ts. */
+  labelWeeks?: number;
 }
 
 /**
@@ -39,11 +44,10 @@ interface Props {
  * habit (not scheduled, or covered by an earlier check-in) is drawn apart
  * from a missed one, so a three-times-a-week habit doesn't read as patchy.
  */
-export default function YearGlance({ habits, index, today }: Props) {
+export default function YearGlance({ habits, index, today, dayNames, labelWeeks = MONTH_WEEKS }: Props) {
   const styles = useStyles();
   const colors = useColors();
   const accent = useAccent();
-  const [width, setWidth] = useState(0);
   const [habitId, setHabitId] = useState<string>('all');
   const habit = habits.find((h) => h.id === habitId) ?? null;
   const color = habit?.color ?? accent;
@@ -87,11 +91,6 @@ export default function YearGlance({ habits, index, today }: Props) {
     return { levels: out, kept, perfect };
   }, [first, today, habit, habits, index]);
 
-  // Day names only where a row is tall enough to carry one.
-  const labelW = width && (width - LABEL_W) / WEEKS >= 11 ? LABEL_W : 0;
-  const pitch = width ? Math.min(MAX_PITCH, (width - labelW) / WEEKS) : 0;
-  const cell = pitch * 0.8;
-  const radius = Math.max(1, cell * 0.2);
   const fills: Record<string, string> = {
     0: colors.chipBg,
     1: `${color}40`,
@@ -104,39 +103,43 @@ export default function YearGlance({ habits, index, today }: Props) {
   // One path per shade rather than a shape per day: hundreds of native views
   // would cost more to keep on screen than the picture is worth.
   const paths = useMemo(() => {
-    if (!pitch) return null;
     const by: Record<string, string> = {};
     let todayBox = '';
     levels.forEach((level, i) => {
       if (level === 'empty') return;
-      const x = labelW + Math.floor(i / 7) * pitch;
-      const y = (i % 7) * pitch;
-      const r = radius;
-      const w = cell;
+      const x = Math.floor(i / 7) * MAX_PITCH;
+      const y = (i % 7) * MAX_PITCH;
+      const r = RADIUS;
+      const w = CELL;
       const d = `M${x + r} ${y}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}v${w - 2 * r}a${r} ${r} 0 0 1 ${-r} ${r}h${-(w - 2 * r)}a${r} ${r} 0 0 1 ${-r} ${-r}v${-(w - 2 * r)}a${r} ${r} 0 0 1 ${r} ${-r}z`;
       by[level] = (by[level] ?? '') + d;
       if (shiftDate(first, i) === today) todayBox = d;
     });
     return { by, todayBox };
-  }, [levels, pitch, cell, radius, first, today, labelW]);
+  }, [levels, first, today]);
 
   // A month's name over the first week that starts in it.
   const months = useMemo(() => {
-    const out: { x: number; label: string }[] = [];
+    const out: { week: number; label: string }[] = [];
     let last = '';
     for (let w = 0; w < WEEKS; w++) {
       const date = shiftDate(first, w * 7);
       const month = date.slice(0, 7);
-      if (month !== last && (w > 0 || date.slice(8) <= '07')) out.push({ x: labelW + w * pitch, label: MONTH.format(fromISODate(date)) });
+      if (month !== last && (w > 0 || date.slice(8) <= '07')) out.push({ week: w, label: MONTH.format(fromISODate(date)) });
       last = month;
     }
-    // Two labels too close together would overlap; the later one wins.
-    // The last label keeps clear of the right edge.
-    return out.filter((m, i) => (i === out.length - 1 ? m.x + 24 <= labelW + WEEKS * pitch : out[i + 1].x - m.x >= 26));
-  }, [first, pitch, labelW]);
+    // Two labels too close together would overlap; the later one wins, so a
+    // narrow picture keeps every other month. The last keeps clear of the edge.
+    const kept: typeof out = [];
+    let next = WEEKS;
+    for (let i = out.length - 1; i >= 0; i--) {
+      if (next - out[i].week < labelWeeks) continue;
+      kept.unshift(out[i]);
+      next = out[i].week;
+    }
+    return kept;
+  }, [first, labelWeeks]);
 
-  const onLayout = (e: LayoutChangeEvent) => setWidth(Math.floor(e.nativeEvent.layout.width));
-  const height = pitch * 7;
   const summary = habit
     ? `${kept.toLocaleString()} ${kept === 1 ? 'day' : 'days'} kept`
     : `${kept.toLocaleString()} check-ins · ${perfect.toLocaleString()} perfect ${perfect === 1 ? 'day' : 'days'}`;
@@ -147,31 +150,35 @@ export default function YearGlance({ habits, index, today }: Props) {
         <Text style={styles.title}>Past year</Text>
         <Text style={styles.summary}>{summary}</Text>
       </View>
-      <View onLayout={onLayout} style={{ height: height ? height + 16 : 120 }}>
-        {!!pitch && (
-          <>
-            <View style={styles.monthRow}>
-              {months.map((m) => (
-                <Text key={m.x} style={[styles.axis, { position: 'absolute', left: m.x }]}>
-                  {m.label}
-                </Text>
-              ))}
-            </View>
-            <View>
-              {!!labelW &&
-                Object.entries(ROW_LABELS).map(([row, label]) => (
-                <Text key={row} style={[styles.axis, { position: 'absolute', left: 0, top: Number(row) * pitch + cell / 2 - 7 }]}>
-                  {label}
-                </Text>
-              ))}
-              <Svg width={labelW + WEEKS * pitch} height={height}>
-                {paths &&
-                  Object.entries(paths.by).map(([level, d]) => <Path key={level} d={d} fill={fills[level]} />)}
-                {!!paths?.todayBox && <Path d={paths.todayBox} fill="none" stroke={colors.textPrimary} strokeWidth={1.5} />}
-              </Svg>
-            </View>
-          </>
+      <View style={styles.picture}>
+        {dayNames && (
+          <View style={styles.dayNames}>
+            {Object.entries(ROW_LABELS).map(([row, label]) => (
+              <Text key={row} style={[styles.axis, styles.dayName, { top: `${((Number(row) + 0.4) / 7) * 100}%` }]}>
+                {label}
+              </Text>
+            ))}
+          </View>
         )}
+        <View style={styles.year}>
+          <View style={styles.monthRow}>
+            {months.map((m) => (
+              <Text key={m.week} style={[styles.axis, { position: 'absolute', left: `${(m.week / WEEKS) * 100}%` }]}>
+                {m.label}
+              </Text>
+            ))}
+          </View>
+          <View style={styles.days}>
+            <Svg width="100%" height="100%" viewBox={`0 0 ${WEEKS * MAX_PITCH} ${7 * MAX_PITCH}`}>
+              {Object.entries(paths.by).map(([level, d]) => (
+                <Path key={level} d={d} fill={fills[level]} />
+              ))}
+              {!!paths.todayBox && (
+                <Path d={paths.todayBox} fill="none" stroke={colors.textPrimary} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+              )}
+            </Svg>
+          </View>
+        </View>
       </View>
       <View style={styles.foot}>
         <Text style={styles.axis}>less</Text>
@@ -203,8 +210,14 @@ const useStyles = makeStyles((c) => ({
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, marginBottom: 10, flexWrap: 'wrap' },
   title: { fontFamily: fonts.sansSemiBold, fontSize: 16, color: c.textPrimary },
   summary: { fontFamily: fonts.monoRegular, fontSize: 12, color: c.textTertiary },
+  picture: { flexDirection: 'row', paddingBottom: 2 },
+  // Starts below the month names, so its height is the days' own.
+  dayNames: { width: LABEL_W, marginTop: 16 },
+  dayName: { position: 'absolute', left: 0, marginTop: -7 },
+  year: { flex: 1, maxWidth: WEEKS * MAX_PITCH },
   monthRow: { height: 16 },
-  axis: { fontFamily: fonts.monoRegular, fontSize: 10, color: c.textTertiary },
+  days: { width: '100%', aspectRatio: WEEKS / 7 },
+  axis: { fontFamily: fonts.monoRegular, fontSize: AXIS_SIZE, color: c.textTertiary },
   foot: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 10 },
   key: { width: 10, height: 10, borderRadius: 2 },
   spacer: { flex: 1 },

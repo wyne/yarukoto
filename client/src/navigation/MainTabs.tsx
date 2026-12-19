@@ -25,10 +25,11 @@ import {
   useSidebarCollapsed,
   useSidebarWidth,
 } from './SidebarContext';
-import { DetailProvider, useDetail, useDetailOverlay } from './DetailContext';
+import { DetailProvider, useDetail, useDetailPlacement } from './DetailContext';
 import { SelectionProvider, useSelectedIds } from './SelectionContext';
 import Sidebar, { SIDEBAR_COLLAPSED_WIDTH, SIDEBAR_WIDTH } from '../components/Sidebar';
 import SidebarResizer from '../components/sidebar/SidebarResizer';
+import { useSettled } from '../components/useWindowSelector';
 import { closeOpenSwipeRow, swipeRowOpen } from '../components/SwipeableRow';
 import { drawerSwipeClaimed } from './drawerSwipe';
 import SidebarDrawer from '../components/SidebarDrawer';
@@ -203,14 +204,18 @@ function Layout() {
   // A selection takes the column over: the actions apply to several tasks, so
   // showing one task's detail beside them would only mislead about what the next
   // click is going to change.
-  const bulk = DESKTOP_UI && selectedIds.length > 0;
+  const placement = useDetailPlacement();
+  // A screen with no tasks on it (Habits) shows neither the task nor the
+  // selection's actions; both come back with the list.
+  const hidden = placement === 'none';
+  const bulk = DESKTOP_UI && selectedIds.length > 0 && !hidden;
   /**
    * A screen can ask for the task over it even with room for a column: Plan's
    * day columns are sized to the width they have, and a column opening beside
    * them would squeeze and reflow every one of them. Desktop only; a tablet's
    * column is the only pane it has that isn't a sheet.
    */
-  const overlay = useDetailOverlay() && DESKTOP_UI;
+  const overlay = placement === 'over' && DESKTOP_UI;
   /**
    * A desktop window keeps its sidebar pinned however narrow it gets, at least
    * as a rail, so being `wide` does not mean there is room for a column too.
@@ -219,7 +224,7 @@ function Layout() {
    * width.
    */
   const cramped = wide && FINE_POINTER && sidebarWidth > sidebarRoom.current;
-  const showPane = wide && !cramped && (bulk || (!!openTaskId && !overlay));
+  const showPane = wide && !cramped && !hidden && (bulk || (!!openTaskId && !overlay));
   /**
    * A desktop window without room for the column still has a pointer: a sheet
    * pulled up from the bottom edge, with only a grabber to put it away, is a
@@ -230,7 +235,8 @@ function Layout() {
    * Decided by the pointer, as popovers are (`useDesktopPresentation`): a
    * touch-screen browser is a phone's, and keeps the sheet.
    */
-  const slideOver = ((!wide && FINE_POINTER) || (wide && (overlay || cramped))) && !bulk && !!openTaskId;
+  const slideOver =
+    ((!wide && FINE_POINTER) || (wide && (overlay || cramped))) && !bulk && !hidden && !!openTaskId;
   slideOverOpen.current = slideOver;
   /**
    * Escape closes the task over a screen that has no list to hand the key to.
@@ -755,12 +761,14 @@ function NativeTabsLayout({
 }: Pick<NativeBottomTabBarProps, 'state' | 'navigation'> & { children: React.ReactNode }) {
   const styles = useStyles();
   const { wide, railOnly } = useSidebar();
+  // A second, hidden copy of the whole sidebar: built or torn down once a resize is over, not during it.
+  const drawer = useSettled(!wide || railOnly);
 
   return (
     <View style={styles.nativeNavRow}>
       {wide && <Sidebar state={state} navigation={navigation} />}
       <View style={styles.flex}>{children}</View>
-      {(!wide || railOnly) && <SidebarDrawer state={state} navigation={navigation} />}
+      {drawer && <SidebarDrawer state={state} navigation={navigation} />}
     </View>
   );
 }

@@ -1,11 +1,12 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { AccessibilityActionEvent, PanResponder, View } from 'react-native';
+import { AccessibilityActionEvent, Dimensions, PanResponder, View } from 'react-native';
 import ResizeCursorView from '../../../modules/mac-pointer/src/ResizeCursorView';
 import { makeStyles } from '../../theme/styles';
 import { useAccent } from '../../theme/ThemeContext';
 import {
   SIDEBAR_COLLAPSED_WIDTH,
   SIDEBAR_MIN_WIDTH,
+  roomForSidebar,
   useSidebarCollapsed,
   useSidebarWidth,
 } from '../../navigation/SidebarContext';
@@ -21,6 +22,8 @@ const SNAP_TO_RAIL_BELOW = (SIDEBAR_MIN_WIDTH + SIDEBAR_COLLAPSED_WIDTH) / 2;
 const DOUBLE_CLICK_MS = 350;
 /** Movement under this is still a click. */
 const CLICK_SLOP = 3;
+/** The widest a drag can take it in the window as it is now. */
+const maxWidth = () => roomForSidebar(Dimensions.get('window').width);
 /** What one step of the keyboard or a screen reader moves the edge. */
 const STEP = 20;
 
@@ -36,12 +39,12 @@ export default function SidebarResizer() {
   const styles = useStyles();
   const accent = useAccent();
   const collapsed = useSidebarCollapsed();
-  const { width, maxWidth, setWidth, resetWidth, setRail } = useSidebarWidth();
+  const { width, setWidth, resetWidth, setRail } = useSidebarWidth();
   const [dragging, setDragging] = useState(false);
 
   // The responder is built once, so everything it reads goes through a ref.
-  const live = useRef({ width, maxWidth, collapsed, setWidth, resetWidth, setRail });
-  live.current = { width, maxWidth, collapsed, setWidth, resetWidth, setRail };
+  const live = useRef({ width, collapsed, setWidth, resetWidth, setRail });
+  live.current = { width, collapsed, setWidth, resetWidth, setRail };
   const drag = useRef({ start: 0, rail: false, moved: false, lastPress: 0 });
 
   const pan = useMemo(
@@ -65,7 +68,7 @@ export default function SidebarResizer() {
             drag.current.rail = rail;
             now.setRail(rail);
           }
-          if (!rail) now.setWidth(Math.min(proposed, now.maxWidth));
+          if (!rail) now.setWidth(Math.min(proposed, maxWidth()));
         },
         onPanResponderRelease: () => {
           setDragging(false);
@@ -99,7 +102,7 @@ export default function SidebarResizer() {
       return;
     }
     if (delta < 0 && width <= SIDEBAR_MIN_WIDTH) setRail(true);
-    else setWidth(Math.min(width + delta, maxWidth), true);
+    else setWidth(Math.min(width + delta, maxWidth()), true);
   };
 
   return (
