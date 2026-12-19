@@ -26,6 +26,7 @@ interface Props {
   index: CheckInIndex;
   today: string;
   onEdit: () => void;
+  onCheckIn: (habit: Habit, date: string, count: number) => void;
   /** Called after the habit is deleted, so whatever shows it can let go. */
   onDeleted?: () => void;
 }
@@ -40,11 +41,11 @@ const WEEKDAY_HEADS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
  * The month is also where past days are fixed — a day you forgot to tick is
  * one tap here, and the streaks above follow at once.
  */
-export default function HabitDetail({ habit, index, today, onEdit, onDeleted }: Props) {
+export default function HabitDetail({ habit, index, today, onEdit, onCheckIn, onDeleted }: Props) {
   const colors = useColors();
   const styles = useStyles();
   const hoverBg = useHoverBg();
-  const { setCheckIn, updateHabit, deleteHabit } = useTasks();
+  const { updateHabit, deleteHabit } = useTasks();
   const [month, setMonth] = useState(() => today.slice(0, 7));
 
   const streak = habitStreak(index, habit, today);
@@ -134,7 +135,7 @@ export default function HabitDetail({ habit, index, today, onEdit, onDeleted }: 
             <Pressable
               key={date}
               disabled={!editable}
-              onPress={() => setCheckIn(habit.id, date, filled ? 0 : habit.perDay)}
+              onPress={() => onCheckIn(habit, date, filled ? 0 : habit.perDay)}
               accessibilityRole="checkbox"
               accessibilityState={{ checked: filled }}
               accessibilityLabel={SHORT_DATE.format(fromISODate(date))}
