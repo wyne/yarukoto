@@ -105,6 +105,28 @@ describe('device-local view state', () => {
     expect(storage.loadPlanPrefs()).toEqual(next);
   });
 
+  test('keeps the sealed days, and reads a damaged record as none', async () => {
+    expect((await fresh({})).loadSealedDays()).toEqual([]);
+    expect((await fresh({ 'yarukoto.sealedDays': '{not json' })).loadSealedDays()).toEqual([]);
+    expect((await fresh({ 'yarukoto.sealedDays': { a: 1 } })).loadSealedDays()).toEqual([]);
+
+    const storage = await fresh({ 'yarukoto.sealedDays': ['2026-12-14', 3, '2026-12-16'] });
+    expect(storage.loadSealedDays()).toEqual(['2026-12-14', '2026-12-16']);
+    storage.saveSealedDays(['2026-12-17']);
+    expect(storage.loadSealedDays()).toEqual(['2026-12-17']);
+    storage.saveSealedDays([]);
+    expect(storage.loadSealedDays()).toEqual([]);
+  });
+
+  test('remembers the crane sound only when it is on', async () => {
+    const storage = await fresh({});
+    expect(storage.loadCraneSound()).toBe(false);
+    storage.saveCraneSound(true);
+    expect(storage.loadCraneSound()).toBe(true);
+    storage.saveCraneSound(false);
+    expect(storage.loadCraneSound()).toBe(false);
+  });
+
   test('remembers how many days Today covers, and ignores anything else', async () => {
     expect((await fresh({})).loadTodayDays()).toBe(3);
     expect((await fresh({ 'yarukoto.todayDays': 5 })).loadTodayDays()).toBe(3);
