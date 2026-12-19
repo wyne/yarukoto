@@ -15,7 +15,8 @@ import {
   tasksDueWithin,
 } from '../data/selectors';
 import { TODAY_DAYS_OPTIONS, TodayDays, loadTodayDays, saveTodayDays } from '../data/storage';
-import { isSameDay, toISODate } from '../data/dateUtils';
+import { formatDueShort, isSameDay, toISODate } from '../data/dateUtils';
+import ClearSky from '../components/clearSky/ClearSky';
 import { QuickAddDefaults } from '../data/TaskContext';
 import { hapticSelect } from '../data/haptics';
 import { useSyncRefresh } from '../data/useSyncRefresh';
@@ -359,6 +360,23 @@ const TaskListBody = memo(
     }
     return { active: a, completed: c };
   }, [state.tasks, mode, filter, untriagedOnly, folderListIds, days]);
+
+  /**
+   * An empty Agenda is a finished day, so it gets a picture rather than a line
+   * of text. Only for the Agenda itself: a list or tag narrowed to today being
+   * empty says nothing about the day.
+   */
+  const clearSky = useMemo(() => {
+    if (mode !== 'today' || filter || active.length > 0) return null;
+    const today = toISODate(now);
+    let next: Task | undefined;
+    for (const t of activeTasks(state.tasks)) {
+      if (!t.dueDate || t.dueDate <= today) continue;
+      if (!next || t.dueDate < next.dueDate! || (t.dueDate === next.dueDate && (t.dueTime ?? '') < (next.dueTime ?? ''))) next = t;
+    }
+    const nextDue = next ? { title: next.title, when: formatDueShort(now, next.dueDate, next.dueTime) ?? '' } : null;
+    return <ClearSky doneToday={completed.length} nextDue={nextDue} />;
+  }, [mode, filter, active.length, completed.length, state.tasks, toISODate(now)]);
 
   /**
    * Drawn as a board: chosen for this view, on any device. A window too narrow
@@ -1343,6 +1361,7 @@ const TaskListBody = memo(
           completedCollapsed={sections.completedCollapsed}
           toggleCompleted={sections.toggleCompleted}
           emptyText="Nothing here. Nice work."
+          emptyContent={clearSky}
           dragEnabled={canReorder}
           animateLayout={!switchingView}
           renderRow={renderVirtualRow}

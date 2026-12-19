@@ -81,6 +81,8 @@ interface Props {
   completedCollapsed: boolean;
   toggleCompleted: () => void;
   emptyText: string;
+  /** Drawn in place of `emptyText` when there are no active rows. */
+  emptyContent?: React.ReactElement | null;
   dragEnabled: boolean;
   /** Animate rows into place as the list changes. Off for a change of view. */
   animateLayout: boolean;
@@ -148,6 +150,7 @@ const VirtualTaskList = forwardRef<FlatList<Item>, Props>(function VirtualTaskLi
     completedCollapsed,
     toggleCompleted,
     emptyText,
+    emptyContent,
     dragEnabled,
     animateLayout,
     renderRow,
@@ -460,7 +463,7 @@ const VirtualTaskList = forwardRef<FlatList<Item>, Props>(function VirtualTaskLi
   const renderItem = ({ item }: ListRenderItemInfo<Item>) => {
     switch (item.kind) {
       case 'empty':
-        return <EmptyCell text={emptyText} />;
+        return emptyContent ?? <EmptyCell text={emptyText} />;
       case 'header':
         return (
           <HeaderCell
