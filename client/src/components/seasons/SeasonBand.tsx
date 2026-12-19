@@ -46,8 +46,11 @@ const ART_SHARE = 0.55;
  * native gradient and the drawing hangs from the right edge at a fixed size, so
  * both follow the header's own layout; only a header too narrow for the whole
  * drawing scales it, and that is a transform.
+ *
+ * `bleed` is the space the screen leaves above the header. The wash reaches up
+ * through it, so it meets the top edge rather than stopping short of it.
  */
-export default function SeasonBand({ date, children }: { date: Date; children: React.ReactNode }) {
+export default function SeasonBand({ date, bleed, children }: { date: Date; bleed: number; children: React.ReactNode }) {
   const styles = useStyles();
   const scheme = useScheme();
   const day = toISODate(date);
@@ -71,11 +74,11 @@ export default function SeasonBand({ date, children }: { date: Date; children: R
     <View onLayout={onLayout} style={styles.band}>
       <View
         pointerEvents="none"
-        style={[StyleSheet.absoluteFill, wash]}
+        style={[StyleSheet.absoluteFill, { top: -bleed }, wash]}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
       >
-        {height > ART_TOP && <SeasonArt scene={scene} height={height - ART_TOP} bandWidth={bandWidth} />}
+        {height > ART_TOP && <SeasonArt scene={scene} top={bleed + ART_TOP} height={height - ART_TOP} bandWidth={bandWidth} />}
       </View>
       {children}
       <View
@@ -109,8 +112,8 @@ function washStyle(tint: string): ViewStyle {
  * transform and opacity alone: those reach the screen without a layout pass or
  * a redraw, where animating the drawing's own shapes took both on every frame.
  */
-const SeasonArt = memo(function SeasonArt({ scene, height, bandWidth }: {
-  scene: Scene; height: number; bandWidth: SharedValue<number>;
+const SeasonArt = memo(function SeasonArt({ scene, top, height, bandWidth }: {
+  scene: Scene; top: number; height: number; bandWidth: SharedValue<number>;
 }) {
   const clock = useSharedValue(0);
   const reduced = useReducedMotion();
@@ -143,7 +146,7 @@ const SeasonArt = memo(function SeasonArt({ scene, height, bandWidth }: {
   }));
 
   return (
-    <Animated.View style={[artStyles.art, { width, height }, fit]}>
+    <Animated.View style={[artStyles.art, { top, width, height }, fit]}>
       <Svg width={width} height={height} viewBox={`0 0 ${ART_W} ${ART_H}`}>
         {scene.still.map((shape, i) =>
           shape.kind === 'stroke' ? (
@@ -274,7 +277,7 @@ function Blade({ clock, k, blade: [x, h, lean], color, width, plume }: {
 }
 
 const artStyles = StyleSheet.create({
-  art: { position: 'absolute', top: ART_TOP, right: 0, overflow: 'hidden', transformOrigin: 'right top' },
+  art: { position: 'absolute', right: 0, overflow: 'hidden', transformOrigin: 'right top' },
   piece: { position: 'absolute', left: 0, top: 0 },
   rooted: { transformOrigin: 'center bottom' },
 });

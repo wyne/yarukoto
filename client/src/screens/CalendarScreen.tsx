@@ -406,7 +406,7 @@ export default function CalendarScreen() {
     : `${anchor.toLocaleDateString('en-US', { month: 'long' })} ${anchor.getFullYear()}`;
 
   return (
-    <View style={[styles.row, { paddingTop: insets.top + 6 }]} onLayout={handleRowLayout}>
+    <View style={[styles.row, { paddingTop: insets.top + TOP_GAP }]} onLayout={handleRowLayout}>
       {showPlan && (
         <SchedulePane
           // Clamped here as well as on resize: opened into a narrow window, the
@@ -432,7 +432,11 @@ export default function CalendarScreen() {
         style={[styles.calendarCol, showPlan && DESKTOP_UI && styles.calendarColResizable]}
         onLayout={handleCalendarLayout}
       >
-        <SeasonBand date={today}>
+        <SeasonBand
+          date={today}
+          // On the Mac the inset is the title bar, which has a surface of its own.
+          bleed={DESKTOP_UI ? TOP_GAP : insets.top + TOP_GAP}
+        >
           <View style={styles.header}>
             {!wide && (
               <GlassIconButton onPress={openDrawer} label="Menu" shortcut="toggleSidebar">
@@ -603,6 +607,9 @@ export default function CalendarScreen() {
   );
 }
 
+/** Space above the panes, under the title bar or status bar. */
+const TOP_GAP = 6;
+
 const useStyles = makeStyles((c) => ({
   row: { flex: 1, flexDirection: 'row', backgroundColor: c.screenBg },
   calendarCol: { flex: 1, minWidth: 0 },
@@ -618,6 +625,8 @@ const useStyles = makeStyles((c) => ({
   paneResizerLine: {
     width: 1,
     flex: 1,
+    // Up to the title bar, beside the header's wash.
+    marginTop: -TOP_GAP,
     backgroundColor: c.border,
   },
   header: {
