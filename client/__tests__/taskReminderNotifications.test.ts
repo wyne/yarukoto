@@ -123,6 +123,9 @@ describe('task reminder requests', () => {
 describe('notification reconciliation', () => {
   const now = new Date(2026, 9, 20, 8, 0);
 
+  beforeEach(() => jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] }).setSystemTime(now));
+  afterEach(() => jest.useRealTimers());
+
   function desired() {
     return buildTaskReminderNotificationRequests([task('task-1', {
       dueDate: '2026-10-21',
@@ -204,5 +207,31 @@ describe('notification reconciliation', () => {
     platform('web');
     await reconcileTaskReminderNotifications([request]);
     expect(Notifications.setNotificationCategoryAsync).not.toHaveBeenCalled();
+  });
+
+  test('never queues a request that is already due, and a rebuild fills the slot it frees', async () => {
+    // One more reminder than the cap, a day apart from 09:00 on the 21st.
+    const many = Array.from({ length: MAX_SCHEDULED_TASK_REMINDERS + 1 }, (_, i) => {
+      const due = new Date(2026, 9, 21 + i);
+      const iso = `${due.getFullYear()}-${String(due.getMonth() + 1).padStart(2, '0')}-${String(due.getDate()).padStart(2, '0')}`;
+      return task(`t-${i}`, { dueDate: iso, reminders: [{ id: 'r', offsetDays: 0, time: '09:00' }] });
+    });
+    const before = buildTaskReminderNotificationRequests(many, [], now);
+    expect(before).toHaveLength(MAX_SCHEDULED_TASK_REMINDERS);
+    const first = before[0];
+    const left = buildTaskReminderNotificationRequests(many, [], new Date(2026, 9, 21, 9, 30));
+
+    // Back in the app after the first has fired, still holding the old list.
+    jest.setSystemTime(new Date(2026, 9, 21, 9, 30));
+    jest.mocked(Notifications.getAllScheduledNotificationsAsync).mockResolvedValue([]);
+    jest.mocked(Notifications.getPermissionsAsync).mockResolvedValue(granted());
+    await reconcileTaskReminderNotifications(before);
+    const queued = jest.mocked(Notifications.scheduleNotificationAsync).mock.calls.map(([r]) => r.identifier);
+    expect(queued).not.toContain(first.identifier);
+
+    // The list rebuilt at that moment leaves the fired one out and takes the next in.
+    expect(left.map((r) => r.identifier)).not.toContain(first.identifier);
+    expect(left).toHaveLength(MAX_SCHEDULED_TASK_REMINDERS);
+    expect(before.map((r) => r.identifier)).not.toContain(left[left.length - 1].identifier);
   });
 });

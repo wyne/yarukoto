@@ -131,7 +131,7 @@ describe('smart habit reminders', () => {
       tapped('2026-12-10', 7, 40),
       tapped('2026-12-11', 7, 50),
       tapped('2026-12-14', 7, 35),
-      tapped('2026-12-15', 23, 55), // one late night moves nothing
+      tapped('2026-12-15', 15, 20), // one odd afternoon moves nothing
       tapped('2026-12-16', 7, 45),
     ];
     expect(usualCheckInTime(history, smart, '2026-12-17')).toEqual({ usual: '07:45', remindAt: '07:15', samples: 5 });
@@ -149,6 +149,27 @@ describe('smart habit reminders', () => {
     const history = [...weekdays, ...weekends];
     expect(usualCheckInTime(history, smart, '2026-12-14')?.usual).toBe('07:00'); // Monday
     expect(usualCheckInTime(history, smart, '2026-12-19')?.usual).toBe('10:00'); // Saturday
+  });
+
+  test('a habit done around midnight reads as midnight, not noon', () => {
+    const history = [
+      tapped('2026-12-08', 23, 55),
+      tapped('2026-12-09', 23, 55),
+      tapped('2026-12-10', 23, 55),
+      tapped('2026-12-11', 0, 5),
+      tapped('2026-12-12', 0, 5),
+      tapped('2026-12-13', 0, 5),
+    ];
+    expect(usualCheckInTime(history, smart, '2026-12-17')?.usual).toBe('00:00');
+  });
+
+  test('weekend and weekday times that differ only across midnight are not split', () => {
+    const weekdays = ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'].map((d) => tapped(d, 23, 50));
+    const weekends = ['2026-11-28', '2026-11-29', '2026-12-05', '2026-12-06', '2026-12-12'].map((d) => tapped(d, 0, 10));
+    // 20 minutes apart around the clock, though 23 hours apart along it.
+    const usual = usualCheckInTime([...weekdays, ...weekends], smart, '2026-12-19')?.usual;
+    expect(usual === '23:50' || usual === '00:00' || usual === '00:10').toBe(true);
+    expect(usualCheckInTime([...weekdays, ...weekends], smart, '2026-12-14')?.usual).toBe(usual);
   });
 
   test('schedules the learned time alongside fixed ones, and nothing before it has learned', () => {

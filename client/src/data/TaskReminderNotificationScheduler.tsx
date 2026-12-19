@@ -39,19 +39,23 @@ export default function TaskReminderNotificationScheduler() {
   const { state, completeAt } = useTasks();
   const [snoozes, setSnoozes] = useState<SnoozedReminder[]>(() => pruneSnoozes(loadSnoozes()));
 
-  // The day this list was built for. Habit reminders are queued a week ahead,
-  // so coming back on a later day has to rebuild them to keep the week full.
-  const [today, setToday] = useState(() => new Date().toDateString());
+  // The moment this list was built for, renewed every time the app comes to
+  // the front. A notification that fired while the app was away has left the
+  // OS's pending list; a list built before then would still hold it, and the
+  // reconciler would queue it again. Rebuilding drops it and lets the next one
+  // waiting take its place under the cap. It also keeps habit reminders, which
+  // reach a week ahead, a full week ahead of today. An object, so each
+  // activation is a new value even when the clock reads the same.
+  const [clock, setClock] = useState(() => ({ now: new Date() }));
   const desired = useMemo<ReminderNotificationRequest[]>(
     () =>
       state.mode === 'none'
         ? []
         : capReminderRequests([
-            ...buildTaskReminderNotificationRequests(state.tasks, snoozes),
-            ...buildHabitReminderNotificationRequests(state.habits ?? [], state.habitCheckIns ?? []),
+            ...buildTaskReminderNotificationRequests(state.tasks, snoozes, clock.now),
+            ...buildHabitReminderNotificationRequests(state.habits ?? [], state.habitCheckIns ?? [], clock.now),
           ]),
-    // `today` is read through `new Date()` inside the builders.
-    [state.mode, state.tasks, state.habits, state.habitCheckIns, snoozes, today]
+    [state.mode, state.tasks, state.habits, state.habitCheckIns, snoozes, clock]
   );
   const desiredRef = useRef<ReminderNotificationRequest[]>(desired);
   const reconcileRef = useRef(Promise.resolve());
@@ -127,14 +131,12 @@ export default function TaskReminderNotificationScheduler() {
   useEffect(() => {
     if (Platform.OS === 'web') return;
     const subscription = AppState.addEventListener('change', (next) => {
-      if (next !== 'active') return;
-      // A new day rebuilds the list, which reconciles; otherwise reconcile as is.
-      const now = new Date().toDateString();
-      setToday((prev) => (prev === now ? prev : now));
-      requestReconcile();
+      // Rebuilding the list is what reconciles: `desired` changes, and the
+      // effect above queues a cycle with the new list rather than the old one.
+      if (next === 'active') setClock({ now: new Date() });
     });
     return () => subscription.remove();
-  }, [requestReconcile]);
+  }, []);
 
   /**
    * The same two buttons, tapped while the app is already running.

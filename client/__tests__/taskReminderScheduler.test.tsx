@@ -179,7 +179,8 @@ test('drains completion and snooze actions before reconciling their resulting re
   ]);
   expect(buildTaskReminderNotificationRequests).toHaveBeenLastCalledWith(
     [scheduledTask],
-    [{ taskId: 't-1', reminderId: 'r-1', fireAt: '2026-10-20T13:00:00.000Z' }]
+    [{ taskId: 't-1', reminderId: 'r-1', fireAt: '2026-10-20T13:00:00.000Z' }],
+    expect.any(Date)
   );
   expect(reconcileTaskReminderNotifications).toHaveBeenLastCalledWith([
     expect.objectContaining({ identifier: 'desired:1' }),
@@ -241,6 +242,21 @@ test('foregrounding reconciles again and a failed cycle does not block the next 
   expect(reconcileTaskReminderNotifications).toHaveBeenCalledTimes(2);
 
   warning.mockRestore();
+  act(() => root.unmount());
+});
+
+test('coming back the same day rebuilds the list at the new time before reconciling', async () => {
+  const root = await renderScheduler();
+  const cycles = jest.mocked(reconcileTaskReminderNotifications).mock.calls.length;
+
+  // A reminder fired while the app was in the background, earlier the same day.
+  jest.setSystemTime(new Date('2026-10-20T14:30:00.000Z'));
+  act(() => mockRuntime.appStateListeners[0]('active'));
+  await settle();
+
+  const builtAt = jest.mocked(buildTaskReminderNotificationRequests).mock.lastCall?.[2];
+  expect(builtAt?.toISOString()).toBe('2026-10-20T14:30:00.000Z');
+  expect(reconcileTaskReminderNotifications).toHaveBeenCalledTimes(cycles + 1);
   act(() => root.unmount());
 });
 

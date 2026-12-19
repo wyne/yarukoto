@@ -283,8 +283,12 @@ export async function reconcileTaskReminderNotifications(
   // rescheduling still needs the buttons to exist on reminders already queued.
   await ensureNotificationCategories();
 
+  // Whatever is already due is left out, however recently the list was built:
+  // it has fired or is about to, and queuing it again would only repeat it.
+  const nowMs = Date.now();
+  const upcoming = desired.filter((request) => request.fireAt.getTime() > nowMs);
   const scheduled = await Notifications.getAllScheduledNotificationsAsync();
-  const desiredById = new Map(desired.map((request) => [request.identifier, request]));
+  const desiredById = new Map(upcoming.map((request) => [request.identifier, request]));
   const existingById = new Map<string, Notifications.NotificationRequest>();
   const cancelled = new Set<string>();
 
@@ -298,7 +302,7 @@ export async function reconcileTaskReminderNotifications(
     }
   }
 
-  const missing = desired.filter(
+  const missing = upcoming.filter(
     (request) => cancelled.has(request.identifier) || !existingById.has(request.identifier)
   );
   if (missing.length === 0) return;

@@ -401,14 +401,39 @@ const pad2 = (n: number) => String(n).padStart(2, '0');
 const hhmm = (minutes: number) => `${pad2(Math.floor(minutes / 60))}:${pad2(minutes % 60)}`;
 const isWeekend = (date: string) => weekday(date) === 0 || weekday(date) === 6;
 
-function median(values: number[]): number {
+const DAY_MINUTES = 24 * 60;
+
+/**
+ * The median of times of day, read around the clock rather than along it.
+ *
+ * The day is cut at the widest stretch with no check-ins, not at midnight, so
+ * a habit done at 23:55 one night and 00:05 the next reads as about midnight
+ * rather than as noon, the plain average of the two.
+ */
+function clockMedian(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
-  const mid = sorted.length >> 1;
-  return sorted.length % 2 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
+  let cut = 0;
+  let widest = sorted[0] + DAY_MINUTES - sorted[sorted.length - 1];
+  for (let i = 1; i < sorted.length; i++) {
+    const gap = sorted[i] - sorted[i - 1];
+    if (gap > widest) [widest, cut] = [gap, i];
+  }
+  const unwrapped = [...sorted.slice(cut), ...sorted.slice(0, cut).map((m) => m + DAY_MINUTES)];
+  const mid = unwrapped.length >> 1;
+  const median = unwrapped.length % 2 ? unwrapped[mid] : Math.round((unwrapped[mid - 1] + unwrapped[mid]) / 2);
+  return median % DAY_MINUTES;
+}
+
+/** Minutes between two times of day, the short way round. */
+function clockDistance(a: number, b: number): number {
+  const d = Math.abs(a - b) % DAY_MINUTES;
+  return Math.min(d, DAY_MINUTES - d);
 }
 
 function usualTimeFrom(minutes: number[]): UsualTime {
-  const usual = median(minutes);
+  const usual = clockMedian(minutes);
+  // Not back across midnight: a reminder for a habit done just after it comes
+  // at the start of that day, not late the evening before.
   const remind = Math.max(0, Math.floor((usual - SMART_REMINDER_LEAD_MINUTES) / 5) * 5);
   return { usual: hhmm(usual), remindAt: hhmm(remind), samples: minutes.length };
 }
@@ -447,6 +472,6 @@ export function usualCheckInTime(
   const weekend = recent.filter((s) => isWeekend(s.date)).map((s) => s.minutes);
   const weekdays = recent.filter((s) => !isWeekend(s.date)).map((s) => s.minutes);
   if (weekend.length < SMART_REMINDER_MIN_SAMPLES || weekdays.length < SMART_REMINDER_MIN_SAMPLES) return all;
-  if (Math.abs(median(weekend) - median(weekdays)) < SMART_REMINDER_SPLIT_MINUTES) return all;
+  if (clockDistance(clockMedian(weekend), clockMedian(weekdays)) < SMART_REMINDER_SPLIT_MINUTES) return all;
   return usualTimeFrom(isWeekend(date) ? weekend : weekdays);
 }
