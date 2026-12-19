@@ -10,10 +10,12 @@ import GlassIconButton from '../components/GlassIconButton';
 import Sheet from '../components/Sheet';
 import HabitCheckButton from '../components/habits/HabitCheckButton';
 import DayRing, { RingSegment } from '../components/habits/DayRing';
-import YearGlance, { yearLabelWeeks } from '../components/habits/YearGlance';
+import YearGlance from '../components/habits/YearGlance';
+import { yearLabelWeeks } from '../components/habits/yearScale';
 import HabitDetail from '../components/habits/HabitDetail';
 import HabitEditor, { HabitEditorTarget } from '../components/habits/HabitEditor';
-import { useAccent, useColors } from '../theme/ThemeContext';
+import { useAccent, useColors, useTextScale } from '../theme/ThemeContext';
+import { useFontScale } from '../theme/textScale';
 import { useHoverBg } from '../theme/hover';
 import { makeStyles } from '../theme/styles';
 import { fonts } from '../theme/typography';
@@ -106,8 +108,10 @@ export default function HabitsScreen() {
   // How far apart the year's month names sit, read from the window rather than
   // measured, and re-rendering only when the spacing steps.
   const wideYear = wide && gridFits;
+  // The desktop's own text size, or the phone's.
+  const textSize = useTextScale() * useFontScale();
   const labelWeeks = useScreenWidthSelector((width) =>
-    yearLabelWeeks(width - (paneBeside ? PANE_WIDTH : 0) - SCREEN_PAD * 2 - YEAR_CARD_PAD * 2, wideYear)
+    yearLabelWeeks(width - (paneBeside ? PANE_WIDTH : 0) - SCREEN_PAD * 2 - YEAR_CARD_PAD * 2, wideYear, textSize)
   );
   const [toast, setToast] = useState<{ key: number; text: string; color: string } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
