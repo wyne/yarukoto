@@ -159,8 +159,19 @@ test('a push without reminderTimes keeps the stored ones', async () => {
   let body = await pull(app);
   assert.equal(body.habits[0].name, 'Renamed');
   assert.deepEqual(body.habits[0].reminderTimes, ['08:00']);
+  assert.equal(body.habits[0].smartReminder, false);
   // An empty list is sent on purpose, and clears them.
   await push(app, { habits: [habit('h-1', { reminderTimes: [], updatedAt: '2026-12-03T00:00:00.000Z' })] });
   body = await pull(app);
   assert.deepEqual(body.habits[0].reminderTimes, []);
+});
+
+test('smart reminders round-trip and survive a push that leaves them out', async () => {
+  const app = await syncApp(openDb());
+  await push(app, { habits: [habit('h-1', { smartReminder: true })] });
+  assert.equal((await pull(app)).habits[0].smartReminder, true);
+  await push(app, { habits: [habit('h-1', { name: 'Renamed', updatedAt: '2026-12-02T00:00:00.000Z' })] });
+  assert.equal((await pull(app)).habits[0].smartReminder, true);
+  await push(app, { habits: [habit('h-1', { smartReminder: false, updatedAt: '2026-12-03T00:00:00.000Z' })] });
+  assert.equal((await pull(app)).habits[0].smartReminder, false);
 });

@@ -377,3 +377,76 @@ export function remindsOn(index: CheckInIndex, habit: Habit, date: string): bool
     }
   }
 }
+
+/** Check-ins a smart reminder needs before it trusts what it has learned. */
+export const SMART_REMINDER_MIN_SAMPLES = 5;
+/** How far back, and how many check-ins, a smart reminder learns from. */
+const SMART_REMINDER_WINDOW_DAYS = 42;
+const SMART_REMINDER_MAX_SAMPLES = 30;
+/** How long before the usual time the reminder comes. */
+export const SMART_REMINDER_LEAD_MINUTES = 30;
+/** Weekdays and weekends get their own time only when they differ by this much. */
+const SMART_REMINDER_SPLIT_MINUTES = 60;
+
+export interface UsualTime {
+  /** 'HH:mm' the habit is usually done by. */
+  usual: string;
+  /** 'HH:mm' a smart reminder fires: a little before `usual`, on a five-minute mark. */
+  remindAt: string;
+  /** How many check-ins it was learned from. */
+  samples: number;
+}
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+const hhmm = (minutes: number) => `${pad2(Math.floor(minutes / 60))}:${pad2(minutes % 60)}`;
+const isWeekend = (date: string) => weekday(date) === 0 || weekday(date) === 6;
+
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
+}
+
+function usualTimeFrom(minutes: number[]): UsualTime {
+  const usual = median(minutes);
+  const remind = Math.max(0, Math.floor((usual - SMART_REMINDER_LEAD_MINUTES) / 5) * 5);
+  return { usual: hhmm(usual), remindAt: hhmm(remind), samples: minutes.length };
+}
+
+/**
+ * When the habit is usually done, as of `date`, from the wall-clock time its
+ * check-ins were last written — read in the device's own zone.
+ *
+ * Only a check-in written on the day it is for counts: one filled in the next
+ * morning, or backdated from the grid, says when the history was tidied, not
+ * when the habit was done. The median is what is kept, so the odd late night
+ * moves nothing. Weekends get their own time when they clearly run later or
+ * earlier and there are enough of them to say so.
+ *
+ * Null until there are SMART_REMINDER_MIN_SAMPLES to go on.
+ */
+export function usualCheckInTime(
+  checkIns: readonly HabitCheckIn[],
+  habit: Habit,
+  date: string
+): UsualTime | null {
+  const since = shiftDate(date, -SMART_REMINDER_WINDOW_DAYS);
+  const samples: { date: string; minutes: number }[] = [];
+  for (const c of checkIns) {
+    if (c.habitId !== habit.id || c.deletedAt || c.count <= 0) continue;
+    if (c.date < since || c.date >= date || c.date < habit.startDate) continue;
+    const at = new Date(c.updatedAt);
+    if (Number.isNaN(at.getTime()) || toISODate(at) !== c.date) continue;
+    samples.push({ date: c.date, minutes: at.getHours() * 60 + at.getMinutes() });
+  }
+  samples.sort((a, b) => (a.date < b.date ? 1 : -1));
+  const recent = samples.slice(0, SMART_REMINDER_MAX_SAMPLES);
+  if (recent.length < SMART_REMINDER_MIN_SAMPLES) return null;
+
+  const all = usualTimeFrom(recent.map((s) => s.minutes));
+  const weekend = recent.filter((s) => isWeekend(s.date)).map((s) => s.minutes);
+  const weekdays = recent.filter((s) => !isWeekend(s.date)).map((s) => s.minutes);
+  if (weekend.length < SMART_REMINDER_MIN_SAMPLES || weekdays.length < SMART_REMINDER_MIN_SAMPLES) return all;
+  if (Math.abs(median(weekend) - median(weekdays)) < SMART_REMINDER_SPLIT_MINUTES) return all;
+  return usualTimeFrom(isWeekend(date) ? weekend : weekdays);
+}

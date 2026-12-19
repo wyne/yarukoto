@@ -85,6 +85,7 @@ export interface HabitRow {
   order_key: number;
   archived_at: string | null;
   reminder_times: string;
+  smart_reminder: number;
   updated_at: string;
   deleted_at: string | null;
 }
@@ -296,6 +297,7 @@ export function habitFromRow(row: HabitRow): Habit {
     order: row.order_key,
     archivedAt: row.archived_at ?? undefined,
     reminderTimes: normalizeReminderTimes(reminderTimes),
+    smartReminder: !!row.smart_reminder,
     updatedAt: row.updated_at,
     deletedAt: row.deleted_at ?? undefined,
   };

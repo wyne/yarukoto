@@ -154,10 +154,10 @@ function viewPrefForFeatures(pref: ViewPref, features: readonly ServerFeature[])
   return compatible;
 }
 
-/** Reminder times stay on the device when the server has said it can't keep them. */
+/** Reminder settings stay on the device when the server has said it can't keep them. */
 function habitForFeatures(habit: Habit, features: readonly ServerFeature[]): Habit {
   if (hasServerFeature(features, 'habitReminders')) return habit;
-  const { reminderTimes: _unsupported, ...compatible } = habit;
+  const { reminderTimes: _times, smartReminder: _smart, ...compatible } = habit;
   return compatible;
 }
 

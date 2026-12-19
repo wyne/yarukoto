@@ -217,6 +217,11 @@ export interface Habit extends Synced {
    * Gated behind `habitReminders`.
    */
   reminderTimes?: string[];
+  /**
+   * Also remind a little before the time of day the habit is usually done,
+   * learned from when its check-ins were made. Gated behind `habitReminders`.
+   */
+  smartReminder?: boolean;
 }
 
 /**

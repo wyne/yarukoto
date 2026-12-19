@@ -8,6 +8,7 @@ import {
   remindsOn,
   scheduleLabel,
   shiftDate,
+  usualCheckInTime,
 } from '@yarukoto/domain/habits';
 import { fromISODate, toISODate } from './dateUtils';
 import {
@@ -88,15 +89,25 @@ export function buildHabitReminderNotificationRequests(
   const today = toISODate(now);
   const index = indexCheckIns(checkIns);
   const requests: HabitReminderNotificationRequest[] = [];
+  const checkInsOf = new Map<string, HabitCheckIn[]>();
+  for (const c of checkIns) {
+    const list = checkInsOf.get(c.habitId);
+    if (list) list.push(c);
+    else checkInsOf.set(c.habitId, [c]);
+  }
 
   for (const habit of habits) {
-    const times = normalizeReminderTimes(habit.reminderTimes);
-    if (times.length === 0 || habit.archivedAt || habit.deletedAt) continue;
+    const fixed = normalizeReminderTimes(habit.reminderTimes);
+    if ((fixed.length === 0 && !habit.smartReminder) || habit.archivedAt || habit.deletedAt) continue;
     const title = habit.name.trim() || 'Habit';
     for (let offset = 0; offset < HABIT_REMINDER_DAYS; offset++) {
       const date = shiftDate(today, offset);
       if (!remindsOn(index, habit, date)) continue;
       const body = bodyFor(index, habit, date);
+      // Learned per day, so a habit kept later at weekends is reminded later then.
+      // Until there is enough history it adds nothing, and fixed times carry on.
+      const smart = habit.smartReminder ? usualCheckInTime(checkInsOf.get(habit.id) ?? [], habit, date)?.remindAt : undefined;
+      const times = smart && !fixed.includes(smart) ? [...fixed, smart] : fixed;
       for (const time of times) {
         const fireAt = fireDate(date, time);
         if (!fireAt || fireAt.getTime() <= nowMs) continue;

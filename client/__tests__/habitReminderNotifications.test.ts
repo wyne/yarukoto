@@ -9,7 +9,7 @@ jest.mock('expo-notifications', () => ({
   AndroidImportance: { DEFAULT: 3 },
 }));
 
-import { habitCheckInId } from '@yarukoto/domain/habits';
+import { habitCheckInId, usualCheckInTime } from '@yarukoto/domain/habits';
 import { task } from '../test/fixtures';
 import {
   HABIT_REMINDER_DAYS,
@@ -115,5 +115,46 @@ describe('habit reminder notifications', () => {
     const ids = merged.map((r) => r.identifier);
     expect(ids.some((id) => id.includes('t-2'))).toBe(true);
     expect(ids.some((id) => id.includes('t-1'))).toBe(false);
+  });
+});
+
+describe('smart habit reminders', () => {
+  // Written on the day itself at a local time, the way a real tap is stamped.
+  const tapped = (date: string, hour: number, minute: number, habitId = 'h-1'): HabitCheckIn => {
+    const [y, m, d] = date.split('-').map(Number);
+    return { ...checkIn(date, 1, habitId), updatedAt: new Date(y, m - 1, d, hour, minute).toISOString() };
+  };
+  const smart = habit({ reminderTimes: [], smartReminder: true, startDate: '2026-11-01' });
+
+  test('learns the median time of same-day check-ins, and reminds half an hour before', () => {
+    const history = [
+      tapped('2026-12-10', 7, 40),
+      tapped('2026-12-11', 7, 50),
+      tapped('2026-12-14', 7, 35),
+      tapped('2026-12-15', 23, 55), // one late night moves nothing
+      tapped('2026-12-16', 7, 45),
+    ];
+    expect(usualCheckInTime(history, smart, '2026-12-17')).toEqual({ usual: '07:45', remindAt: '07:15', samples: 5 });
+  });
+
+  test('ignores check-ins filled in on a later day, and needs a few to go on', () => {
+    const backfilled = { ...checkIn('2026-12-12'), updatedAt: new Date(2026, 11, 16, 9, 0).toISOString() };
+    const history = [tapped('2026-12-10', 7, 40), tapped('2026-12-11', 7, 50), tapped('2026-12-14', 7, 35), tapped('2026-12-16', 7, 45), backfilled];
+    expect(usualCheckInTime(history, smart, '2026-12-17')).toBeNull();
+  });
+
+  test('weekends get their own time when they clearly differ', () => {
+    const weekdays = ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'].map((d) => tapped(d, 7, 0));
+    const weekends = ['2026-11-28', '2026-11-29', '2026-12-05', '2026-12-06', '2026-12-12'].map((d) => tapped(d, 10, 0));
+    const history = [...weekdays, ...weekends];
+    expect(usualCheckInTime(history, smart, '2026-12-14')?.usual).toBe('07:00'); // Monday
+    expect(usualCheckInTime(history, smart, '2026-12-19')?.usual).toBe('10:00'); // Saturday
+  });
+
+  test('schedules the learned time alongside fixed ones, and nothing before it has learned', () => {
+    const history = ['2026-12-10', '2026-12-11', '2026-12-14', '2026-12-15', '2026-12-16'].map((d) => tapped(d, 18, 10));
+    const requests = buildHabitReminderNotificationRequests([smart], history, NOW);
+    expect(requests[0].fireAt).toEqual(new Date(2026, 11, 17, 17, 40));
+    expect(buildHabitReminderNotificationRequests([smart], history.slice(0, 2), NOW)).toEqual([]);
   });
 });

@@ -500,6 +500,7 @@ export function eraseHousehold(db: Database.Database, viewer: Viewer, backupDir:
     // A habit's schedule, start and reminders say as much as its name, so they go too.
     db.prepare(
       `UPDATE habits SET name = '', color = '', schedule = '{"kind":"daily"}', per_day = 1, start_date = '1970-01-01', reminder_times = '[]',
+         smart_reminder = 0,
          order_key = 0, archived_at = NULL, updated_at = @stamp, deleted_at = @stamp, server_updated_at = @stamp`
     ).run({ stamp });
     // Check-ins are a dated record of every day kept — the id alone names the

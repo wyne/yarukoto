@@ -79,6 +79,10 @@ export default function HabitDetail({ habit, index, today, onEdit, onDeleted }: 
       : scheduleLabel(habit);
 
   const reminders = normalizeReminderTimes(habit.reminderTimes);
+  const reminderLabel = [
+    ...(reminders.length ? [`Reminds at ${reminders.map(formatTime24to12).join(', ')}`] : []),
+    ...(habit.smartReminder ? [reminders.length ? 'and before you usually do it' : 'Reminds before you usually do it'] : []),
+  ].join(' ');
 
   const remove = () =>
     confirmDestructive(`Delete "${habit.name}"?`, 'Its history goes with it. Archive it instead to keep the record.', () => {
@@ -97,7 +101,7 @@ export default function HabitDetail({ habit, index, today, onEdit, onDeleted }: 
       <Text style={styles.subtitle}>
         {scheduleLabel(habit)}
         {subtitle !== scheduleLabel(habit) ? ` · ${subtitle}` : ''}
-        {reminders.length > 0 ? ` · Reminds at ${reminders.map(formatTime24to12).join(', ')}` : ''}
+        {reminderLabel ? ` · ${reminderLabel}` : ''}
       </Text>
 
       <View style={styles.stats}>

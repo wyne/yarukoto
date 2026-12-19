@@ -429,19 +429,22 @@ function upsertHabit(db: Database.Database, habit: Habit, ownerId: string): Habi
   if (existing && existing.updated_at >= habit.updatedAt) return read();
   const startDate = isISODate(habit.startDate) ? habit.startDate : existing?.start_date;
   if (!startDate) return null;
-  // A build from before habit reminders has no `reminderTimes`, which means "not
-  // sent": it keeps the stored times rather than clearing them.
+  // A build from before habit reminders has no `reminderTimes` or
+  // `smartReminder`, which means "not sent": it keeps what is stored rather
+  // than clearing it.
   const hasReminderTimes = Object.prototype.hasOwnProperty.call(habit, 'reminderTimes');
+  const hasSmartReminder = Object.prototype.hasOwnProperty.call(habit, 'smartReminder');
   // Same silent-bind caveat as upsertList above.
   db.prepare(
     `INSERT INTO habits (id, name, color, schedule, per_day, start_date, order_key, archived_at, reminder_times,
-       updated_at, deleted_at, server_updated_at, owner_id)
+       smart_reminder, updated_at, deleted_at, server_updated_at, owner_id)
      VALUES (@id, @name, @color, @schedule, @perDay, @startDate, @order, @archivedAt, @reminderTimes,
-       @updatedAt, @deletedAt, @serverUpdatedAt, @ownerId)
+       @smartReminder, @updatedAt, @deletedAt, @serverUpdatedAt, @ownerId)
      ON CONFLICT(id) DO UPDATE SET name = excluded.name, color = excluded.color, schedule = excluded.schedule,
        per_day = excluded.per_day, start_date = excluded.start_date, order_key = excluded.order_key,
        archived_at = excluded.archived_at,
        reminder_times = CASE WHEN @hasReminderTimes THEN excluded.reminder_times ELSE habits.reminder_times END,
+       smart_reminder = CASE WHEN @hasSmartReminder THEN excluded.smart_reminder ELSE habits.smart_reminder END,
        updated_at = excluded.updated_at, deleted_at = excluded.deleted_at,
        server_updated_at = excluded.server_updated_at`
   ).run({
@@ -455,6 +458,8 @@ function upsertHabit(db: Database.Database, habit: Habit, ownerId: string): Habi
     archivedAt: habit.archivedAt ?? null,
     reminderTimes: JSON.stringify(normalizeReminderTimes(habit.reminderTimes)),
     hasReminderTimes: hasReminderTimes ? 1 : 0,
+    smartReminder: habit.smartReminder === true ? 1 : 0,
+    hasSmartReminder: hasSmartReminder ? 1 : 0,
     updatedAt: habit.updatedAt,
     deletedAt: habit.deletedAt ?? null,
     serverUpdatedAt: new Date().toISOString(),
