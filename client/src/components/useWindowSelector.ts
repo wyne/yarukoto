@@ -48,6 +48,19 @@ export function useWindowResizing(): boolean {
 }
 
 /**
+ * `value`, held at what it was while the window is being resized.
+ *
+ * For mounting something costly that nobody can see yet, so a drag across a
+ * breakpoint doesn't stop to build it.
+ */
+export function useSettled<T>(value: T): T {
+  const resizing = useWindowResizing();
+  const held = useRef(value);
+  if (!resizing) held.current = value;
+  return held.current;
+}
+
+/**
  * The window's size, followed only while `active`, and held at its last value
  * while not.
  *

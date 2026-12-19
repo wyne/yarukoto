@@ -29,6 +29,7 @@ import { DetailProvider, useDetail, useDetailPlacement } from './DetailContext';
 import { SelectionProvider, useSelectedIds } from './SelectionContext';
 import Sidebar, { SIDEBAR_COLLAPSED_WIDTH, SIDEBAR_WIDTH } from '../components/Sidebar';
 import SidebarResizer from '../components/sidebar/SidebarResizer';
+import { useSettled } from '../components/useWindowSelector';
 import { closeOpenSwipeRow, swipeRowOpen } from '../components/SwipeableRow';
 import { drawerSwipeClaimed } from './drawerSwipe';
 import SidebarDrawer from '../components/SidebarDrawer';
@@ -760,12 +761,14 @@ function NativeTabsLayout({
 }: Pick<NativeBottomTabBarProps, 'state' | 'navigation'> & { children: React.ReactNode }) {
   const styles = useStyles();
   const { wide, railOnly } = useSidebar();
+  // A second, hidden copy of the whole sidebar: built or torn down once a resize is over, not during it.
+  const drawer = useSettled(!wide || railOnly);
 
   return (
     <View style={styles.nativeNavRow}>
       {wide && <Sidebar state={state} navigation={navigation} />}
       <View style={styles.flex}>{children}</View>
-      {(!wide || railOnly) && <SidebarDrawer state={state} navigation={navigation} />}
+      {drawer && <SidebarDrawer state={state} navigation={navigation} />}
     </View>
   );
 }

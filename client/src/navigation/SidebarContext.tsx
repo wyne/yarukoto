@@ -141,8 +141,6 @@ interface SidebarWidthValue {
    * `DESKTOP_LIST_MIN_WIDTH`. The chosen width is kept for when it widens.
    */
   width: number;
-  /** The widest a drag can take it in this window. */
-  maxWidth: number;
   /** Clamped to the range. `save` is for the end of a drag, not every frame of it. */
   setWidth: (width: number, save?: boolean) => void;
   /** Back to the default width, out of the rail if it was in it. */
@@ -172,11 +170,21 @@ const CollapsedContext = createContext(false);
  */
 const SidebarWidthContext = createContext<SidebarWidthValue>({
   width: SIDEBAR_WIDTH,
-  maxWidth: SIDEBAR_WIDTH,
   setWidth: () => {},
   resetWidth: () => {},
   setRail: () => {},
 });
+
+/**
+ * The widest sidebar that still leaves the list its room. Never below the
+ * default: under `WIDE_BREAKPOINT` the window drops to the rail anyway, so a
+ * dragged width only ever gives back what it took beyond the default, and the
+ * breakpoint stays where it was before the sidebar could be resized.
+ */
+export const roomForSidebar = (windowWidth: number) =>
+  SIDEBAR_RESIZABLE
+    ? Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_WIDTH, windowWidth - DESKTOP_LIST_MIN_WIDTH))
+    : SIDEBAR_WIDTH;
 
 const clampWidth = (width: number) => Math.min(Math.max(width, SIDEBAR_MIN_WIDTH), SIDEBAR_MAX_WIDTH);
 
@@ -196,17 +204,8 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
     const stored = SIDEBAR_RESIZABLE ? loadSidebarWidth() : null;
     return stored === null ? SIDEBAR_WIDTH : clampWidth(stored);
   });
-  /**
-   * The widest sidebar that still leaves the list its room. Never below the
-   * default: under `WIDE_BREAKPOINT` the window drops to the rail anyway, so a
-   * dragged width only ever gives back what it took beyond the default, and the
-   * breakpoint stays where it was before the sidebar could be resized.
-   */
-  const roomForSidebar = useWindowSelector((window) =>
-    SIDEBAR_RESIZABLE
-      ? Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_WIDTH, window.width - DESKTOP_LIST_MIN_WIDTH))
-      : SIDEBAR_WIDTH
-  );
+  // The width as drawn, not the room there is for it: that changes on every pixel of a resize.
+  const pinnedWidth = useWindowSelector((window) => Math.min(chosenWidth, roomForSidebar(window.width)));
   const [serverOpen, setServerOpen] = useState(false);
   const [serverPairCode, setServerPairCode] = useState<string | null>(null);
   const [navSheet, setNavSheet] = useState<NavSheet | null>(null);
@@ -287,13 +286,12 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
 
   const widthValue = useMemo<SidebarWidthValue>(
     () => ({
-      width: Math.min(chosenWidth, roomForSidebar),
-      maxWidth: roomForSidebar,
+      width: pinnedWidth,
       setWidth,
       resetWidth,
       setRail,
     }),
-    [chosenWidth, roomForSidebar, setWidth, resetWidth, setRail]
+    [pinnedWidth, setWidth, resetWidth, setRail]
   );
 
   const value = useMemo<SidebarValue>(
@@ -353,6 +351,25 @@ export function useDrawerState(): DrawerStateValue {
 /** Whether the pinned sidebar is a rail. Read only where that changes what is drawn. */
 export function useSidebarCollapsed(): boolean {
   return useContext(CollapsedContext);
+}
+
+/**
+ * Something derived from the width a screen has beside the pinned sidebar.
+ *
+ * Worked out from the window rather than read back from `onLayout`, which
+ * answers only after the frame it measured is already on screen. The sidebar
+ * collapsing and a screen refitting itself to the room that leaves would then
+ * be two or three visible steps; from here they are one render.
+ *
+ * As with `useWindowSelector`, return a primitive: the caller re-renders only
+ * when it changes.
+ */
+export function useScreenWidthSelector<T>(select: (width: number) => T): T {
+  const { wide } = useSidebar();
+  const collapsed = useSidebarCollapsed();
+  const { width } = useSidebarWidth();
+  const sidebar = !wide ? 0 : collapsed ? SIDEBAR_COLLAPSED_WIDTH : width;
+  return useWindowSelector((window) => select(window.width - sidebar));
 }
 
 /** The pinned sidebar's width, and the means to drag it. See `SidebarWidthValue`. */

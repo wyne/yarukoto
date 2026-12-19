@@ -60,7 +60,7 @@ import ShortcutHint, { HINT_ON_ICON_CORNER } from './ShortcutHint';
 import { NavRow, flattenTree, parentOf, resolveDrop } from './sidebar/navTree';
 import { loadCollapsedFolders, saveCollapsedFolders } from '../data/storage';
 import SyncIndicator from './SyncIndicator';
-import { useWindowSelector } from './useWindowSelector';
+import { useWindowSizeWhile } from './useWindowSelector';
 import {
   IconCalendar,
   IconChevronDown,
@@ -210,6 +210,8 @@ const Sidebar = React.memo(function Sidebar({ state, navigation, onNavigate }: P
     []
   );
   const [menuTarget, setMenuTarget] = useState<NavMenuTarget | null>(null);
+  // Only the open menu is placed by it; followed always, it redrew the whole nav on every frame of a resize.
+  const { height: winHeight } = useWindowSizeWhile(menuTarget !== null);
   const [menuAt, setMenuAt] = useState<PopoverAnchor | null>(null);
   /**
    * Where the touch that armed the current drag went down, in window
@@ -262,7 +264,6 @@ const Sidebar = React.memo(function Sidebar({ state, navigation, onNavigate }: P
   // The drawer keeps the default width: it is sized for the panel that slides, not dragged.
   const fullWidth = wide && !inDrawer ? pinnedWidth : SIDEBAR_WIDTH;
   const insets = useSafeAreaInsets();
-  const winHeight = useWindowSelector((window) => window.height);
   const { state: data, reorderList, reorderFolder, supportsFeature, serverName } = useTasks();
   const rows = useMemo(
     () => flattenTree(data.folders, data.lists, { collapsed: collapsedFolders }),

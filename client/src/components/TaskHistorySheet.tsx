@@ -10,7 +10,7 @@ import { useColors } from '../theme/ThemeContext';
 import { createApi } from '../data/api';
 import { useTasks } from '../data/TaskContext';
 import { ActivityItem, dayKey, dayLabel, summarize, timeLabel } from '../data/activityItems';
-import { useWindowSelector } from './useWindowSelector';
+import { useWindowSizeWhile } from './useWindowSelector';
 
 /** How much of the window the history may take before it scrolls instead. */
 const MAX_HEIGHT_RATIO = 0.7;
@@ -38,7 +38,7 @@ export default function TaskHistorySheet({ visible, onClose, taskId, anchor }: P
   const colors = useColors();
   const { state } = useTasks();
   const desktop = useDesktopPresentation();
-  const height = useWindowSelector((window) => window.height);
+  const { height } = useWindowSizeWhile(visible);
   const maxHeight = Math.round(height * MAX_HEIGHT_RATIO);
   // A popover is slid to wherever it fits whole, so its body only has to keep
   // the panel inside the window; past that it scrolls.
