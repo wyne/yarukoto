@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 import Pressable from './HoverPressable';
+import SidebarCranes from './sidebar/SidebarCranes';
 import Animated, {
   useAnimatedRef,
   useAnimatedStyle,
@@ -807,7 +808,7 @@ const Sidebar = React.memo(function Sidebar({ state, navigation, onNavigate }: P
         <Animated.ScrollView
           ref={scrollRef}
           style={styles.scrollArea}
-          contentContainerStyle={styles.scroll}
+          contentContainerStyle={[styles.scroll, collapsed && styles.scrollCollapsed]}
           showsVerticalScrollIndicator={false}
         >
           {VIEWS.map(({ route, label, Icon, command }) => {
@@ -999,6 +1000,7 @@ const Sidebar = React.memo(function Sidebar({ state, navigation, onNavigate }: P
               })}
             </View>
           )}
+          {!collapsed && <SidebarCranes inset={SCROLL_INSET} scroll={scrollOffset} />}
         </Animated.ScrollView>
 
         <Pressable
@@ -1443,11 +1445,11 @@ const useStyles = makeStyles((c) => ({
   },
   scroll: {
     paddingHorizontal: SCROLL_INSET,
-    paddingBottom: 14,
     // The scroller is already flex:1; this is the content filling it, so the
     // space under the last tag belongs to the list and can be dragged on.
     flexGrow: 1,
   },
+  scrollCollapsed: { paddingBottom: 14 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
