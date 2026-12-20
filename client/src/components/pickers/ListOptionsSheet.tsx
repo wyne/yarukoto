@@ -10,7 +10,9 @@ import { ownsList, useTasks } from '../../data/TaskContext';
 import { memberName } from '../../data/household';
 import { ListDef } from '../../data/types';
 import { confirmDestructive } from '../../data/confirm';
-import { IconCheckBig } from '../../icons/Icons';
+import { paperFor } from '../../theme/papers';
+import { MINCHO } from '../../theme/typography';
+import PaperChip from '../washi/PaperChip';
 
 interface Props {
   /** The list being edited; null closes the sheet. */
@@ -31,6 +33,7 @@ export default function ListOptionsSheet({ list, onClose }: Props) {
 
   if (!list) return <Sheet visible={false} onClose={onClose} title="List" children={null} />;
 
+  const paper = paperFor(list.color);
   const owned = ownsList(list, household);
   const ownerName = owned ? null : memberName(household, list.ownerId);
   const taskCount = state.tasks.filter((t) => t.listId === list.id && !t.deletedAt).length;
@@ -70,22 +73,27 @@ export default function ListOptionsSheet({ list, onClose }: Props) {
         returnKeyType="done"
       />
 
-      <Text style={styles.label}>Colour</Text>
-      <View style={styles.swatches}>
-        {LIST_COLORS.map((color) => {
-          const active = list.color === color;
-          return (
-            <Pressable
-              key={color}
-              onPress={() => setListColor(list.id, color)}
-              style={[styles.swatch, { backgroundColor: color }, active && styles.swatchActive]}
-              accessibilityLabel={`Set colour ${color}`}
-            >
-              {active && <IconCheckBig size={16} color="#fff" strokeWidth={2.6} />}
-            </Pressable>
-          );
-        })}
+      <Text style={styles.label}>Paper</Text>
+      <View style={styles.swatches} accessibilityRole="radiogroup" accessibilityLabel="Paper">
+        {LIST_COLORS.map((color) => (
+          <PaperChip
+            key={color}
+            color={color}
+            size={44}
+            active={list.color === color}
+            onPress={() => setListColor(list.id, color)}
+          />
+        ))}
       </View>
+      {paper && (
+        <View style={styles.paperLine}>
+          <Text style={[styles.paperKanji, { color: list.color }]}>{paper.kanji}</Text>
+          <Text style={styles.paperName}>
+            {paper.name} · {paper.meaning}
+            <Text style={styles.paperWish}>{'  '}{paper.wish}</Text>
+          </Text>
+        </View>
+      )}
 
       {household && (
         <>
@@ -157,16 +165,26 @@ const useStyles = makeStyles((c) => ({
     flexWrap: 'wrap',
     gap: 12,
   },
-  swatch: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
+  paperLine: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 10,
+    marginTop: 12,
   },
-  swatchActive: {
-    borderWidth: 2,
-    borderColor: c.textPrimary,
+  paperKanji: {
+    fontFamily: MINCHO,
+    fontSize: 18,
+    fontWeight: '600',
+  },
+  paperName: {
+    flexShrink: 1,
+    fontFamily: fonts.sansMedium,
+    fontSize: 14,
+    color: c.textPrimary,
+  },
+  paperWish: {
+    fontFamily: fonts.sansRegular,
+    color: c.textSecondary,
   },
   shareRow: {
     flexDirection: 'row',

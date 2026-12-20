@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 // Font family names as registered by useFonts() in App.tsx.
 export const fonts = {
   sansRegular: 'IBMPlexSans_400Regular',
@@ -7,6 +9,17 @@ export const fonts = {
   monoRegular: 'IBMPlexMono_400Regular',
   monoMedium: 'IBMPlexMono_500Medium',
 } as const;
+
+/**
+ * A Japanese serif for the few words of Japanese the app shows, such as a solar
+ * term or a list's paper. The system's own, so nothing is bundled for a
+ * handful of characters.
+ */
+export const MINCHO = Platform.select({
+  ios: 'Hiragino Mincho ProN',
+  android: 'serif',
+  default: '"Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif',
+});
 
 export const fontMap = {
   IBMPlexSans_400Regular: require('@expo-google-fonts/ibm-plex-sans/400Regular/IBMPlexSans_400Regular.ttf'),

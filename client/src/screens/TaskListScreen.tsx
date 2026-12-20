@@ -1,5 +1,5 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, Text, View } from 'react-native';
+import { LayoutChangeEvent, Platform, Pressable, Text, View } from 'react-native';
 import MenuView, { type MenuAction } from '../components/NativeMenu';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { makeStyles } from '../theme/styles';
@@ -17,6 +17,8 @@ import {
 import { TODAY_DAYS_OPTIONS, TodayDays, loadTodayDays, saveTodayDays } from '../data/storage';
 import { formatDueShort, isSameDay, toISODate } from '../data/dateUtils';
 import ClearSky from '../components/clearSky/ClearSky';
+import ListPaper, { PAPER_FADE } from '../components/washi/ListPaper';
+import { paperFor } from '../theme/papers';
 import { QuickAddDefaults } from '../data/TaskContext';
 import { hapticSelect } from '../data/haptics';
 import { useSyncRefresh } from '../data/useSyncRefresh';
@@ -209,6 +211,12 @@ const TaskListBody = memo(
       setDaysMenuOpen(true);
     });
   };
+  /** Where the header ends, measured from the top of the screen: how far down a list's paper reaches. */
+  const [headerBottom, setHeaderBottom] = useState(0);
+  const onHeaderLayout = useCallback((e: LayoutChangeEvent) => {
+    const { y, height } = e.nativeEvent.layout;
+    setHeaderBottom(Math.round(y + height));
+  }, []);
   const [optionsOpen, setOptionsOpen] = useState(false);
   // Measured on press rather than on layout: the title's count can change width,
   // so a stale rect would tether the popover to where the button used to be.
@@ -1259,8 +1267,14 @@ const TaskListBody = memo(
     </MenuView>
   );
 
+  // A list's own screen is laid on its paper. Selecting tasks takes the paper
+  // away, since the header then holds the selection's controls instead.
+  const paperColor = filter?.type === 'list' && !selectionMode ? listsById.get(filter.value)?.color : undefined;
+  const onPaper = !!paperFor(paperColor);
+
   return (
     <View style={[styles.screen, { paddingTop: insets.top + 6 }]}>
+      {onPaper && <ListPaper color={paperColor!} height={headerBottom + PAPER_FADE} />}
       {selectionMode ? (
         <View style={[styles.selectHeader, wide && styles.paneWide]}>
           <GlassTextButton
@@ -1275,7 +1289,10 @@ const TaskListBody = memo(
           </GlassTextButton>
         </View>
       ) : (
-        <View style={[styles.header, wide && styles.paneWide]}>
+        <View
+          style={[styles.header, onPaper && styles.headerOnPaper, wide && styles.paneWide]}
+          onLayout={onHeaderLayout}
+        >
           {!wide && (
             <GlassIconButton onPress={openDrawer} label="Menu" shortcut="toggleSidebar">
               <IconMenu />
@@ -1520,6 +1537,10 @@ const useStyles = makeStyles((c) => ({
     // under its button and so leaves the header's bounds; without this the
     // field, being a later sibling, paints straight over it.
     zIndex: 1,
+  },
+  // More of the paper above the title, so it reads as a sheet rather than a stripe.
+  headerOnPaper: {
+    paddingTop: DESKTOP_UI ? 26 : 14,
   },
   titleRow: {
     flex: 1,

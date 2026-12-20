@@ -1,12 +1,11 @@
 import React from 'react';
-import { Pressable } from 'react-native';
 import Popover, { PopoverAnchor } from './Popover';
 import { ChipRow, MenuDivider, MenuRow, SectionLabel } from './menu/MenuItems';
 import { LIST_COLORS } from '../theme/colors';
-import { makeStyles } from '../theme/styles';
 import { ownsList, useTasks } from '../data/TaskContext';
 import { confirmDestructive } from '../data/confirm';
-import { IconCheckBig, IconLock, IconNote, IconPeople, IconPlus, IconTrash } from '../icons/Icons';
+import PaperChip from './washi/PaperChip';
+import { IconLock, IconNote, IconPeople, IconPlus, IconTrash } from '../icons/Icons';
 
 /**
  * Whichever kind of nav row was held, by id rather than by value.
@@ -52,7 +51,6 @@ interface Props {
  * related reason that a Modal cannot nest inside one either.
  */
 export default function NavContextMenu({ target, at, onClose, onRename, onNewList, inline, bounds }: Props) {
-  const styles = useStyles();
   const { state, household, setListColor, setListShared, deleteList, deleteFolder } = useTasks();
   if (!target) return null;
 
@@ -112,21 +110,11 @@ export default function NavContextMenu({ target, at, onClose, onRename, onNewLis
 
   return (
     <Popover visible={!!at} onClose={onClose} anchor={at} align="start" width={252} inline={inline} bounds={bounds}>
-      <SectionLabel>Colour</SectionLabel>
+      <SectionLabel>Paper</SectionLabel>
       <ChipRow>
-        {LIST_COLORS.map((color) => {
-          const active = list.color === color;
-          return (
-            <Pressable
-              key={color}
-              onPress={() => setListColor(list.id, color)}
-              style={[styles.swatch, { backgroundColor: color }, active && styles.swatchActive]}
-              accessibilityLabel={`Set colour ${color}`}
-            >
-              {active && <IconCheckBig size={13} color="#fff" strokeWidth={2.6} />}
-            </Pressable>
-          );
-        })}
+        {LIST_COLORS.map((color) => (
+          <PaperChip key={color} color={color} size={26} active={list.color === color} onPress={() => setListColor(list.id, color)} />
+        ))}
       </ChipRow>
 
       {/* No "move to folder" item: dragging the row does that, in both
@@ -150,21 +138,3 @@ export default function NavContextMenu({ target, at, onClose, onRename, onNewLis
     </Popover>
   );
 }
-
-/**
- * Swatches rather than chips: a colour needs no label, and at 26pt eight of them
- * fit two rows inside the drawer's width without the panel having to scroll.
- */
-const useStyles = makeStyles((c) => ({
-  swatch: {
-    width: 26,
-    height: 26,
-    borderRadius: 7,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-  },
-  swatchActive: {
-    borderWidth: 2,
-    borderColor: c.textPrimary,
-  },
-}));

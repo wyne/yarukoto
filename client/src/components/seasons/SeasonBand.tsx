@@ -8,7 +8,7 @@ import Svg, { Path } from 'react-native-svg';
 import { dayRangeLabel, toISODate } from '../../data/dateUtils';
 import { DESKTOP_UI } from '../../data/platform';
 import { makeStyles } from '../../theme/styles';
-import { fonts } from '../../theme/typography';
+import { MINCHO, fonts } from '../../theme/typography';
 import { useScheme } from '../../theme/ThemeContext';
 import { ART_H, ART_W, Mote, Scene, sceneFor } from './seasonScenes';
 import { solarTermFor } from './solarTerms';
@@ -24,12 +24,6 @@ const STEPS = (CYCLE_MS / 1000) * 30;
 const TAU = Math.PI * 2;
 /** Where the drawing starts: under the header row's buttons. */
 const ART_TOP = DESKTOP_UI ? 34 : 40;
-
-const MINCHO = Platform.select({
-  ios: 'Hiragino Mincho ProN',
-  android: 'serif',
-  default: '"Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif',
-});
 
 /** The most of the header's width the drawing takes, so it stays off the title. */
 const ART_SHARE = 0.55;
