@@ -360,7 +360,11 @@ export default function HabitsScreen() {
           index={index}
           today={today}
           celebrate={gallery === 'celebration'}
-          onClose={() => setGallery(null)}
+          onClose={() => {
+            // The detail pane may have become a modal while the reveal was open.
+            if (!paneBeside && gallery === 'celebration') setSelectedId(null);
+            setGallery(null);
+          }}
         />
       )}
       <HabitEditor target={editor} onClose={() => setEditor(null)} onCreated={(id) => paneBeside && setSelectedId(id)} />

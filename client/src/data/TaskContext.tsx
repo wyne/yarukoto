@@ -878,9 +878,9 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
   }, [household]);
   const ding = useAudioPlayer(require('../../assets/sounds/ding.wav'));
 
-  // A completion ding should sound even with the phone in silent mode.
+  // Task, habit and crane sounds share the system silent-mode setting.
   useEffect(() => {
-    setAudioModeAsync({ playsInSilentMode: true });
+    setAudioModeAsync({ playsInSilentMode: false });
   }, []);
 
   // Ids changed locally since the last successful push. A ref, not state: it's
