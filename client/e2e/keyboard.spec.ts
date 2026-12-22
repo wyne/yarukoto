@@ -531,11 +531,17 @@ test('a sync leaves the list where the wheel scrolled it, away from the cursor',
     const added = task(60, `Synced from elsewhere ${stamp}`);
     const pushed = await request.post('/api/v1/sync', { headers, data: { tasks: [added] } });
     expect(pushed.ok()).toBe(true);
-    await expect(row(added.title)).toBeAttached({ timeout: 20000 });
+    // A taller list header can put the last row outside the virtualized window.
+    // The list count reflects the pull even when that row hasn't mounted yet.
+    const count = page.getByLabel(list.name, { exact: true }).getByText(String(tasks.length + 1), { exact: true });
+    await expect(count).toBeAttached({ timeout: 20000 });
     // Given a moment to scroll, if anything were going to.
     await page.waitForTimeout(500);
     expect(await scrolled()).toBe(before);
     await expect(first).not.toBeInViewport();
+    await page.mouse.wheel(0, 2400);
+    await row(added.title).scrollIntoViewIfNeeded();
+    await expect(row(added.title)).toBeInViewport();
   } finally {
     await trashList(request, list.id);
   }

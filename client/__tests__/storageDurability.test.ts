@@ -66,12 +66,16 @@ describe('primitive settings', () => {
     const storage = await fresh({
       'yarukoto.accent': '#not-in-the-palette',
       'yarukoto.scheme': 'sepia',
+      'yarukoto.listPaperLayout': 'unknown',
     });
     expect(storage.loadAccent()).toBe(DEFAULT_ACCENT);
     expect(storage.loadScheme()).toBe('system');
+    expect(storage.loadListPaperLayout()).toBe('header');
 
     storage.saveAccent('#1E7A3C');
     storage.saveScheme('dark');
+    storage.saveListPaperLayout('cover');
+    expect(storage.loadListPaperLayout()).toBe('cover');
     expect(storage.loadAccent()).toBe('#1E7A3C');
     expect(storage.loadScheme()).toBe('dark');
   });

@@ -57,6 +57,7 @@ const FOLDERS_KEY = 'yarukoto.collapsedFolders';
 const SERVER_SNAPSHOT_KEY = 'yarukoto.serverSnapshot';
 const DIRTY_IDS_KEY = 'yarukoto.dirtyIds';
 const BROWSE_KEY = 'yarukoto.browseCriteria';
+const LIST_PAPER_LAYOUT_KEY = 'yarukoto.listPaperLayout';
 const SCHEME_KEY = 'yarukoto.scheme';
 const FIRST_TAB_VIEW_KEY = 'yarukoto.firstTabViews';
 const SNOOZES_KEY = 'yarukoto.snoozedReminders';
@@ -80,6 +81,7 @@ const ALL_KEYS = [
   DIRTY_IDS_KEY,
   BROWSE_KEY,
   SCHEME_KEY,
+  LIST_PAPER_LAYOUT_KEY,
   FIRST_TAB_VIEW_KEY,
   SNOOZES_KEY,
   SIDEBAR_RAIL_KEY,
@@ -282,6 +284,16 @@ export function loadCraneSound(): boolean {
 export function saveCraneSound(enabled: boolean): void {
   if (enabled) write(CRANE_SOUND_KEY, '1');
   else remove(CRANE_SOUND_KEY);
+}
+
+export type ListPaperLayout = 'header' | 'cover';
+
+export function loadListPaperLayout(): ListPaperLayout {
+  return read(LIST_PAPER_LAYOUT_KEY) === 'cover' ? 'cover' : 'header';
+}
+
+export function saveListPaperLayout(layout: ListPaperLayout): void {
+  write(LIST_PAPER_LAYOUT_KEY, layout);
 }
 
 const SCHEME_PREFS: SchemePref[] = ['system', 'light', 'dark'];

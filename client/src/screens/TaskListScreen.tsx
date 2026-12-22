@@ -57,6 +57,7 @@ import { showAddedNotice } from '../navigation/addedNotice';
 import { taskHome } from '../navigation/showTask';
 import { type ListStop, cardStop, columnJump, columnStep, groupStop, listStops, rangeBetween, stepCursor, stepStop } from '../data/listCursor';
 import TaskRow from '../components/TaskRow';
+import { ListPaperFrame, ListPaperHeader } from '../components/ListPaperLayout';
 import ListKeys from '../components/ListKeys';
 import {
   focusNextPane,
@@ -152,6 +153,7 @@ const TaskListBody = memo(
     clearArrangement,
     deleteTasks,
     bulkUpdate,
+    setListColor,
     getViewOptions,
     setViewOptions,
     supportsFeature,
@@ -1259,133 +1261,148 @@ const TaskListBody = memo(
     </MenuView>
   );
 
+  const list = filter?.type === 'list' ? listsById.get(filter.value) : undefined;
+  const menu = !wide && (
+    <GlassIconButton onPress={openDrawer} label="Menu" shortcut="toggleSidebar">
+      <IconMenu />
+    </GlassIconButton>
+  );
+  const actions = DESKTOP_UI ? (
+    // Group & sort was the menu's only entry on the desktop, so the
+    // button opens it directly rather than through a menu of one.
+    <Tooltip label="View options">
+      <GlassIconButton ref={headerMenuBtn} onPress={openHeaderMenu} label="View options">
+        <IconViewOptions size={FINE_POINTER ? 17 : 22} color={customised ? accent : undefined} />
+      </GlassIconButton>
+    </Tooltip>
+  ) : (
+    <MenuView
+      actions={headerActions}
+      onPressAction={({ nativeEvent }) => {
+        if (nativeEvent.event === 'options') setOptionsOpen(true);
+        if (nativeEvent.event === 'select') enterSelectionMode();
+      }}
+    >
+      <GlassIconMenuLabel label="More actions">
+        <IconDotsHorizontal size={FINE_POINTER ? 17 : 22} />
+      </GlassIconMenuLabel>
+    </MenuView>
+  );
+
   return (
-    <View style={[styles.screen, { paddingTop: insets.top + 6 }]}>
-      {selectionMode ? (
-        <View style={[styles.selectHeader, wide && styles.paneWide]}>
-          <GlassTextButton
-            onPress={() => setSelectedIds(allSelected ? [] : active.map((t) => t.id))}
-            label={allSelected ? 'Deselect all tasks' : 'Select all tasks'}
-          >
-            <Text style={[styles.headerAction, { color: accent }]}>{allSelected ? 'None' : 'All'}</Text>
-          </GlassTextButton>
-          <Text style={styles.selectedCount}>{selectedIds.length} selected</Text>
-          <GlassTextButton onPress={exitSelection} label="Cancel selection">
-            <Text style={[styles.headerAction, { color: accent }]}>Cancel</Text>
-          </GlassTextButton>
-        </View>
-      ) : (
-        <View style={[styles.header, wide && styles.paneWide]}>
-          {!wide && (
-            <GlassIconButton onPress={openDrawer} label="Menu" shortcut="toggleSidebar">
-              <IconMenu />
-            </GlassIconButton>
-          )}
-          <View style={styles.titleRow}>
-            {mode === 'today' && !filter ? (
-              daysControl
-            ) : (
-              <Text style={styles.title} numberOfLines={1}>
-                {filter ? filter.label : TITLES[mode]}
-              </Text>
-            )}
-            <Text style={styles.count}>{active.length}</Text>
-          </View>
-          {DESKTOP_UI ? (
-            // Group & sort was the menu's only entry on the desktop, so the
-            // button opens it directly rather than through a menu of one.
-            <Tooltip label="View options">
-              <GlassIconButton ref={headerMenuBtn} onPress={openHeaderMenu} label="View options">
-                <IconViewOptions size={FINE_POINTER ? 17 : 22} color={customised ? accent : undefined} />
-              </GlassIconButton>
-            </Tooltip>
-          ) : (
-            <MenuView
-              actions={headerActions}
-              onPressAction={({ nativeEvent }) => {
-                if (nativeEvent.event === 'options') setOptionsOpen(true);
-                if (nativeEvent.event === 'select') enterSelectionMode();
-              }}
+    <>
+      <ListPaperFrame list={selectionMode ? undefined : list}>
+        {selectionMode ? (
+          <View style={[styles.selectHeader, wide && styles.paneWide]}>
+            <GlassTextButton
+              onPress={() => setSelectedIds(allSelected ? [] : active.map((t) => t.id))}
+              label={allSelected ? 'Deselect all tasks' : 'Select all tasks'}
             >
-              <GlassIconMenuLabel label="More actions">
-                <IconDotsHorizontal size={FINE_POINTER ? 17 : 22} />
-              </GlassIconMenuLabel>
-            </MenuView>
-          )}
-        </View>
-      )}
-
-      {/* Outside the ScrollView so it stays put instead of scrolling away. */}
-      {DESKTOP_UI && !selectionMode && canQuickAdd && (
-        <View style={[styles.quickAddBand, wide && styles.paneWide]}>
-          <QuickAddBar
-            defaults={quickAddDefaults}
-            onAdded={onAdded}
-            contextLabel={quickAddLabel}
-          />
-        </View>
-      )}
-
-      <ListKeys focusKey={keyFocus}>
-        {board ? (
-          <BoardView
-            columns={columns}
-            isColumnFolded={isColumnFolded}
-            toggleColumn={toggleColumn}
-            renderCard={renderVirtualRow}
-            cardMark={rowMark}
-            movingIdsFor={movingIdsFor}
-            accepts={accepts}
-            acceptsDrop={acceptsDrop}
-            onReorder={handleReorder}
-            onAdd={addInColumn}
-            dragEnabled={canReorder}
-            active={focused}
-            revealTaskId={cursor}
-            revealGroupKey={stops[stopAt]?.groupKey ?? null}
-            cursorColumn={onFoldStop ? foldStop : null}
-            emptyText="Nothing here. Nice work."
-            bottomInset={FLOATING_TAB_BAR && !wide ? bottomChrome : DESKTOP_UI ? 0 : 96}
-            refreshControl={refreshControl}
-            onPickColumn={pickColumn}
-            onNarrowChange={setBoardNarrow}
+              <Text style={[styles.headerAction, { color: accent }]}>{allSelected ? 'None' : 'All'}</Text>
+            </GlassTextButton>
+            <Text style={styles.selectedCount}>{selectedIds.length} selected</Text>
+            <GlassTextButton onPress={exitSelection} label="Cancel selection">
+              <Text style={[styles.headerAction, { color: accent }]}>Cancel</Text>
+            </GlassTextButton>
+          </View>
+        ) : list ? (
+          <ListPaperHeader
+            key={list.id}
+            list={list}
+            count={active.length}
+            menu={menu}
+            actions={actions}
+            onSelect={(color) => setListColor(list.id, color)}
           />
         ) : (
-        <VirtualTaskList
-          ref={listRef}
-          groups={groups}
-          grouped={grouped}
-          completed={completed}
-          isGroupCollapsed={sections.isGroupCollapsed}
-          toggleGroup={sections.toggleGroup}
-          completedCollapsed={sections.completedCollapsed}
-          toggleCompleted={sections.toggleCompleted}
-          emptyText="Nothing here. Nice work."
-          emptyContent={clearSky}
-          dragEnabled={canReorder}
-          animateLayout={!switchingView}
-          renderRow={renderVirtualRow}
-          renderDivider={renderVirtualDivider}
-          rowMark={rowMark}
-          onReorder={handleReorder}
-          acceptsDrop={acceptsDrop}
-          dragCount={DESKTOP_UI ? virtualDragCount : undefined}
-          refreshControl={refreshControl}
-          onScrollBeginDrag={closeOpenSwipeRow}
-          revealTaskId={cursor}
-          cursorGroup={onFoldStop ? foldStop : null}
-          cursorMuted={!listHasKeyboard}
-          handleRef={listHandle}
-          onCursorScrolledOff={moveToStop}
-          contentContainerStyle={[
-            styles.listContent,
-            !DESKTOP_UI && styles.scrollContentFab,
-            FLOATING_TAB_BAR && !wide && { paddingBottom: bottomChrome },
-            wide && styles.paneWide,
-          ]}
-        />
+          <View style={[styles.header, wide && styles.paneWide]}>
+            {menu}
+            <View style={styles.titleRow}>
+              {mode === 'today' && !filter ? (
+                daysControl
+              ) : (
+                <Text style={styles.title} numberOfLines={1}>
+                  {filter ? filter.label : TITLES[mode]}
+                </Text>
+              )}
+              <Text style={styles.count}>{active.length}</Text>
+            </View>
+            {actions}
+          </View>
         )}
-      </ListKeys>
+
+        {/* Outside the ScrollView so it stays put instead of scrolling away. */}
+        {DESKTOP_UI && !selectionMode && canQuickAdd && (
+          <View style={[styles.quickAddBand, wide && styles.paneWide]}>
+            <QuickAddBar
+              defaults={quickAddDefaults}
+              onAdded={onAdded}
+              contextLabel={quickAddLabel}
+            />
+          </View>
+        )}
+
+        <ListKeys focusKey={keyFocus}>
+          {board ? (
+            <BoardView
+              columns={columns}
+              isColumnFolded={isColumnFolded}
+              toggleColumn={toggleColumn}
+              renderCard={renderVirtualRow}
+              cardMark={rowMark}
+              movingIdsFor={movingIdsFor}
+              accepts={accepts}
+              acceptsDrop={acceptsDrop}
+              onReorder={handleReorder}
+              onAdd={addInColumn}
+              dragEnabled={canReorder}
+              active={focused}
+              revealTaskId={cursor}
+              revealGroupKey={stops[stopAt]?.groupKey ?? null}
+              cursorColumn={onFoldStop ? foldStop : null}
+              emptyText="Nothing here. Nice work."
+              bottomInset={FLOATING_TAB_BAR && !wide ? bottomChrome : DESKTOP_UI ? 0 : 96}
+              refreshControl={refreshControl}
+              onPickColumn={pickColumn}
+              onNarrowChange={setBoardNarrow}
+            />
+          ) : (
+          <VirtualTaskList
+            ref={listRef}
+            groups={groups}
+            grouped={grouped}
+            completed={completed}
+            isGroupCollapsed={sections.isGroupCollapsed}
+            toggleGroup={sections.toggleGroup}
+            completedCollapsed={sections.completedCollapsed}
+            toggleCompleted={sections.toggleCompleted}
+            emptyText="Nothing here. Nice work."
+            emptyContent={clearSky}
+            dragEnabled={canReorder}
+            animateLayout={!switchingView}
+            renderRow={renderVirtualRow}
+            renderDivider={renderVirtualDivider}
+            rowMark={rowMark}
+            onReorder={handleReorder}
+            acceptsDrop={acceptsDrop}
+            dragCount={DESKTOP_UI ? virtualDragCount : undefined}
+            refreshControl={refreshControl}
+            onScrollBeginDrag={closeOpenSwipeRow}
+            revealTaskId={cursor}
+            cursorGroup={onFoldStop ? foldStop : null}
+            cursorMuted={!listHasKeyboard}
+            handleRef={listHandle}
+            onCursorScrolledOff={moveToStop}
+            contentContainerStyle={[
+              styles.listContent,
+              !DESKTOP_UI && styles.scrollContentFab,
+              FLOATING_TAB_BAR && !wide && { paddingBottom: bottomChrome },
+              wide && styles.paneWide,
+            ]}
+          />
+          )}
+        </ListKeys>
+      </ListPaperFrame>
 
       {!DESKTOP_UI && canQuickAdd && (
         <AddTaskFab
@@ -1493,7 +1510,7 @@ const TaskListBody = memo(
         }}
       />
       )}
-    </View>
+    </>
   );
   },
   // Held still while behind another screen; coming to the front is itself a
@@ -1506,10 +1523,6 @@ const TaskListBody = memo(
 );
 
 const useStyles = makeStyles((c) => ({
-  screen: {
-    flex: 1,
-    backgroundColor: c.screenBg,
-  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',

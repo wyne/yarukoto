@@ -1,12 +1,10 @@
 import React from 'react';
-import { Pressable } from 'react-native';
+import { PaperChoices } from './ListPaper';
 import Popover, { PopoverAnchor } from './Popover';
-import { ChipRow, MenuDivider, MenuRow, SectionLabel } from './menu/MenuItems';
-import { LIST_COLORS } from '../theme/colors';
-import { makeStyles } from '../theme/styles';
+import { MenuDivider, MenuRow, SectionLabel } from './menu/MenuItems';
 import { ownsList, useTasks } from '../data/TaskContext';
 import { confirmDestructive } from '../data/confirm';
-import { IconCheckBig, IconLock, IconNote, IconPeople, IconPlus, IconTrash } from '../icons/Icons';
+import { IconLock, IconNote, IconPeople, IconPlus, IconTrash } from '../icons/Icons';
 
 /**
  * Whichever kind of nav row was held, by id rather than by value.
@@ -52,7 +50,6 @@ interface Props {
  * related reason that a Modal cannot nest inside one either.
  */
 export default function NavContextMenu({ target, at, onClose, onRename, onNewList, inline, bounds }: Props) {
-  const styles = useStyles();
   const { state, household, setListColor, setListShared, deleteList, deleteFolder } = useTasks();
   if (!target) return null;
 
@@ -64,8 +61,7 @@ export default function NavContextMenu({ target, at, onClose, onRename, onNewLis
   if (!folder && !list) return null;
 
 
-  // Every choice closes the menu: these are one-shot edits, and leaving the
-  // panel up over a row that has just moved would be disorienting.
+  // Keep the paper picker open for previews. Other actions dismiss the menu.
   const run = (fn: () => void) => () => {
     fn();
     onClose();
@@ -111,23 +107,10 @@ export default function NavContextMenu({ target, at, onClose, onRename, onNewLis
   };
 
   return (
-    <Popover visible={!!at} onClose={onClose} anchor={at} align="start" width={252} inline={inline} bounds={bounds}>
-      <SectionLabel>Colour</SectionLabel>
-      <ChipRow>
-        {LIST_COLORS.map((color) => {
-          const active = list.color === color;
-          return (
-            <Pressable
-              key={color}
-              onPress={() => setListColor(list.id, color)}
-              style={[styles.swatch, { backgroundColor: color }, active && styles.swatchActive]}
-              accessibilityLabel={`Set colour ${color}`}
-            >
-              {active && <IconCheckBig size={13} color="#fff" strokeWidth={2.6} />}
-            </Pressable>
-          );
-        })}
-      </ChipRow>
+    <Popover visible={!!at} onClose={onClose} anchor={at} align="start" width={308} inline={inline} bounds={bounds}>
+      <SectionLabel>Washi paper</SectionLabel>
+      <PaperChoices color={list.color} onSelect={(color) => setListColor(list.id, color)} />
+      <MenuDivider />
 
       {/* No "move to folder" item: dragging the row does that, in both
           directions and to the root as well, which a picker could not express
@@ -150,21 +133,3 @@ export default function NavContextMenu({ target, at, onClose, onRename, onNewLis
     </Popover>
   );
 }
-
-/**
- * Swatches rather than chips: a colour needs no label, and at 26pt eight of them
- * fit two rows inside the drawer's width without the panel having to scroll.
- */
-const useStyles = makeStyles((c) => ({
-  swatch: {
-    width: 26,
-    height: 26,
-    borderRadius: 7,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-  },
-  swatchActive: {
-    borderWidth: 2,
-    borderColor: c.textPrimary,
-  },
-}));

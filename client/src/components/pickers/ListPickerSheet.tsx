@@ -1,5 +1,6 @@
 import React from 'react';
 import { Text, View } from 'react-native';
+import { ListMarker } from '../ListPaper';
 import Pressable from '../HoverPressable';
 import Sheet from '../Sheet';
 import type { PopoverAnchor } from '../Popover';
@@ -80,7 +81,7 @@ export default function ListPickerSheet({ visible, onClose, value, onApply, anch
               onPress={() => choose(list.id)}
             >
               <View style={styles.leading}>
-                <View style={[styles.dot, { backgroundColor: list.color }]} />
+                <ListMarker color={list.color} />
               </View>
               <Text style={[styles.rowText, value === list.id && { color: accent, fontFamily: fonts.sansSemiBold }]}>
                 {list.name}
@@ -114,11 +115,6 @@ const useStyles = makeStyles((c) => ({
   leading: {
     width: 16,
     alignItems: 'center',
-  },
-  dot: {
-    width: 10,
-    height: 10,
-    borderRadius: 3,
   },
   folderLabel: {
     fontFamily: fonts.monoRegular,

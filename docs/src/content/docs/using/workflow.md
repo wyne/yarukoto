@@ -55,6 +55,11 @@ date stays there, now with its date beside it, until it has a list. So a full tr
 task both, a day for when and a list for what it's part of. A task that doesn't belong to a day yet,
 like an idea or something you're waiting on, can go into a list with no date at all.
 
+To give a list its own **washi paper**, choose a print when you create it or tap the swatch
+beside its title later. Each print sets the list's color, which syncs across your devices.
+In **Settings → List paper**, choose **Printed header** to show the pattern behind the title
+or **Notebook cover** to frame the task list. Each device remembers its own layout.
+
 ## 3. Work from Today
 
 **Today** is the list to keep open while you work. It shows everything due today, plus anything

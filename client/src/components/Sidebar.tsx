@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
+import { ListMarker } from './ListPaper';
 import Pressable from './HoverPressable';
 import SidebarCranes from './sidebar/SidebarCranes';
 import Animated, {
@@ -1346,7 +1347,7 @@ const ListRow = React.memo(function ListRow({
       ) : (
         <>
           <View style={styles.rowIcon}>
-            <View style={[styles.dot, { backgroundColor: list.color }]} />
+            <ListMarker color={list.color} />
           </View>
         </>
       )}
@@ -1546,11 +1547,6 @@ const useStyles = makeStyles((c) => ({
   rowIcon: {
     width: ICON_SIZE,
     alignItems: 'center',
-  },
-  dot: {
-    width: 12,
-    height: 12,
-    borderRadius: 4,
   },
   letterBadge: {
     minWidth: 24,

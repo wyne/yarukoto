@@ -1,7 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Appearance, Platform, useColorScheme } from 'react-native';
 import { DESKTOP_UI } from '../data/platform';
-import { loadAccent, loadScheme, loadTextScale, saveAccent, saveScheme, saveTextScale } from '../data/storage';
+import {
+  ListPaperLayout, loadAccent, loadListPaperLayout, loadScheme, loadTextScale,
+  saveAccent, saveListPaperLayout, saveScheme, saveTextScale,
+} from '../data/storage';
 import { clampTextScale } from './textScale';
 import {
   ACCENT_DARK,
@@ -28,6 +31,8 @@ export type { Scheme, SchemePref };
 const DARK_MODE_READY = true;
 
 interface ThemeContextValue {
+  listPaperLayout: ListPaperLayout;
+  setListPaperLayout: (layout: ListPaperLayout) => void;
   accent: AccentColor;
   setAccent: (accent: AccentColor) => void;
   /** The stored choice, which is what the settings control edits. */
@@ -42,6 +47,8 @@ interface ThemeContextValue {
 }
 
 const ThemeContext = createContext<ThemeContextValue>({
+  listPaperLayout: 'header',
+  setListPaperLayout: () => {},
   accent: DEFAULT_ACCENT,
   setAccent: () => {},
   schemePref: 'system',
@@ -55,6 +62,11 @@ const ThemeContext = createContext<ThemeContextValue>({
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   // Read straight from the cache primed by initStorage(), so the first frame is
   // already the chosen accent rather than flashing the default and correcting.
+  const [listPaperLayout, setListPaperLayoutState] = useState(loadListPaperLayout);
+  const setListPaperLayout = useCallback((layout: ListPaperLayout) => {
+    setListPaperLayoutState(layout);
+    saveListPaperLayout(layout);
+  }, []);
   const [accent, setAccentState] = useState<AccentColor>(loadAccent);
   const [schemePref, setSchemePrefState] = useState<SchemePref>(loadScheme);
   // A phone follows the system text size instead, so a scale stored there (by an
@@ -107,6 +119,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo(
     () => ({
+      listPaperLayout,
+      setListPaperLayout,
       accent,
       setAccent,
       schemePref,
@@ -116,7 +130,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       textScale,
       setTextScale,
     }),
-    [accent, setAccent, schemePref, setSchemePref, scheme, textScale, setTextScale]
+    [listPaperLayout, setListPaperLayout, accent, setAccent, schemePref, setSchemePref, scheme, textScale, setTextScale]
   );
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
