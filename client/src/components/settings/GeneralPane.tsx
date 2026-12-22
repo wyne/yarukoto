@@ -49,7 +49,7 @@ const HELP_LINKS: Array<{ label: string; url: string }> = [
 export function AppearanceGroup({ label }: { label?: string }) {
   const styles = useStyles();
   const colors = useColors();
-  const { accent, setAccent, schemePref, setSchemePref } = useTheme();
+  const { accent, setAccent, schemePref, setSchemePref, listPaperLayout, setListPaperLayout } = useTheme();
   const badge = useBadgeCount();
   return (
     <Group label={label}>
@@ -78,6 +78,19 @@ export function AppearanceGroup({ label }: { label?: string }) {
           </View>
         }
       />
+      <Row divided>
+        <View style={styles.paperLayout}>
+          <Text style={styles.paperLabel}>List paper</Text>
+          <Segmented
+            options={[
+              { value: 'header', label: 'Printed header' },
+              { value: 'cover', label: 'Notebook cover' },
+            ]}
+            value={listPaperLayout}
+            onChange={setListPaperLayout}
+          />
+        </View>
+      </Row>
       {HAS_BADGE && (
         <Row
           divided
@@ -349,6 +362,8 @@ const useStyles = makeStyles((c) => ({
     fontSize: 12,
     color: c.textTertiary,
   },
+  paperLayout: { flex: 1, gap: 8, paddingVertical: 4 },
+  paperLabel: { fontFamily: fonts.sansRegular, fontSize: 15, color: c.textPrimary },
   scheme: {
     width: 196,
   },

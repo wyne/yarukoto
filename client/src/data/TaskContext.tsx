@@ -30,7 +30,6 @@ import {
   arrangementFrom,
   viewOptionsFor,
 } from './viewOptions';
-import { LIST_COLORS } from '../theme/colors';
 import {
   AppMode,
   clearDirtyIds,
@@ -779,7 +778,7 @@ interface TaskContextValue {
   reorderList: (id: string, folderId: string | null, prevId: string | null, nextId: string | null) => void;
   reorderFolder: (id: string, prevId: string | null, nextId: string | null) => void;
   /** `folderId` null puts the list at the root, beside the folders. */
-  addList: (name: string, folderId: string | null) => void;
+  addList: (name: string, folderId: string | null, color: string) => void;
   addFolder: (name: string) => void;
   setListColor: (listId: string, color: string) => void;
   renameList: (listId: string, name: string) => void;
@@ -1262,7 +1261,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
    * and you expect it to appear where you pressed: at the end of that folder.
    */
   const addList = useCallback(
-    (name: string, folderId: string | null) => {
+    (name: string, folderId: string | null, color: string) => {
       // At the root the siblings include the folders, since they share that run
       // of positions.
       const siblings: Ordered[] =
@@ -1273,7 +1272,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
         id: newListId(),
         name,
         folderId,
-        color: LIST_COLORS[Math.floor(Math.random() * LIST_COLORS.length)],
+        color,
         order: siblings.length ? Math.max(...siblings.map((l) => l.order)) + 1 : 0,
         updatedAt: new Date().toISOString(),
       };

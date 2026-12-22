@@ -154,7 +154,7 @@ export function Segmented<T extends string>({
             onPress={() => onChange(option.value)}
             style={[styles.segmentOption, selected && styles.segmentSelected]}
             accessibilityRole="radio"
-            accessibilityState={{ checked: selected }}
+            aria-checked={selected}
           >
             <Text style={[styles.segmentText, selected && styles.segmentTextSelected]} numberOfLines={1}>
               {option.label}

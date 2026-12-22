@@ -3,14 +3,13 @@ import { useColors } from '../../theme/ThemeContext';
 import { Pressable, Switch, Text, View } from 'react-native';
 import Sheet from '../Sheet';
 import NativeOwnedTextInput from '../NativeOwnedTextInput';
-import { LIST_COLORS } from '../../theme/colors';
+import { PaperChoices } from '../ListPaper';
 import { makeStyles } from '../../theme/styles';
 import { fonts } from '../../theme/typography';
 import { ownsList, useTasks } from '../../data/TaskContext';
 import { memberName } from '../../data/household';
 import { ListDef } from '../../data/types';
 import { confirmDestructive } from '../../data/confirm';
-import { IconCheckBig } from '../../icons/Icons';
 
 interface Props {
   /** The list being edited; null closes the sheet. */
@@ -18,7 +17,7 @@ interface Props {
   onClose: () => void;
 }
 
-/** Rename, recolour or delete a list. Replaces the colour-only sheet. */
+/** Paper changes apply immediately, even while a rename is in progress. */
 export default function ListOptionsSheet({ list, onClose }: Props) {
   const colors = useColors();
   const styles = useStyles();
@@ -27,7 +26,7 @@ export default function ListOptionsSheet({ list, onClose }: Props) {
 
   useEffect(() => {
     if (list) setName(list.name);
-  }, [list]);
+  }, [list?.id, list?.name]);
 
   if (!list) return <Sheet visible={false} onClose={onClose} title="List" children={null} />;
 
@@ -56,7 +55,7 @@ export default function ListOptionsSheet({ list, onClose }: Props) {
   };
 
   return (
-    <Sheet visible onClose={onClose} title={`Edit ${list.name}`} keyboard>
+    <Sheet visible onClose={onClose} title={`Edit ${list.name}`} keyboard scroll>
       <Text style={styles.label}>Name</Text>
       <NativeOwnedTextInput
         sheet
@@ -70,22 +69,8 @@ export default function ListOptionsSheet({ list, onClose }: Props) {
         returnKeyType="done"
       />
 
-      <Text style={styles.label}>Colour</Text>
-      <View style={styles.swatches}>
-        {LIST_COLORS.map((color) => {
-          const active = list.color === color;
-          return (
-            <Pressable
-              key={color}
-              onPress={() => setListColor(list.id, color)}
-              style={[styles.swatch, { backgroundColor: color }, active && styles.swatchActive]}
-              accessibilityLabel={`Set colour ${color}`}
-            >
-              {active && <IconCheckBig size={16} color="#fff" strokeWidth={2.6} />}
-            </Pressable>
-          );
-        })}
-      </View>
+      <Text style={styles.label}>Washi paper</Text>
+      <PaperChoices color={list.color} onSelect={(color) => setListColor(list.id, color)} />
 
       {household && (
         <>
@@ -151,22 +136,6 @@ const useStyles = makeStyles((c) => ({
     color: c.textPrimary,
     backgroundColor: c.surface,
     marginBottom: 18,
-  },
-  swatches: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-  },
-  swatch: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  swatchActive: {
-    borderWidth: 2,
-    borderColor: c.textPrimary,
   },
   shareRow: {
     flexDirection: 'row',
