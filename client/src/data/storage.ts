@@ -64,7 +64,6 @@ const SIDEBAR_RAIL_KEY = 'yarukoto.sidebarRail';
 const SIDEBAR_WIDTH_KEY = 'yarukoto.sidebarWidth';
 const TODAY_DAYS_KEY = 'yarukoto.todayDays';
 const TEXT_SCALE_KEY = 'yarukoto.textScale';
-const CRANE_SOUND_KEY = 'yarukoto.craneSound';
 const BADGE_COUNT_KEY = 'yarukoto.badgeCount';
 
 const ALL_KEYS = [
@@ -86,7 +85,6 @@ const ALL_KEYS = [
   SIDEBAR_WIDTH_KEY,
   TODAY_DAYS_KEY,
   TEXT_SCALE_KEY,
-  CRANE_SOUND_KEY,
   BADGE_COUNT_KEY,
 ];
 
@@ -273,15 +271,6 @@ export function loadAccent(): AccentColor {
 
 export function saveAccent(accent: AccentColor): void {
   write(ACCENT_KEY, accent);
-}
-
-export function loadCraneSound(): boolean {
-  return read(CRANE_SOUND_KEY) === '1';
-}
-
-export function saveCraneSound(enabled: boolean): void {
-  if (enabled) write(CRANE_SOUND_KEY, '1');
-  else remove(CRANE_SOUND_KEY);
 }
 
 const SCHEME_PREFS: SchemePref[] = ['system', 'light', 'dark'];
