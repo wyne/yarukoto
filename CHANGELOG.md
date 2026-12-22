@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.13.0](https://github.com/wyne/yarukoto/compare/v1.12.0...v1.13.0) (2026-12-22)
+
+
+### Features
+
+* add seasonal art to Plan, a sand garden to the Archive and a landscape to an empty Agenda ([#334](https://github.com/wyne/yarukoto/issues/334)) ([3285674](https://github.com/wyne/yarukoto/commit/3285674b09d18378654413aa4d472383a03c7803))
+* give lists washi paper headers and notebook covers ([#338](https://github.com/wyne/yarukoto/issues/338)) ([0d7eb20](https://github.com/wyne/yarukoto/commit/0d7eb20ea208b1857049f4ad85f9faace6b1eed6))
+* hang paper cranes at the end of the sidebar ([#336](https://github.com/wyne/yarukoto/issues/336)) ([600ab7f](https://github.com/wyne/yarukoto/commit/600ab7f3b497359ca059d99b83ae77b555a4d04d))
+
+
+### Bug Fixes
+
+* pick up a task from the plan sheet reliably on Android ([#340](https://github.com/wyne/yarukoto/issues/340)) ([99dc0f5](https://github.com/wyne/yarukoto/commit/99dc0f583c8337a56180dfcc19eb2a0a53c06203))
+* respect silent mode and simplify perfect day dismissal ([#339](https://github.com/wyne/yarukoto/issues/339)) ([7d38191](https://github.com/wyne/yarukoto/commit/7d381916af8c41d046fd44b0e9e66530c19a1696))
+
 ## [1.12.0](https://github.com/wyne/yarukoto/compare/v1.11.0...v1.12.0) (2026-12-19)
 
 
