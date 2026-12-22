@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, Pressable, Text, TextInput, View } from 'react-native';
+import { Keyboard, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import {
   BottomSheetBackdrop,
@@ -27,6 +28,7 @@ import Divider from '../../components/Divider';
 import FilterBar from '../../components/browse/FilterBar';
 import TaskRow from '../../components/TaskRow';
 import { useDraggable } from '../../drag/useDraggable';
+import { useSheetDragGesture } from '../../drag/useSheetDragGesture';
 import { useDragActive } from '../../drag/DragContext';
 import { useDragSource } from '../../drag/dragSource';
 import { useDropTarget } from '../../drag/useDropTarget';
@@ -69,6 +71,8 @@ const TALL_HEIGHT = '90%';
  * length of a task drag. One pixel of travel in any direction is enough.
  */
 const FAIL_ON_ANY_MOVE: [number, number] = [-1, 1];
+/** Where the sheet's pan would take the touch from a pickup made in JavaScript; see useSheetDragGesture. */
+const NATIVE_PICKUP = Platform.OS === 'android';
 /** How far the cancel pill swells while a dragged task sits over it. */
 const CANCEL_OVER_SCALE = 1.14;
 
@@ -448,35 +452,54 @@ function DraggableTask({
   const styles = useStyles();
   const colors = useColors();
   const { state, toggleComplete, scheduleToday, snoozeTask, scheduleNextWeek } = useTasks();
-  const { onLongPress, ...handlers } = useDraggable({
+  const payload = {
     taskId: task.id,
     taskIds: selected ? selectedIds : [task.id],
     title: task.title,
-  });
+  };
+  const { onLongPress, ...handlers } = useDraggable(payload);
+  const pickup = useSheetDragGesture(payload, onPickup);
   const isSource = useDragSource(task.id);
 
+  const row = (
+    <TaskRow
+      task={task}
+      list={getListById(state.lists, task.listId)}
+      now={now}
+      showContext="tags"
+      selectionMode={selecting}
+      selected={selected}
+      selectionColor={priorityColor(task.priority, colors)}
+      dragSource={isSource}
+      active={open}
+      onPress={onPress}
+      onLongPress={
+        NATIVE_PICKUP
+          ? undefined
+          : (event) => {
+              onLongPress(event);
+              requestAnimationFrame(onPickup);
+            }
+      }
+      onToggleComplete={() => toggleComplete(task.id)}
+      onToday={() => scheduleToday(task.id)}
+      onLater={() => snoozeTask(task.id)}
+      onNextWeek={() => scheduleNextWeek(task.id)}
+    />
+  );
+
+  if (NATIVE_PICKUP) {
+    return (
+      <GestureDetector gesture={pickup}>
+        <View style={styles.draggable} collapsable={false}>
+          {row}
+        </View>
+      </GestureDetector>
+    );
+  }
   return (
     <View style={styles.draggable} {...handlers}>
-      <TaskRow
-        task={task}
-        list={getListById(state.lists, task.listId)}
-        now={now}
-        showContext="tags"
-        selectionMode={selecting}
-        selected={selected}
-        selectionColor={priorityColor(task.priority, colors)}
-        dragSource={isSource}
-        active={open}
-        onPress={onPress}
-        onLongPress={(event) => {
-          onLongPress(event);
-          requestAnimationFrame(onPickup);
-        }}
-        onToggleComplete={() => toggleComplete(task.id)}
-        onToday={() => scheduleToday(task.id)}
-        onLater={() => snoozeTask(task.id)}
-        onNextWeek={() => scheduleNextWeek(task.id)}
-      />
+      {row}
     </View>
   );
 }
