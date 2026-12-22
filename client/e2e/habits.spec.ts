@@ -26,13 +26,20 @@ test('the last daily check-in folds one crane and the collection follows correct
   await page.screenshot({ path: 'test-results/partial-fold.png' });
 
   await page.getByRole('checkbox', { name: 'Drink water', exact: true }).click();
-  await expect(button('View collection')).toBeVisible();
+  await expect(button('Back to Habits')).toBeVisible();
   await expect(page.getByText('All 4 habits complete')).toBeVisible();
   await expect(page.getByTestId('perfect-day')).toHaveCSS('opacity', '1');
-  await expect(button('View collection')).toBeInViewport();
+  await expect(button('View collection')).toHaveCount(0);
+  await expect(button('Replay fold')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /paper sounds/ })).toHaveCount(0);
   await page.screenshot({ path: 'test-results/perfect-day.png' });
   await button('Dip the crane in the water').click();
-  await button('View collection').click();
+  await page.mouse.move(190, 250);
+  await page.mouse.down();
+  await page.mouse.move(190, 410, { steps: 12 });
+  await page.mouse.up();
+  await expect(page.getByTestId('perfect-day')).toHaveCount(0);
+  await collection.click();
   await expect(thursday).toHaveCount(1);
   await page.screenshot({ path: 'test-results/collection.png' });
   const tuesday = button('Tuesday, December 15, 2026');
@@ -43,8 +50,8 @@ test('the last daily check-in folds one crane and the collection follows correct
   await expect(page.getByText('November 2026')).toBeVisible();
   await button('Next month').click();
   await expect(thursday).toHaveCount(1);
-  await button('Replay fold').click();
-  await expect(button('View collection')).toBeVisible();
+  await button('View day').click();
+  await expect(button('Back to collection')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(thursday).toHaveCount(1);
   await page.keyboard.press('Escape');
@@ -71,11 +78,10 @@ test('a detail check-in can finish the day with reduced motion', async ({ page }
   await expect(reward).toBeVisible();
   await expect(reward).toHaveCSS('opacity', '1', { timeout: 700 });
   await expect(page.getByText('All 4 habits complete')).toBeVisible();
-  await page.getByRole('button', { name: 'Enable paper sounds' }).click();
-  await expect(page.getByRole('button', { name: 'Mute paper sounds' })).toBeVisible();
   await page.setViewportSize({ width: 375, height: 667 });
   await page.screenshot({ path: 'test-results/reduced-motion.png' });
-  await page.getByRole('button', { name: 'View collection' }).click();
+  await page.getByRole('button', { name: 'Back to Habits' }).click();
+  await page.getByRole('button', { name: 'View monthly crane collection' }).click();
   await page.getByRole('button', { name: 'Previous month' }).click();
   await expect(page.getByText('November 2026')).toBeVisible();
   await expect(page.getByRole('button', { name: 'View day' })).toBeVisible();
