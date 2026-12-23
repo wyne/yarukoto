@@ -29,11 +29,15 @@ Below the grid, the selected day and the days after it, in one of these views:
 |---|---|
 | **Daily** | A scrolling agenda of the next days with tasks, starting from the selected day |
 | **2 days**, **3 days** | Side-by-side columns, one per day |
-| **Week** | Seven columns, Sunday to Saturday *(on a computer or a wide tablet)* |
+| **Week** | Seven columns, initially Sunday to Saturday *(on a computer or a wide tablet)* |
 
 The view button switches between them. To look over the next few days without planning, Agenda can
 show them too: see [A daily workflow](/using/workflow/). While a column view is showing, the days it
 covers are shaded on the month grid, so you can see where you are.
+
+On a phone or tablet, swipe left across the columns to move forward one day or right to move
+back one day. The selected day moves with the columns. For example, swiping left on Monday
+through Wednesday shows Tuesday through Thursday.
 
 The sort button chooses between **Custom**, where you arrange each day's tasks yourself, and
 **Priority**, highest first. **Completed** shows finished tasks too; they're hidden by default.

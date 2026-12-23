@@ -267,6 +267,14 @@ export default function CalendarScreen() {
     else if (effectiveMode === 'multi') setRangeStart(date);
   };
 
+  // Keep the selected day in the same column, even in the seven-day view.
+  const shiftColumns = (delta: number) => {
+    const next = addDays(selectedDate, delta);
+    setRangeStart((start) => addDays(start, delta));
+    setSelectedDate(next);
+    setAnchor(next);
+  };
+
   const goToday = () => {
     setAnchor(today);
     setRangeStart(effectiveMode === 'multi' ? today : startOfWeek(today));
@@ -499,6 +507,7 @@ export default function CalendarScreen() {
             {completedToggle}
             <WeekGrid
               startDate={rangeStart}
+              onShiftDays={shiftColumns}
               dayCount={effectiveMode === 'multi' ? rangeDays : 7}
               selectedDate={selectedDate}
               today={today}
