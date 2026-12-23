@@ -120,10 +120,16 @@ export default function TaskDetailView({ taskId, onClose, variant, active = true
   const [subtaskDrafts, setSubtaskDrafts] = useState<Record<string, string>>({});
   const subtaskDraftsRef = useRef<Record<string, string>>({});
 
+  const notesRef = useRef<RichNotesHandle>(null);
+  const dismissKeyboard = () => {
+    notesRef.current?.dismissEditor?.();
+    Keyboard.dismiss();
+  };
+
   // Pushed, not switched: these sit over the detail sheet rather than replacing it.
   // Measured from the pressed row so the desktop can tether the picker to it.
   const openPicker = (which: 'list' | 'tags' | 'priority') => (e: { currentTarget: unknown }) => {
-    Keyboard.dismiss();
+    dismissKeyboard();
     measureAnchor(e, (at) => {
       setPickerAnchor(at);
       setPicker(which);
@@ -140,7 +146,7 @@ export default function TaskDetailView({ taskId, onClose, variant, active = true
   };
   const openDatePicker = () => {
     if (!task) return;
-    Keyboard.dismiss();
+    dismissKeyboard();
     measureRow(dateRowRef, (anchor) => presentDateTimePicker({
       anchor,
       mode: 'date',
@@ -161,7 +167,6 @@ export default function TaskDetailView({ taskId, onClose, variant, active = true
     }));
   };
 
-  const notesRef = useRef<RichNotesHandle>(null);
   const subtaskInputRef = useRef<TextInput>(null);
   const [keyboardUp, setKeyboardUp] = useState(false);
   const [keyboardInputFocused, setKeyboardInputFocused] = useState(false);
@@ -219,7 +224,7 @@ export default function TaskDetailView({ taskId, onClose, variant, active = true
     if (name === 'shift+tab') return stepField(-1);
     if (name !== 'escape') return false;
     textDraft.flush();
-    if (!focusPane('list')) Keyboard.dismiss();
+    if (!focusPane('list')) dismissKeyboard();
     return true;
   };
   usePaneFocus('pane', () => focusField('title'), variant === 'pane' && !!task, taskId);
@@ -760,6 +765,7 @@ export default function TaskDetailView({ taskId, onClose, variant, active = true
             ref={notesRef}
             taskId={task.id}
             sheet={registerInputWithSheet}
+            photoPreview={process.env.EXPO_PUBLIC_NOTES_PROTOTYPE === '1' && state.mode === 'sample'}
             value={textDraft.notes}
             onChangeText={textDraft.setNotes}
             onFlush={textDraft.flush}
@@ -901,7 +907,7 @@ export default function TaskDetailView({ taskId, onClose, variant, active = true
               accessibilityRole="button"
               accessibilityLabel="Dismiss keyboard"
               style={styles.keyboardDismissButton}
-              onPress={() => Keyboard.dismiss()}
+              onPress={dismissKeyboard}
               hitSlop={8}
             >
               <IconChevronDown size={20} color={colors.textPrimary} strokeWidth={2.2} />
@@ -915,7 +921,7 @@ export default function TaskDetailView({ taskId, onClose, variant, active = true
             accessibilityRole="button"
             accessibilityLabel="Dismiss keyboard"
             style={styles.keyboardDismissButton}
-            onPress={() => Keyboard.dismiss()}
+            onPress={dismissKeyboard}
             hitSlop={8}
           >
             <IconChevronDown size={20} color={colors.textPrimary} strokeWidth={2.2} />
@@ -923,7 +929,7 @@ export default function TaskDetailView({ taskId, onClose, variant, active = true
         </View>
       )}
       {variant === 'pane' && Platform.OS !== 'ios' && keyboardUp && (
-        <Pressable style={styles.dismissBar} onPress={() => Keyboard.dismiss()}>
+        <Pressable style={styles.dismissBar} onPress={dismissKeyboard}>
           <Text style={styles.dismissText}>Done</Text>
         </Pressable>
       )}

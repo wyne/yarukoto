@@ -181,6 +181,16 @@ describe('switching views', () => {
     expect(desktopKey(key('[', 'BracketLeft', { ctrlKey: true }))?.def.id).toBe('goBack');
   });
 
+  test('column shortcuts yield to selection in a focused text editor', () => {
+    for (const [arrow, id] of [['ArrowLeft', 'moveToPreviousColumn'], ['ArrowRight', 'moveToNextColumn']]) {
+      for (const modifier of [{ metaKey: true }, { ctrlKey: true }]) {
+        expect(desktopKey(key(arrow, arrow, { ...modifier, shiftKey: true }))).toMatchObject({
+          def: { id, yieldsToText: true }, listKey: false,
+        });
+      }
+    }
+  });
+
   test('are drawn as menus draw them', () => {
     const def = (id: string) => COMMANDS.find((c) => c.id === id)!;
     expect(formatShortcut(def('nextView').shortcut!, true)).toBe('⇧⌘]');

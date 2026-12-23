@@ -1,5 +1,5 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { Linking, Platform, ScrollView, Text, TextInput, TextInputProps, View } from 'react-native';
+import { Linking, Platform, ScrollView, Text, TextInput, View } from 'react-native';
 import Markdown, { ASTNode, MarkdownIt, MarkdownStyles, RenderRules } from 'react-native-markdown-renderer';
 import { useAccent } from '../theme/ThemeContext';
 import { makeStyles } from '../theme/styles';
@@ -20,6 +20,7 @@ import {
   toggleStrikethrough,
 } from '../data/markdown';
 import Pressable from './HoverPressable';
+import PhotoNotes from './photoNotes/PhotoNotes';
 import NativeOwnedTextInput from './NativeOwnedTextInput';
 
 const markdownParser = MarkdownIt({ html: false, linkify: true, typographer: true });
@@ -69,6 +70,7 @@ const NOTES_MIN_HEIGHT = 96;
 
 export interface RichNotesHandle {
   focusAtEnd: () => void;
+  dismissEditor?: () => void;
 }
 
 interface Props {
@@ -78,8 +80,9 @@ interface Props {
   onFlush: () => void;
   sheet?: boolean;
   inputAccessoryViewID?: string;
-  onFocus?: TextInputProps['onFocus'];
-  onBlur?: TextInputProps['onBlur'];
+  photoPreview?: boolean;
+  onFocus: () => void;
+  onBlur: () => void;
 }
 
 interface ToolbarItem {
@@ -89,8 +92,30 @@ interface ToolbarItem {
   textStyle?: object;
 }
 
-const RichNotes = forwardRef<RichNotesHandle, Props>(function RichNotes(
-  { taskId, value, onChangeText, onFlush, sheet, inputAccessoryViewID, onFocus, onBlur },
+const RichNotes = forwardRef<RichNotesHandle, Props>(function RichNotes(props, ref) {
+  const [source, setSource] = useState(false);
+  const switchMode = () => {
+    props.onFlush();
+    props.onBlur();
+    setSource(!source);
+  };
+  return source ? (
+    <MarkdownNotes {...props} ref={ref} onFormatted={switchMode} />
+  ) : (
+    <PhotoNotes
+      ref={ref}
+      value={props.value}
+      photoPreview={!!props.photoPreview}
+      onChangeText={props.onChangeText}
+      onSource={switchMode}
+      onFocus={props.onFocus}
+      onBlur={() => { props.onBlur(); props.onFlush(); }}
+    />
+  );
+});
+
+const MarkdownNotes = forwardRef<RichNotesHandle, Props & { onFormatted: () => void }>(function MarkdownNotes(
+  { taskId, value, onChangeText, onFlush, sheet, inputAccessoryViewID, onFocus, onBlur, onFormatted },
   forwardedRef
 ) {
   const accent = useAccent();
@@ -100,7 +125,7 @@ const RichNotes = forwardRef<RichNotesHandle, Props>(function RichNotes(
   valueRef.current = value;
   const selectionRef = useRef<TextSelection>({ start: value.length, end: value.length });
   const focusWhenMountedRef = useRef(false);
-  const [editing, setEditing] = useState(() => value.trim().length === 0);
+  const [editing, setEditing] = useState(true);
   const [focused, setFocused] = useState(false);
   const [measuredHeight, setMeasuredHeight] = useState(NOTES_MIN_HEIGHT);
   const growsByMeasure = Platform.OS === 'web' && !WEB_FIELD_SIZING;
@@ -220,7 +245,11 @@ const RichNotes = forwardRef<RichNotesHandle, Props>(function RichNotes(
   return (
     <View>
       <View style={styles.header}>
-        <Text style={styles.sectionLabel}>Notes</Text>
+        <Text style={[styles.sectionLabel, { flex: 1 }]}>Markdown</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="Use formatted editor"
+          style={{ marginRight: 18 }} hitSlop={8} onPress={onFormatted}>
+          <Text style={[styles.modeButton, { color: accent }]}>Formatted</Text>
+        </Pressable>
         <Pressable
           onPress={() => {
             if (editing) {
@@ -233,9 +262,9 @@ const RichNotes = forwardRef<RichNotesHandle, Props>(function RichNotes(
           }}
           hitSlop={8}
           accessibilityRole="button"
-          accessibilityLabel={editing ? 'Finish editing notes' : 'Edit notes'}
+          accessibilityLabel={editing ? 'Preview Markdown' : 'Edit Markdown'}
         >
-          <Text style={[styles.modeButton, { color: accent }]}>{editing ? 'Done' : 'Edit'}</Text>
+          <Text style={[styles.modeButton, { color: accent }]}>{editing ? 'Preview' : 'Edit'}</Text>
         </Pressable>
       </View>
 
@@ -289,13 +318,13 @@ const RichNotes = forwardRef<RichNotesHandle, Props>(function RichNotes(
             multiline
             scrollEnabled={false}
             inputAccessoryViewID={inputAccessoryViewID}
-            onFocus={(event) => {
+            onFocus={() => {
               setFocused(true);
-              onFocus?.(event);
+              onFocus();
             }}
-            onBlur={(event) => {
+            onBlur={() => {
               setFocused(false);
-              onBlur?.(event);
+              onBlur();
               onFlush();
             }}
           />

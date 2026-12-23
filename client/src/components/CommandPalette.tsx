@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Platform, PointerEvent, ScrollView, Text, TextInput, View } from 'react-native';
 import Pressable from './HoverPressable';
 import Dialog from './Dialog';
@@ -129,8 +129,11 @@ export default function CommandPalette({ visible, onClose, picker = null, onLeav
   const listRef = useRef<ScrollView>(null);
 
   // A fresh search each time it opens, as every command menu does, and each
-  // time a picker takes over from the search or hands back to it.
-  useEffect(() => {
+  // time a picker takes over from the search or hands back to it. Before the
+  // menu is painted, since the field already has the keyboard: cleared any
+  // later, it can take the first letters typed with it, and Return then runs
+  // whatever is first in the unfiltered list.
+  useLayoutEffect(() => {
     if (!visible) return;
     setQuery('');
     setIndex(0);
