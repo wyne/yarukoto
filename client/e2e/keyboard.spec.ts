@@ -16,10 +16,10 @@ async function connect(page: Page): Promise<void> {
 const focused = (page: Page) =>
   page.evaluate(() => {
     const el = document.activeElement as HTMLInputElement | null;
-    return { tag: el?.tagName ?? null, value: el?.value ?? null };
+    return { editable: el?.isContentEditable ?? false, tag: el?.tagName ?? null, value: el?.value ?? null };
   });
 
-const typingIn = (f: { tag: string | null }) => f.tag === 'INPUT' || f.tag === 'TEXTAREA';
+const typingIn = (f: { tag: string | null; editable: boolean }) => f.editable || f.tag === 'INPUT' || f.tag === 'TEXTAREA';
 
 /** Moves a list's tasks to the trash, so they stay out of the views later tests read. */
 async function trashList(request: APIRequestContext, listId: string): Promise<void> {
@@ -67,7 +67,7 @@ test('the keyboard moves between the add field, the list and the task pane', asy
 
   // Tab in the title moves on to the notes, and types nothing into the title.
   await page.keyboard.press('Tab');
-  await expect.poll(async () => (await focused(page)).tag).toBe('TEXTAREA');
+  await expect(page.getByRole('textbox', { name: 'Task notes' })).toBeFocused();
   await expect(page.locator(`input[value="${title}"]`)).toHaveCount(1);
 
   // Shift-Tab comes back.

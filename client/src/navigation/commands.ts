@@ -131,7 +131,7 @@ export interface CommandDef {
   shortcut?: Shortcut;
   /**
    * Left to a text field that has focus, for keys a field has a use of its own
-   * for. Dimmed in the menu bar while one does, which is what passes the key on.
+   * for. The Mac menu drops the key equivalent while editing.
    */
   yieldsToText?: boolean;
   /**

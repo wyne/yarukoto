@@ -52,7 +52,29 @@ public enum MacMenuBar {
   private static var enabled: Set<String> = []
   private static var checked: Set<String> = []
 
+  // AppKit can consume a menu key equivalent even when validation dims
+  // the item. Remove the equivalent for the duration of text editing so
+  // the native editor gets the original keystroke, including Shift-Command-arrows.
+  private static weak var editingView: UIView?
+  private static let editingObservers = [
+    UITextView.textDidBeginEditingNotification, UITextField.textDidBeginEditingNotification,
+    UITextView.textDidEndEditingNotification, UITextField.textDidEndEditingNotification
+  ].map { name in
+    NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { notification in
+      guard let view = notification.object as? UIView else { return }
+      if name == UITextView.textDidBeginEditingNotification || name == UITextField.textDidBeginEditingNotification {
+        editingView = view
+      } else if editingView === view {
+        editingView = nil
+      } else {
+        return
+      }
+      UIMenuSystem.main.setNeedsRebuild()
+    }
+  }
+
   static func setCommands(_ commands: [MenuCommandRecord]) {
+    _ = editingObservers
     specs = commands.map { record in
       Spec(
         id: record.id,
@@ -146,6 +168,7 @@ public enum MacMenuBar {
 
   public static func perform(_ command: UICommand) {
     guard let id = command.propertyList as? String else { return }
+    if editingView != nil && specs.contains(where: { $0.id == id && $0.yieldsToText }) { return }
     onCommand?(id)
   }
 
@@ -156,10 +179,8 @@ public enum MacMenuBar {
    * while a popover or dialog is up, so its key can't reach the list behind.
    * (JS refuses those too, in dispatchCommand; this is what draws it dimmed.)
    *
-   * None of these is on a plain key — those belong to the list itself, through
-   * KeyCommandsView — so a focused text field needs no special case here, but
-   * for a command that yields to one (⌘[ and ⌘]): dimmed while a field is first
-   * responder, its key equivalent goes unclaimed and the field gets the key.
+   * Commands that yield to text stay dimmed while editing, including while
+   * the menu rebuild that removes their key equivalents is pending.
    */
   public static func canPerform(_ action: Selector, withSender sender: Any?) -> Bool? {
     guard action == Self.action else { return nil }
@@ -170,7 +191,7 @@ public enum MacMenuBar {
     }
     guard enabled.contains(id) else { return false }
     if spec.list, keyWindow()?.rootViewController?.presentedViewController != nil { return false }
-    if spec.yieldsToText, firstResponder() is UITextInput { return false }
+    if spec.yieldsToText, editingView != nil || firstResponder() is UITextInput { return false }
     return true
   }
 
@@ -237,7 +258,7 @@ public enum MacMenuBar {
 
   private static func element(_ spec: Spec) -> UIMenuElement {
     let command: UICommand
-    if let input = spec.input {
+    if let input = spec.input, !(spec.yieldsToText && editingView != nil) {
       command = UIKeyCommand(
         title: spec.title,
         action: action,
