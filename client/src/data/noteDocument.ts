@@ -167,7 +167,8 @@ export function writeNote(doc: NoteDocument, runs: NoteRun[]): string {
 
   function marksFor(run: NoteRun): Wrapper[] {
     const marks = wrappers(run)
-      .filter(m => m.kind === 'link' || (m.kind !== 'heading' && run[m.kind]))
+      // A bare address has no delimiters, so it mustn't split the styles across it.
+      .filter(m => m.open && (m.kind === 'link' || (m.kind !== 'heading' && run[m.kind])))
       .map(m => starred.get(m) ?? m);
     for (const kind of kinds) {
       if (!run[kind] || marks.some(m => m.kind === kind)) continue;

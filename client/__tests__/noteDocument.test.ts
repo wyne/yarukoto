@@ -106,3 +106,8 @@ test('an address written out is a link that stays exactly as typed', () => {
   const edited = doc.runs.map(run => run.text === 'www.example.org' ? { ...run, text: 'www.example.com' } : run);
   expect(writeNote(doc, edited)).toBe(source.replace('www.example.org', 'www.example.com'));
 });
+
+test('a style over an address and the text touching it stays one pair of delimiters', () => {
+  const doc = readNote('see (https://example.org/a) now');
+  expect(writeNote(doc, doc.runs.map(run => ({ ...run, bold: true })))).toBe('**see (https://example.org/a) now**');
+});
