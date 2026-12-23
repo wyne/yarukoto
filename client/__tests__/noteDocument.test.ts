@@ -52,4 +52,46 @@ describe('formatted task notes', () => {
     const doc = readNote('__hello__');
     expect(writeNote(doc, [...doc.runs, { text: ' world ', bold: true }])).toBe('__hello world__ ');
   });
+
+  // The web and Android editors give text typed at a heading's edge no origin.
+  it.each([
+    ['# Plan', 'Plan', '# My Plan'],
+    ['> - ## Plan ##', 'Plan', '> - ## My Plan ##'],
+    ['# A **b** c', 'b', '# A My **b** c'],
+    ['# [a](https://example.org) more', ' more', '# [a](https://example.org)My  more'],
+  ])('keeps %j one heading when typing beside a run', (source, next, expected) => {
+    const doc = readNote(source);
+    const runs = [...doc.runs];
+    runs.splice(runs.findIndex(run => run.text === next), 0, { text: 'My ' });
+    expect(writeNote(doc, runs)).toBe(expected);
+  });
+
+  it('leaves a line as text when a word from a heading lands in it', () => {
+    const doc = readNote('# Plan\nbody');
+    const plan = doc.runs[0];
+    expect(plan).toMatchObject({ text: 'Plan', heading: 1 });
+    expect(writeNote(doc, [...doc.runs, { ...plan, heading: 0 }])).toBe('# Plan\nbodyPlan');
+  });
+
+  it('merges styled words once nothing separates them', () => {
+    for (const [source, expected] of [
+      ['**a** **b**', '**ab**'], ['__a__ __b__', '__ab__'], ['~~a~~ ~~b~~', '~~ab~~'], ['`a` `b`', '`ab`'],
+    ]) {
+      const doc = readNote(source);
+      expect(writeNote(doc, doc.runs.filter(run => run.text !== ' '))).toBe(expected);
+    }
+  });
+
+  it('keeps bold outside inline code', () => {
+    const doc = readNote('`one two`');
+    const [run] = doc.runs;
+    const markdown = writeNote(doc, [{ ...run, text: 'one ' }, { ...run, text: 'two', bold: true }]);
+    expect(markdown).toBe('`one `**`two`**');
+    expect(readNote(markdown).runs).toMatchObject([{ text: 'one ', code: true }, { text: 'two', code: true, bold: true }]);
+  });
+
+  it('swaps underscores for asterisks against a word', () => {
+    const doc = readNote('a __b__ _c_');
+    expect(writeNote(doc, [{ text: 'a' }, ...doc.runs.slice(1)])).toBe('a**b** _c_');
+  });
 });

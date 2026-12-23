@@ -19,6 +19,7 @@ export interface NoteRun {
   italic?: boolean;
   strike?: boolean;
   code?: boolean;
+  /** 0 marks text taken out of its heading, which no longer makes its line one. */
   heading?: number;
   link?: boolean;
 }
@@ -112,10 +113,30 @@ export function readNote(markdownSource: string): NoteDocument {
     : { runs: [{ text: markdownSource }], origins: [[]], newline: '\n' };
 }
 
+type Segment = { run: NoteRun; text: string };
+
+// Block markers a heading can sit behind, as in "> ## Title" or "- # Title".
+const blockPrefix = /^(?:[ \t]*(?:>|(?:[-+*]|\d{1,9}[.)])(?=[ \t])))*[ \t]*/;
+
+function cut(segments: Segment[], offset: number): [Segment[], Segment[]] {
+  const before: Segment[] = [];
+  const after: Segment[] = [];
+  for (const { run, text } of segments) {
+    const at = Math.max(0, Math.min(text.length, offset));
+    if (at > 0) before.push({ run, text: text.slice(0, at) });
+    if (at < text.length) after.push({ run, text: text.slice(at) });
+    offset -= text.length;
+  }
+  return [before, after];
+}
+
 export function writeNote(doc: NoteDocument, runs: NoteRun[]): string {
   let active: Wrapper[] = [];
   let result = '';
+  const starred = new Map<Wrapper, Wrapper>();
+  const wrappers = (run: NoteRun) => doc.origins[run.origin ?? 0] ?? [];
   const emphasis = (m: Wrapper) => m.kind === 'bold' || m.kind === 'italic' || m.kind === 'strike';
+
   function transition(next: Wrapper[]) {
     let same = 0;
     while (same < active.length && active[same] === next[same]) same++;
@@ -129,23 +150,50 @@ export function writeNote(doc: NoteDocument, runs: NoteRun[]): string {
     for (let i = same; i < next.length; i++) result += next[i].open;
     active = next;
   }
-  for (const run of runs) {
-    if (!run.text) continue;
-    const original = doc.origins[run.origin ?? 0] ?? [];
-    const marks = original.filter(m => m.kind === 'heading' || m.kind === 'link' || run[m.kind]);
+
+  function marksFor(run: NoteRun): Wrapper[] {
+    const marks = wrappers(run)
+      .filter(m => m.kind === 'link' || (m.kind !== 'heading' && run[m.kind]))
+      .map(m => starred.get(m) ?? m);
     for (const kind of kinds) {
       if (!run[kind] || marks.some(m => m.kind === kind)) continue;
       const previous = active[marks.length];
       marks.push(previous?.kind === kind ? previous : styles[kind]);
     }
-    const lines = run.text.split('\n');
-    for (let i = 0; i < lines.length; i++) {
-      if (i > 0) {
-        transition([]);
-        result += doc.newline;
+    // Delimiters inside inline code are literal, so code goes innermost.
+    marks.sort((a, b) => Number(a.kind === 'code') - Number(b.kind === 'code'));
+    // Two styled words that now touch share one pair of delimiters. Closing and
+    // reopening would write "****", which Markdown reads as text.
+    for (let i = 0; i < marks.length && i < active.length; i++) {
+      if (marks[i] === active[i]) continue;
+      if (marks[i].kind === 'link' || marks[i].kind !== active[i].kind || marks[i].open !== active[i].open) break;
+      marks[i] = active[i];
+    }
+    return marks;
+  }
+
+  // Underscores don't mark emphasis against a letter or digit, so a word typed
+  // or joined onto __bold__ needs asterisks there instead.
+  function starTouchingWords(segments: Segment[]) {
+    starred.clear();
+    const isWord = (text: string | undefined) => !!text && /[\p{L}\p{N}]/u.test(text);
+    segments.forEach(({ run }, i) => {
+      for (const mark of wrappers(run)) {
+        if (mark.kind === 'heading' || mark.kind === 'link' || mark.open[0] !== '_' || !run[mark.kind]) continue;
+        const kind = mark.kind;
+        const before = segments[i - 1];
+        const after = segments[i + 1];
+        if ((before && !before.run[kind] && isWord([...before.text].pop())) ||
+          (after && !after.run[kind] && isWord([...after.text][0]))) starred.set(mark, styles[kind]);
       }
-      let line = lines[i];
-      if (!line) continue;
+    });
+  }
+
+  function writeInline(segments: Segment[]) {
+    starTouchingWords(segments);
+    for (const { run, text } of segments) {
+      const marks = marksFor(run);
+      let line = text;
       const opening = marks.findIndex((m, index) => emphasis(m) && active[index] !== m);
       if (opening >= 0 && /^\s/.test(line)) {
         transition(marks.slice(0, opening));
@@ -157,7 +205,38 @@ export function writeNote(doc: NoteDocument, runs: NoteRun[]): string {
       transition(marks);
       result += line;
     }
+    transition([]);
   }
-  transition([]);
+
+  // A heading belongs to its whole line. Text typed at its edge may arrive
+  // without the heading's origin, and must not push the "#" into the line.
+  function writeLine(segments: Segment[]) {
+    const headingOf = ({ run }: Segment) =>
+      run.heading === 0 ? undefined : wrappers(run).find(m => m.kind === 'heading');
+    const first = segments.findIndex(headingOf);
+    if (first < 0) return writeInline(segments);
+    const heading = headingOf(segments[first])!;
+    const leading = segments.slice(0, first).map(s => s.text).join('');
+    const [prefix, rest] = cut(segments, blockPrefix.exec(leading)![0].length);
+    let last = rest.length - 1;
+    while (!headingOf(rest[last]) && !rest[last].text.trim()) last--;
+    writeInline(prefix);
+    result += heading.open;
+    writeInline(rest.slice(0, last + 1));
+    result += heading.close;
+    writeInline(rest.slice(last + 1));
+  }
+
+  const lines: Segment[][] = [[]];
+  for (const run of runs) {
+    run.text.split('\n').forEach((text, i) => {
+      if (i) lines.push([]);
+      if (text) lines[lines.length - 1].push({ run, text });
+    });
+  }
+  lines.forEach((line, i) => {
+    if (i) result += doc.newline;
+    writeLine(line);
+  });
   return result;
 }
