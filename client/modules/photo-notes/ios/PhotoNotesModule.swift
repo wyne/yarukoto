@@ -4,7 +4,7 @@ public final class PhotoNotesModule: Module {
   public func definition() -> ModuleDefinition {
     Name("PhotoNotes")
     View(PhotoNotesView.self) {
-      Events("onEditorFocus", "onEditorHeight", "onPhotoError", "onRunsChange")
+      Events("onEditorFocus", "onEditorHeight", "onOpenLink", "onPhotoError", "onRunsChange")
       Prop("initialRuns") { (view: PhotoNotesView, runs: [NoteRun]) in view.seed(runs) }
       Prop("allowPhotos") { (view: PhotoNotesView, enabled: Bool) in view.allowPhotos = enabled }
       Prop("ink") { (view: PhotoNotesView, color: UIColor) in view.ink = color }

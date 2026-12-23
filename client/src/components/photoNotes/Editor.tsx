@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useRef, useState } from 'react';
-import { type NativeSyntheticEvent, type ViewProps } from 'react-native';
+import { type NativeSyntheticEvent, Platform, type ViewProps } from 'react-native';
 import { requireNativeView } from 'expo';
 import { useBottomSheetInternal } from '@gorhom/bottom-sheet';
 import type { NoteRun } from '../../data/noteDocument';
@@ -8,13 +8,16 @@ import type { EditorHandle, EditorProps } from './types';
 const NativeEditor = requireNativeView<ViewProps & Omit<EditorProps, 'onEditorFocus' | 'onRunsChange' | 'onOpenLink'> & {
   ref: React.Ref<EditorHandle>;
   onEditorFocus: (e: NativeSyntheticEvent<{ focused: boolean; target: number }>) => void;
+  onOpenLink: (e: NativeSyntheticEvent<{ origin: number; word: string }>) => void;
   onRunsChange: (e: NativeSyntheticEvent<{ runs: NoteRun[] }>) => void;
   onEditorHeight: (e: NativeSyntheticEvent<{ height: number }>) => void;
 }>('PhotoNotes');
 
-export default forwardRef<EditorHandle, EditorProps>(function Editor({ onEditorFocus, onRunsChange, onOpenLink: _onOpenLink, ...props }, ref) {
+export default forwardRef<EditorHandle, EditorProps>(function Editor({ onEditorFocus, onRunsChange, onOpenLink, ...props }, ref) {
   const [height, setHeight] = useState(100);
-  const sheet = useBottomSheetInternal(true);
+  // On iOS the sheet makes room for the keyboard itself, and would do it twice.
+  const internal = useBottomSheetInternal(true);
+  const sheet = Platform.OS === 'android' ? internal : null;
   const keyboard = sheet?.animatedKeyboardState;
   const nodes = sheet?.textInputNodesRef;
   const tag = useRef<number | null>(null);
@@ -31,6 +34,7 @@ export default forwardRef<EditorHandle, EditorProps>(function Editor({ onEditorF
     ref={ref}
     {...props}
     style={{ height: Math.max(100, height) }}
+    onOpenLink={e => onOpenLink(e.nativeEvent.origin, e.nativeEvent.word)}
     onRunsChange={e => onRunsChange(e.nativeEvent.runs)}
     onEditorHeight={e => setHeight(Math.ceil(e.nativeEvent.height))}
     onEditorFocus={e => {

@@ -21,6 +21,8 @@ import android.text.style.UnderlineSpan
 import android.util.Base64
 import java.io.ByteArrayOutputStream
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
@@ -37,6 +39,7 @@ import expo.modules.kotlin.records.Record
 import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
 import java.util.UUID
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -68,7 +71,41 @@ class PhotoNotesView(context: Context, appContext: AppContext) : ExpoView(contex
       }
       return super.onTextContextMenuItem(id)
     }
+
+    // A note is mostly read, so a quick tap opens a link until editing starts.
+    // Cancelling the press then keeps the text field from taking focus.
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+      when (event.actionMasked) {
+        MotionEvent.ACTION_DOWN -> {
+          tapped = if (hasFocus()) null else linkAt(event.x, event.y)
+          downX = event.x
+          downY = event.y
+        }
+        MotionEvent.ACTION_MOVE -> {
+          val slop = ViewConfiguration.get(context).scaledTouchSlop
+          if (abs(event.x - downX) > slop || abs(event.y - downY) > slop) tapped = null
+        }
+        MotionEvent.ACTION_UP -> {
+          val link = tapped
+          tapped = null
+          if (link != null && event.eventTime - event.downTime < ViewConfiguration.getLongPressTimeout()) {
+            val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+            super.onTouchEvent(cancel)
+            cancel.recycle()
+            onOpenLink(link)
+            return true
+          }
+        }
+        MotionEvent.ACTION_CANCEL -> tapped = null
+      }
+      return super.onTouchEvent(event)
+    }
   }
+  private var links = emptySet<Int>()
+  private var tapped: Map<String, Any>? = null
+  private var downX = 0f
+  private var downY = 0f
+  private val onOpenLink by EventDispatcher()
   private val onEditorFocus by EventDispatcher()
   private val onEditorHeight by EventDispatcher()
   private val onPhotoError by EventDispatcher()
@@ -99,6 +136,8 @@ class PhotoNotesView(context: Context, appContext: AppContext) : ExpoView(contex
       InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
     editor.hint = "Add notes…"
     editor.setPadding(0, (8 * density).toInt(), 0, (8 * density).toInt())
+    // As tall as the box it sits in, so a tap below a short note still starts editing.
+    editor.minHeight = (100 * density).toInt()
     editor.isSaveEnabled = false
     editor.setOnFocusChangeListener { _, focused -> onEditorFocus(mapOf("focused" to focused)) }
     editor.doBeforeTextChanged { _, start, count, after ->
@@ -197,6 +236,7 @@ class PhotoNotesView(context: Context, appContext: AppContext) : ExpoView(contex
     redo.clear()
     nextInsertion = -1
     val text = SpannableStringBuilder()
+    links = runs.filter { it.link }.map { it.origin }.toSet()
     for (run in runs) {
       if (run.photoId.isNotEmpty() && run.jpeg.isNotEmpty()) {
         val data = Base64.decode(run.jpeg, Base64.DEFAULT)
@@ -253,6 +293,28 @@ class PhotoNotesView(context: Context, appContext: AppContext) : ExpoView(contex
     }
     onRunsChange(mapOf("runs" to runs))
   }
+
+  private fun linkAt(viewX: Float, viewY: Float): Map<String, Any>? {
+    val text = editor.text ?: return null
+    val layout = editor.layout ?: return null
+    val x = viewX - editor.totalPaddingLeft + editor.scrollX
+    val y = viewY - editor.totalPaddingTop + editor.scrollY
+    if (y < 0 || y > layout.height) return null
+    val line = layout.getLineForVertical(y.toInt())
+    if (x < layout.getLineLeft(line) || x > layout.getLineRight(line)) return null
+    // The nearest gap between letters may be on either side of the one tapped.
+    val gap = layout.getOffsetForHorizontal(line, x)
+    val index = if (gap > layout.getLineStart(line) && x < layout.getPrimaryHorizontal(gap)) gap - 1 else gap
+    if (index >= text.length) return null
+    val origin = text.getSpans(index, index + 1, Origin::class.java).firstOrNull { it.index in links } ?: return null
+    var from = index
+    var to = index
+    while (from > 0 && !breaksWord(text[from - 1])) from--
+    while (to < text.length && !breaksWord(text[to])) to++
+    return mapOf("origin" to origin.index, "word" to text.substring(from, to))
+  }
+
+  private fun breaksWord(char: Char) = char.isWhitespace() || char == '\uFFFC'
 
   private fun reportHeight() {
     val layout = editor.layout ?: return

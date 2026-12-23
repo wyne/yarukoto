@@ -1,7 +1,7 @@
 import { photoIds, photoMarkdown } from '@yarukoto/domain/notePhotos';
-import { parser, Strikethrough } from '@lezer/markdown';
+import { Autolink, parser, Strikethrough } from '@lezer/markdown';
 
-const markdown = parser.configure(Strikethrough);
+const markdown = parser.configure([Strikethrough, Autolink]);
 
 type Style = 'bold' | 'italic' | 'strike' | 'code';
 type Wrapper = {
@@ -78,6 +78,8 @@ export function readNote(markdownSource: string): NoteDocument {
       append(from, to, origin);
       return;
     }
+    // An address written out has nothing to hide, but is a link all the same.
+    if (name === 'URL' && !origins[origin].some(mark => mark.kind === 'link')) kind = 'link';
     if (firstChild && lastChild) {
       if (name === 'StrongEmphasis') kind = 'bold';
       if (name === 'Emphasis') kind = 'italic';
@@ -165,7 +167,8 @@ export function writeNote(doc: NoteDocument, runs: NoteRun[]): string {
 
   function marksFor(run: NoteRun): Wrapper[] {
     const marks = wrappers(run)
-      .filter(m => m.kind === 'link' || (m.kind !== 'heading' && run[m.kind]))
+      // A bare address has no delimiters, so it mustn't split the styles across it.
+      .filter(m => m.open && (m.kind === 'link' || (m.kind !== 'heading' && run[m.kind])))
       .map(m => starred.get(m) ?? m);
     for (const kind of kinds) {
       if (!run[kind] || marks.some(m => m.kind === kind)) continue;

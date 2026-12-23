@@ -24,7 +24,7 @@ function createEditor(
   allowPhotos: boolean,
   onChange: (runs: NoteRun[]) => void,
   onError: () => void,
-  onOpenLink: (origin: number) => void,
+  onOpenLink: (origin: number, word: string) => void,
 ) {
   const session = `${page}-${++sessions}`;
   const urls = new Map<string, string>();
@@ -140,6 +140,21 @@ function createEditor(
     return new Slice(slice.content.replaceChild(0, first.copy(Fragment.fromArray(inline))), 1, 1);
   }
 
+  let wasFocused = false;
+  let touch = false;
+  let tapped = false;
+  const linkAt = (e: MouseEvent) => (e.target as HTMLElement).closest<HTMLElement>('[data-link]');
+  function openLinkAt(v: EditorView, e: MouseEvent) {
+    const link = linkAt(e);
+    const at = v.posAtCoords({ left: e.clientX, top: e.clientY });
+    if (!link || !at) return false;
+    const { parent, parentOffset } = v.state.doc.resolve(at.pos);
+    const line = parent.textBetween(0, parent.content.size, undefined, ' ');
+    const word = /\S*$/.exec(line.slice(0, parentOffset))![0] + /^\S*/.exec(line.slice(parentOffset))![0];
+    onOpenLink(Number(link.dataset.origin), word);
+    return true;
+  }
+
   const lines: Node[][] = [[]];
   const styles = ['bold', 'italic', 'strike', 'code'] as const;
   for (const run of initialRuns) {
@@ -218,14 +233,27 @@ function createEditor(
       return v.pasteText(text);
     },
     transformPasted: pasted,
-    handleClick: (_view, _pos, e) => {
-      if (!e.metaKey && !e.ctrlKey) return false;
-      const target = (e.target as HTMLElement).closest<HTMLElement>('[data-link]');
-      if (!target) return false;
-      onOpenLink(Number(target.dataset.origin));
-      return true;
+    // With a mouse, the first click in a note places the caret, and from then on
+    // a click on a link opens it.
+    handleClick: (v, _pos, e) => {
+      const opens = e.metaKey || e.ctrlKey || (wasFocused && !touch);
+      if (!opens || e.shiftKey) return false;
+      return openLinkAt(v, e);
     },
     handleDOMEvents: {
+      pointerdown: (_, e) => { touch = e.pointerType === 'touch'; return false; },
+      // By touch a note is mostly read, so a tap opens a link until editing starts.
+      mousedown: (v, e) => {
+        wasFocused = v.hasFocus();
+        tapped = touch && !wasFocused && !!linkAt(e);
+        if (tapped) e.preventDefault();
+        return tapped;
+      },
+      click: (v, e) => {
+        if (!tapped) return false;
+        tapped = false;
+        return openLinkAt(v, e);
+      },
       paste: (_, e) => {
         if (!allowPhotos || !e.clipboardData?.files.length) return false;
         // Spreadsheets and documents add a picture of the text they copy. A
@@ -266,7 +294,7 @@ export default forwardRef<EditorHandle, EditorProps>(function Editor(
   const openLink = useRef(onOpenLink);
   openLink.current = onOpenLink;
   useLayoutEffect(() => {
-    const session = createEditor(host.current!, initialRuns, allowPhotos, runs => change.current(runs), () => error.current(), id => openLink.current(id));
+    const session = createEditor(host.current!, initialRuns, allowPhotos, runs => change.current(runs), () => error.current(), (id, word) => openLink.current(id, word));
     editor.current = session;
     return () => { session.destroy(); editor.current = null; };
   }, [initialRuns, allowPhotos]);
@@ -299,6 +327,7 @@ export default forwardRef<EditorHandle, EditorProps>(function Editor(
           content: 'Add notes…'; position: absolute; opacity: 0.55; pointer-events: none;
         }
         .photo-notes [data-link] { text-decoration: underline; color: ${accent}; }
+        .photo-notes .ProseMirror-focused [data-link] { cursor: pointer; }
         .photo-notes p:has([data-heading]) { font-size: 1.1em; font-weight: 600; }
         .photo-notes p:has([data-heading="1"]) { font-size: 1.5em; }
         .photo-notes p:has([data-heading="2"]) { font-size: 1.25em; }
