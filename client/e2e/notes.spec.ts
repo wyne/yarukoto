@@ -232,12 +232,17 @@ test('a click opens a link once the note is focused, and a tap opens it before',
     await (await opened).close();
   }
   // What opens is the address as it now reads, not as it was loaded.
-  // The editor hears about a caret move from the browser a moment after the key.
-  const keys = ['ControlOrMeta+Home', ...Array<string>('Read https://example.org/bare'.length).fill('ArrowRight')];
-  for (const key of keys) {
+  // The editor hears about a caret move from the browser a moment after the key,
+  // and can put the caret back if a key follows a click too closely.
+  const press = async (key: string) => {
     await page.keyboard.press(key);
     await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-  }
+  };
+  await expect(async () => {
+    await press('ControlOrMeta+Home');
+    expect(await page.evaluate(() => [getSelection()!.anchorNode?.textContent, getSelection()!.anchorOffset])).toEqual(['Read ', 0]);
+  }).toPass();
+  for (let i = 0; i < 'Read https://example.org/bare'.length; i++) await press('ArrowRight');
   await page.keyboard.type('foot');
   await expect(field).toContainText('https://example.org/barefoot,');
   const edited = page.context().waitForEvent('page');
