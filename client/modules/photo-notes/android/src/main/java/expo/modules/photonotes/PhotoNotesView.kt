@@ -133,6 +133,8 @@ class PhotoNotesView(context: Context, appContext: AppContext) : ExpoView(contex
       InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
     editor.hint = "Add notes…"
     editor.setPadding(0, (8 * density).toInt(), 0, (8 * density).toInt())
+    // As tall as the box it sits in, so a tap below a short note still starts editing.
+    editor.minHeight = (100 * density).toInt()
     editor.isSaveEnabled = false
     editor.setOnFocusChangeListener { _, focused -> onEditorFocus(mapOf("focused" to focused)) }
     editor.doBeforeTextChanged { _, start, count, after ->
