@@ -235,7 +235,10 @@ final class PhotoNotesView: ExpoView, UITextViewDelegate, UITextPasteDelegate, P
   func textPasteConfigurationSupporting(_ supporting: UITextPasteConfigurationSupporting, transform item: UITextPasteItem) {
     let provider = item.itemProvider
     // Import text without arbitrary attachments from rich clipboards.
-    if !allowPhotos || !provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) {
+    // Spreadsheets and documents add a picture of the text they copy.
+    let has = { (type: UTType) in provider.hasItemConformingToTypeIdentifier(type.identifier) }
+    let isDocument = has(.plainText) && (has(.rtf) || has(.html))
+    if !allowPhotos || isDocument || !has(.image) {
       guard provider.canLoadObject(ofClass: NSString.self) else { item.setNoResult(); return }
       provider.loadObject(ofClass: NSString.self) { value, _ in
         DispatchQueue.main.async {

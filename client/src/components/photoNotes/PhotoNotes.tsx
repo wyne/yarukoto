@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { useCommand } from '../../navigation/MenuCommands';
@@ -9,11 +9,15 @@ import Editor from './Editor';
 import type { Action, EditorHandle } from './types';
 import type { RichNotesHandle } from '../RichNotes';
 import { readNote, writeNote, type NoteRun } from '../../data/noteDocument';
-
+import { noteLinks, openSafeLink } from '../../data/noteLinks';
+import NoteLinks from './NoteLinks';
 import { useTasks } from '../../data/TaskContext';
 import { createApi } from '../../data/api';
 import { photoScope } from '../../data/storage';
-import { loadPhoto, savePhoto } from '../../data/notePhotos';
+import { hasRefusedPhoto, loadPhoto, onRefusedPhotosChange, savePhoto } from '../../data/notePhotos';
+
+/** How long a note's text waits for its photos before it can be edited without them. */
+const PHOTO_WAIT_MS = 2000;
 
 interface Props {
   taskId: string;
@@ -38,35 +42,79 @@ export default forwardRef<RichNotesHandle, Props>(function PhotoNotes(
   const [scope] = useState(photoScope);
   const [doc, setDoc] = useState(() => readNote(value));
   const [ready, setReady] = useState<{ doc: typeof doc; runs: NoteRun[] } | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [late, setLate] = useState(false);
   const [missing, setMissing] = useState(false);
+  const [refused, setRefused] = useState(false);
   const [error, setError] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [focused, setFocused] = useState(false);
   const writes = useRef(new Map<string, Promise<void>>());
   const revision = useRef(0);
   const needsPhotos = allowPhotos && doc.runs.some(run => run.photoId);
+
+  // Asked for once each while the note is open, so rebuilding the editor below
+  // never waits on, or repeats, a request that already had its answer.
+  const requests = useRef(new Map<string, Promise<void>>());
+  const images = useRef(new Map<string, string | null>());
+  const withImages = (): NoteRun[] => doc.runs.map(run => {
+    const jpeg = run.photoId && images.current.get(run.photoId);
+    return jpeg ? { ...run, jpeg } : run;
+  });
+  const answered = useMemo(
+    () => doc.runs.every(run => !run.photoId || images.current.has(run.photoId)) ? withImages() : null,
+    [doc],
+  );
+  const opened = useRef<typeof ready>(null);
+  const openNow = () => {
+    if (opened.current?.doc === doc) return;
+    opened.current = { doc, runs: withImages() };
+    setReady(opened.current);
+  };
   useLayoutEffect(() => {
     let active = true;
     setMissing(false);
+    setLoading(needsPhotos && !answered);
     if (!needsPhotos) return;
     const api = state.mode === 'server' ? createApi(state.serverUrl, state.token) : undefined;
-    const images = new Map<string, Promise<string>>();
-    const runs = doc.runs.map(async run => {
-      if (!run.photoId) return run;
-      const id = run.photoId;
-      const image = images.get(id) ?? loadPhoto(scope, taskId, id, api);
-      images.set(id, image);
-      try { return { ...run, jpeg: await image }; }
-      catch {
-        if (active) setMissing(true);
-        return run;
-      }
+    const ids = [...new Set(doc.runs.flatMap(run => run.photoId ?? []))];
+    for (const id of ids) {
+      if (requests.current.has(id)) continue;
+      requests.current.set(id, loadPhoto(scope, taskId, id, api).then(
+        jpeg => { images.current.set(id, jpeg); },
+        () => { images.current.set(id, null); },
+      ));
+    }
+    // The words shouldn't wait for a slow server. After a moment the editor
+    // opens without the photos still to come, and they join once it is idle.
+    const timer = setTimeout(openNow, PHOTO_WAIT_MS);
+    void Promise.all(ids.map(id => requests.current.get(id))).then(() => {
+      if (!active) return;
+      clearTimeout(timer);
+      setLoading(false);
+      setMissing(ids.some(id => !images.current.get(id)));
+      if (answered) return;
+      if (opened.current?.doc !== doc) openNow();
+      else if (opened.current.runs.some(run => run.photoId && !run.jpeg && images.current.get(run.photoId))) setLate(true);
     });
-    void Promise.all(runs).then(resolved => {
-      if (active) setReady({ doc, runs: resolved });
-    });
-    return () => { active = false; };
+    return () => { active = false; clearTimeout(timer); };
   }, [doc, needsPhotos, scope, taskId, state.mode, state.serverUrl, state.token]);
-  const initialRuns = needsPhotos ? (ready?.doc === doc ? ready.runs : null) : doc.runs;
+  const initialRuns = needsPhotos ? answered ?? (ready?.doc === doc ? ready.runs : null) : doc.runs;
+  useEffect(() => {
+    if (!late || focused || saving) return;
+    setLate(false);
+    setDoc(readNote(current.current));
+  }, [late, focused, saving]);
+
+  // A photo the server turned down stays on this device, and says so.
+  useEffect(() => {
+    let active = true;
+    const check = () => void hasRefusedPhoto(scope, taskId, value).then(next => { if (active) setRefused(next); }, () => {});
+    check();
+    const stop = onRefusedPhotosChange(check);
+    return () => { active = false; stop(); };
+  }, [scope, taskId, value]);
+
   const pending = useRef<string[]>([]);
   // If a feature probe changes availability, rebuild from the current draft.
   // The original seed can be many keystrokes behind the native editor.
@@ -126,7 +174,6 @@ export default forwardRef<RichNotesHandle, Props>(function PhotoNotes(
   const c = useColors();
   const accent = useAccent();
   const editor = useRef<EditorHandle>(null);
-  const [focused, setFocused] = useState(false);
   const act = (action: Action) => editor.current?.performAction(action);
   useImperativeHandle(ref, () => ({
     focusAtEnd: () => act('focus'),
@@ -134,6 +181,12 @@ export default forwardRef<RichNotesHandle, Props>(function PhotoNotes(
   }));
   useCommand('bold', () => act('bold'), focused);
   useCommand('italic', () => act('italic'), focused);
+
+  const notice = error ? 'Couldn’t save the photo. Check available space or try another image.'
+    : refused ? 'The server refused a photo, so it’s only on this device. Check the server’s upload limit, then edit the note to try again.'
+    : loading && ready?.doc === doc ? 'Loading photos…'
+    : missing ? 'Photo unavailable. Reopen the task when connected to try again.'
+    : '';
 
   return (
     <View>
@@ -177,9 +230,19 @@ export default forwardRef<RichNotesHandle, Props>(function PhotoNotes(
       {initialRuns ? <Editor ref={editor} initialRuns={initialRuns} allowPhotos={allowPhotos} onRunsChange={changed}
         ink={c.textBody} accent={accent}
         onEditorFocus={next => { setFocused(next); if (next) onFocus(); else onBlur(); }}
-        onPhotoError={() => setError(true)} /> : <ActivityIndicator color={accent} style={{ height: 100 }} />}
-      {(missing || error) && <Text accessibilityLiveRegion="polite" style={{ fontFamily: fonts.sansRegular, fontSize: 12, color: c.textSecondary }}>
-        {error ? 'Couldn’t save the photo. Check available space or try another image.' : 'Photo unavailable. Reopen the task when connected to try again.'}
+        onPhotoError={() => setError(true)}
+        onOpenLink={origin => {
+          const link = doc.origins[origin]?.find(mark => mark.kind === 'link');
+          const target = link && noteLinks(`${link.open}link${link.close}`)[0];
+          if (target) openSafeLink(target.url);
+        }} /> : (
+        <Text onPress={openNow} style={{ minHeight: 100, paddingVertical: 10, fontSize: 16, lineHeight: 24, color: c.textBody }}>
+          {doc.runs.map((run, i) => run.photoId ? <Text key={i} style={{ color: c.textSecondary }}>[Photo]</Text> : run.text)}
+        </Text>
+      )}
+      <NoteLinks value={value} />
+      {!!notice && <Text accessibilityLiveRegion="polite" style={{ fontFamily: fonts.sansRegular, fontSize: 12, color: c.textSecondary }}>
+        {notice}
       </Text>}
     </View>
   );

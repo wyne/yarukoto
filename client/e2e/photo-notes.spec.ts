@@ -1,4 +1,6 @@
 import { test, expect } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 
 test.use({ viewport: { width: 1400, height: 900 }, colorScheme: 'dark' });
@@ -142,4 +144,93 @@ test('a server without note photos keeps text editing and hides photo insertion'
   await page.keyboard.type('Plain text');
   await expect(page.getByRole('button', { name: 'Add photos' })).toHaveCount(0);
   await expect(field).toHaveText('Plain text');
+});
+
+test('copied cells paste as text, and one unreadable image does not cost the others', async ({ page }) => {
+  await page.goto('/connect');
+  await page.getByText('Explore with sample data').click();
+  const quick = page.getByPlaceholder(/Add a task/);
+  await quick.fill('Paste trial');
+  await quick.press('Enter');
+  await page.getByText('Paste trial', { exact: true }).first().click();
+  const field = page.getByRole('textbox', { name: 'Task notes', exact: true });
+  const image = field.locator('img[src^="blob:"]');
+  await field.focus();
+  await field.evaluate(el => {
+    const data = new DataTransfer();
+    data.setData('text/plain', 'Apples 3');
+    data.setData('text/html', '<table><tr><td>Apples</td><td>3</td></tr></table>');
+    data.items.add(new File(['x'], 'cells.png', { type: 'image/png' }));
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect(field).toHaveText('Apples 3');
+  await expect(image).toHaveCount(0);
+  const photo = fs.readFileSync(path.resolve('assets/washi/ink-sample.jpg'));
+  const choose = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Add photos' }).click();
+  await (await choose).setFiles([
+    { name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from('not an image') },
+    { name: 'good.jpg', mimeType: 'image/jpeg', buffer: photo },
+  ]);
+  await expect(image).toHaveCount(1);
+  await expect(image).toHaveAttribute('alt', 'good.jpg');
+  await expect(page.getByText(/Couldn’t save the photo/)).toBeVisible();
+});
+
+test('a slow photo leaves the note editable, and a refused one still lets its text sync', async ({ page, request }) => {
+  test.setTimeout(60000);
+  const headers = { Authorization: 'Bearer e2e-token' };
+  const title = `Slow photo ${Date.now()}`;
+  const id = randomUUID();
+  const marker = `![Photo](yarukoto-photo:${id})`;
+  const jpeg = fs.readFileSync(path.resolve('assets/washi/ink-sample.jpg')).toString('base64');
+  const { task } = await (await request.post('/api/v1/tasks', { headers, data: { title, notes: '' } })).json();
+  await request.post('/api/v1/note-photos', { headers, data: { taskId: task.id, id, jpeg } });
+  // The API returns only some fields, so send the synced row back whole.
+  const { tasks } = await (await request.get('/api/v1/sync', { headers })).json();
+  const row = tasks.find((t: { id: string }) => t.id === task.id);
+  await request.post('/api/v1/sync', { headers, data: {
+    tasks: [{ ...row, notes: `Shopping ${marker}`, updatedAt: new Date().toISOString() }], lists: [], folders: [], viewPrefs: [],
+  } });
+  const serverNote = async () => {
+    const batch = await (await request.get('/api/v1/sync', { headers })).json();
+    return batch.tasks.find((t: { id: string }) => t.id === task.id).notes as string;
+  };
+  let release = () => {};
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/v1/note-photos*', async route => {
+    if (route.request().method() === 'POST') return route.fulfill({ status: 413, body: 'Request Entity Too Large' });
+    await held;
+    return route.continue();
+  });
+  await page.goto('/connect');
+  await page.getByText('Use an access token', { exact: true }).click();
+  await page.getByPlaceholder('Access token').fill('e2e-token');
+  await page.getByText('Connect', { exact: true }).click();
+  await page.getByText(title, { exact: true }).first().click();
+  await expect(page.getByText(/^Shopping/)).toBeVisible();
+  const field = page.getByRole('textbox', { name: 'Task notes' });
+  await expect(field).toContainText('Shopping');
+  await expect(page.getByText('Loading photos…')).toBeVisible();
+  await field.focus();
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.type('Weekly ');
+  release();
+  await expect(page.getByText('Loading photos…')).toBeHidden();
+  await expect(field).toContainText('Weekly Shopping');
+  await field.blur();
+  const image = field.locator('img[src^="blob:"]');
+  await expect(image).toHaveCount(1);
+  await expect(field).toHaveText('Weekly Shopping ');
+  await expect.poll(serverNote, { timeout: 20000 }).toBe(`Weekly Shopping ${marker}`);
+
+  const choose = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Add photos' }).click();
+  await (await choose).setFiles(path.resolve('assets/washi/iris-sample.jpg'));
+  await expect(image).toHaveCount(2);
+  await page.getByText('Close', { exact: true }).click();
+  await expect.poll(async () => (await serverNote()).split('yarukoto-photo:').length, { timeout: 20000 }).toBe(3);
+  await page.getByText(title, { exact: true }).first().click();
+  await expect(page.getByText(/The server refused a photo/)).toBeVisible();
+  await expect(image).toHaveCount(2);
 });

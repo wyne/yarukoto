@@ -1,5 +1,7 @@
 import React from 'react';
 import { LayoutChangeEvent, Pressable, ScrollView, Text, View } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { FINE_POINTER } from '../../data/platform';
 import { alpha, priorityColor } from '../../theme/colors';
 import { makeStyles } from '../../theme/styles';
 import { fonts } from '../../theme/typography';
@@ -17,6 +19,7 @@ const INSERT_LINE_HEIGHT = 2;
 
 interface Props {
   startDate: Date;
+  onShiftDays: (delta: number) => void;
   selectedDate: Date;
   today: Date;
   byDate: Map<string, Task[]>;
@@ -50,6 +53,7 @@ interface Props {
  */
 export default function WeekGrid({
   startDate,
+  onShiftDays,
   selectedDate,
   today,
   byDate,
@@ -70,26 +74,42 @@ export default function WeekGrid({
     [lists]
   );
 
+  const dragging = useDragActive();
+  const swipe = Gesture.Pan()
+    .enabled(!FINE_POINTER && !dragging)
+    .maxPointers(1)
+    .activeOffsetX([-20, 20])
+    .failOffsetY([-15, 15])
+    .runOnJS(true)
+    .onEnd(({ translationX, velocityX }, success) => {
+      if (!success || !translationX) return;
+      if (Math.abs(translationX) >= 48 || Math.abs(velocityX) >= 350) {
+        onShiftDays(translationX < 0 ? 1 : -1);
+      }
+    });
+
   return (
-    <View style={[styles.week, !!bottomInset && { paddingBottom: bottomInset }]}>
-      {days.map((date) => (
-        <DayColumn
-          key={toISODate(date)}
-          date={date}
-          today={today}
-          selectedDate={selectedDate}
-          tasks={byDate.get(toISODate(date)) ?? []}
-          listColors={listColors}
-          onSelectDate={onSelectDate}
-          onDropTask={onDropTask}
-          onOpenTask={onOpenTask}
-          reorderable={reorderable}
-          draggingCompleted={draggingCompleted}
-          bottomClearance={bottomClearance}
-          showSelectedBadge={dayCount === 1}
-        />
-      ))}
-    </View>
+    <GestureDetector gesture={swipe} touchAction="pan-y">
+      <View style={[styles.week, !!bottomInset && { paddingBottom: bottomInset }]}>
+        {days.map((date) => (
+          <DayColumn
+            key={toISODate(date)}
+            date={date}
+            today={today}
+            selectedDate={selectedDate}
+            tasks={byDate.get(toISODate(date)) ?? []}
+            listColors={listColors}
+            onSelectDate={onSelectDate}
+            onDropTask={onDropTask}
+            onOpenTask={onOpenTask}
+            reorderable={reorderable}
+            draggingCompleted={draggingCompleted}
+            bottomClearance={bottomClearance}
+            showSelectedBadge={dayCount === 1}
+          />
+        ))}
+      </View>
+    </GestureDetector>
   );
 }
 

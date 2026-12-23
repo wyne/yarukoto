@@ -4,6 +4,8 @@ Notes open in a formatted editor on iOS, Mac, Android and web. The editor saves 
 
 The shared reader keeps the original delimiters, heading markers and link destinations alongside the styled text. Syntax without a matching style stays visible as source. Remote Markdown images never trigger a network request.
 
+Links in a note are listed below the editor, where a tap opens them. On the web, ⌘-click or Ctrl-click a link in the text to open it. Links and headings survive cut and paste within one note. Pasting into another note keeps the text without the link address.
+
 ## Local builds
 
 Use a development checkout with dependencies installed at the repository root.
@@ -37,9 +39,9 @@ The photo button and image input appear in sample mode and on servers advertisin
 
 Each photo has an immutable UUID. Markdown stores `![Photo](yarukoto-photo:<uuid>)`. The editor re-encodes the image as a JPEG up to 1600 pixels on the longest edge and 2 MiB. Native clients save bytes in the app's document directory and web uses IndexedDB. The cache is scoped to a connection and task. Changing accounts clears it.
 
-The client saves the photo locally before committing its reference. The task outbox stages new photos individually with authenticated `POST /api/v1/note-photos` requests before pushing the task. The server attaches matching uploads inside the winning task transaction. A failed push retries from the local copy. An older server leaves tasks with pending photos queued. Other edits can still sync.
+The client saves the photo locally before committing its reference. The task outbox stages new photos individually with authenticated `POST /api/v1/note-photos` requests before pushing the task. The server attaches matching uploads inside the winning task transaction. A failed push retries from the local copy. If the server refuses a photo (too large for a proxy, for example), the task still syncs, the photo stays on the device, and the next edit to the task tries it again. An older server leaves tasks with pending photos queued. Other edits can still sync.
 
-Opening a task fetches uncached photos from `GET /api/v1/note-photos?taskId=…&id=…`. The server checks current task visibility and the reference in the note. Detached photos are inaccessible and retained for undo until trash retention expires. The daily retention job removes abandoned uploads older than a day.
+A note's text is readable at once and editable within two seconds, even while photos load. Opening a task fetches uncached photos from `GET /api/v1/note-photos?taskId=…&id=…`. The server checks current task visibility and the reference in the note. Detached photos are inaccessible and retained for undo until trash retention expires. The daily retention job removes abandoned uploads older than a day.
 
 ## Manual checks
 

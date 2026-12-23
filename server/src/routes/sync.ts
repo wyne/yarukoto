@@ -3,7 +3,7 @@ import Database from 'better-sqlite3';
 import { FolderDef, Habit, HabitCheckIn, ListDef, SavedFilter, Task, ViewPref } from '@yarukoto/domain/types';
 import { habitCheckInId, normalizeReminderTimes } from '@yarukoto/domain/habits';
 import { toISODate } from '@yarukoto/domain/dates';
-import { completeRepeating } from '@yarukoto/domain/recurrence';
+import { completeRepeating, seriesIdOf } from '@yarukoto/domain/recurrence';
 import { attachPhotos, copyOccurrencePhotos, registerNotePhotos } from '../notePhotos';
 import { env } from '../env';
 import { wallClockNow } from '../clock';
@@ -175,8 +175,8 @@ export function registerSyncRoutes(app: FastifyInstance, db: Database.Database):
         if (accepted) acceptedTasks.push(accepted);
       }
       for (const task of acceptedTasks) {
-        const series = /^(.*)@\d{4}-\d{2}-\d{2}$/.exec(task.id);
-        if (task.completed && series) copyOccurrencePhotos(db, task, series[1], viewer);
+        const series = seriesIdOf(task.id);
+        if (task.completed && series) copyOccurrencePhotos(db, task, series, viewer);
       }
       for (const folder of folders) {
         const accepted = upsertFolder(db, folder, viewer.userId);

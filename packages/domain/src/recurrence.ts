@@ -390,6 +390,11 @@ export function occurrenceId(seriesId: string, dueDate: string): string {
   return `${seriesId}@${dueDate}`;
 }
 
+/** The series a completed copy came from, or null for any other task. */
+export function seriesIdOf(id: string): string | null {
+  return /^(.+)@\d{4}-\d{2}-\d{2}$/.exec(id)?.[1] ?? null;
+}
+
 export interface RolledSeries {
   /** The series, moved to its next date and open again. */
   series: Task;

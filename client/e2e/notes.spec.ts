@@ -132,3 +132,75 @@ test('column shortcuts select in notes and move the card after Escape', async ({
   await page.keyboard.press('ControlOrMeta+Shift+ArrowLeft');
   await expect.poll(priority).toBe('medium');
 });
+
+test('formatted notes keep Markdown through heading edits and the clipboard, and open links', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/connect');
+  await page.getByText('Explore with sample data').click();
+  const quick = page.getByPlaceholder(/Add a task/);
+  await quick.fill('Clipboard trial');
+  await quick.press('Enter');
+  await page.getByText('Clipboard trial', { exact: true }).first().click();
+  const source = page.getByPlaceholder('Add notes with Markdown…');
+  const field = page.getByRole('textbox', { name: 'Task notes' });
+  // The editor hears about a caret move from the browser a moment after the key,
+  // so let it catch up before the next one.
+  const keys = async (...names: string[]) => {
+    for (const name of names) {
+      await page.keyboard.press(name);
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    }
+  };
+  /** Runs an edit from the start of the note, and returns the Markdown it leaves. */
+  const edit = async (markdown: string, action: () => Promise<unknown>) => {
+    await page.getByRole('button', { name: 'Edit Markdown source' }).click();
+    await source.fill(markdown);
+    await page.getByRole('button', { name: 'Use formatted editor' }).click();
+    await field.focus();
+    await keys('ControlOrMeta+a', 'ArrowLeft');
+    await action();
+    await page.getByRole('button', { name: 'Edit Markdown source' }).click();
+    const result = await source.inputValue();
+    await page.getByRole('button', { name: 'Use formatted editor' }).click();
+    return result;
+  };
+  const copied = () => page.evaluate(() => navigator.clipboard.readText());
+
+  expect(await edit('# Plan\nbody', () => page.keyboard.type('My '))).toBe('# My Plan\nbody');
+  expect(await edit('# A **b** c', async () => {
+    await keys('ArrowRight', 'ArrowRight');
+    await page.keyboard.type('X');
+  })).toBe('# A X**b** c');
+
+  const note = '# Plan\n[Go](https://example.org "keep")\n\nend';
+  expect(await edit(note, async () => {
+    await keys('ControlOrMeta+a', 'ControlOrMeta+x');
+    await expect.poll(copied).toBe('Plan\nGo\n\nend');
+    await keys('ControlOrMeta+v');
+  })).toBe(note);
+  // The same numbers mean other links in another note, so only the text carries over.
+  expect(await edit('[Other](https://example.com)', () => keys('ControlOrMeta+v')))
+    .toBe('Plan\nGo\n\nend[Other](https://example.com)');
+
+  expect(await edit('# Plan\nbody', async () => {
+    for (let i = 0; i < 4; i++) await keys('Shift+ArrowRight');
+    await keys('ControlOrMeta+c', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ControlOrMeta+v');
+  })).toBe('# Plan\nbPlanody');
+
+  await page.evaluate(() => navigator.clipboard.writeText('one\n\ntwo\nthree\n\n- a'));
+  expect(await edit('', () => keys('ControlOrMeta+v'))).toBe('one\n\ntwo\nthree\n\n- a');
+  await page.evaluate(() => navigator.clipboard.write([new ClipboardItem({
+    'text/html': new Blob(['<p>one</p><p>two</p>'], { type: 'text/html' }),
+    'text/plain': new Blob(['one\n\ntwo'], { type: 'text/plain' }),
+  })]));
+  expect(await edit('', () => keys('ControlOrMeta+v'))).toBe('one\n\ntwo');
+
+  await context.route('https://example.org/**', route => route.fulfill({ body: 'opened' }));
+  await edit('[Go](https://example.org/go "keep") now', async () => undefined);
+  const chip = context.waitForEvent('page');
+  await page.getByRole('link', { name: 'Open Go' }).click();
+  await expect.poll(async () => (await chip).url()).toBe('https://example.org/go');
+  const click = context.waitForEvent('page');
+  await field.locator('[data-link]').click({ modifiers: ['ControlOrMeta'] });
+  await expect.poll(async () => (await click).url()).toBe('https://example.org/go');
+});

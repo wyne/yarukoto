@@ -5,14 +5,14 @@ import { useBottomSheetInternal } from '@gorhom/bottom-sheet';
 import type { NoteRun } from '../../data/noteDocument';
 import type { EditorHandle, EditorProps } from './types';
 
-const NativeEditor = requireNativeView<ViewProps & Omit<EditorProps, 'onEditorFocus' | 'onRunsChange'> & {
+const NativeEditor = requireNativeView<ViewProps & Omit<EditorProps, 'onEditorFocus' | 'onRunsChange' | 'onOpenLink'> & {
   ref: React.Ref<EditorHandle>;
   onEditorFocus: (e: NativeSyntheticEvent<{ focused: boolean; target: number }>) => void;
   onRunsChange: (e: NativeSyntheticEvent<{ runs: NoteRun[] }>) => void;
   onEditorHeight: (e: NativeSyntheticEvent<{ height: number }>) => void;
 }>('PhotoNotes');
 
-export default forwardRef<EditorHandle, EditorProps>(function Editor({ onEditorFocus, onRunsChange, ...props }, ref) {
+export default forwardRef<EditorHandle, EditorProps>(function Editor({ onEditorFocus, onRunsChange, onOpenLink: _onOpenLink, ...props }, ref) {
   const [height, setHeight] = useState(100);
   const sheet = useBottomSheetInternal(true);
   const keyboard = sheet?.animatedKeyboardState;

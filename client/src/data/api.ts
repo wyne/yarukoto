@@ -142,6 +142,17 @@ async function errorMessage(res: Response): Promise<string> {
 }
 
 /** A fetch wrapper carrying the server's base URL and bearer token. */
+/** Gives up on a photo that stalls, which would otherwise hold up the sync behind it. */
+async function within<T>(ms: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  try {
+    return await run(controller.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function createApi(serverUrl: string, token: string): Api {
   const base = serverUrl.replace(/\/+$/, '');
 
@@ -220,12 +231,12 @@ export function createApi(serverUrl: string, token: string): Api {
       }
     },
     pull: (since) => syncRequest(`/api/v1/sync${since ? `?since=${encodeURIComponent(since)}` : ''}`),
-    uploadPhoto: (taskId, id, jpeg) => request('/api/v1/note-photos', {
-      method: 'POST', body: JSON.stringify({ taskId, id, jpeg }),
-    }),
-    downloadPhoto: (taskId, id) => request(
-      `/api/v1/note-photos?taskId=${encodeURIComponent(taskId)}&id=${encodeURIComponent(id)}`
-    ),
+    uploadPhoto: (taskId, id, jpeg) => within(120_000, (signal) => request('/api/v1/note-photos', {
+      method: 'POST', body: JSON.stringify({ taskId, id, jpeg }), signal,
+    })),
+    downloadPhoto: (taskId, id) => within(30_000, (signal) => request(
+      `/api/v1/note-photos?taskId=${encodeURIComponent(taskId)}&id=${encodeURIComponent(id)}`, { signal }
+    )),
     push: (batch) => syncRequest('/api/v1/sync', { method: 'POST', body: JSON.stringify(batch) }),
     activity: async (limit = 80, beforeId) => {
       const params = new URLSearchParams({ limit: String(limit) });
