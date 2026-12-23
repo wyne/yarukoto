@@ -1,6 +1,6 @@
 # Task notes
 
-Notes open in a formatted editor on iOS, Mac, Android and web. The editor saves Markdown through the existing task draft. Choose **Markdown** to edit the source, access the full toolbar or preview the result. Choose **Formatted** to return. Switching editors starts a new undo history.
+Notes open in a formatted editor on iOS, Mac, Android and web. The editor saves Markdown through the existing task draft. Choose **Markdown** to edit the source and access the full toolbar. Choose **Formatted** to return. Switching editors starts a new undo history.
 
 The shared reader keeps the original delimiters, heading markers and link destinations alongside the styled text. Syntax without a matching style stays visible as source. Remote Markdown images never trigger a network request.
 

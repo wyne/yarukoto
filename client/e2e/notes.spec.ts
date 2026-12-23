@@ -13,6 +13,8 @@ test('sample notes retain formatting and link destinations across task changes',
   const source = page.getByPlaceholder('Add notes with Markdown…');
   const markdown = page.getByRole('button', { name: 'Edit Markdown source' });
   await markdown.click();
+  await expect(source).toBeEditable();
+  await expect(page.getByRole('button', { name: 'Preview Markdown' })).toHaveCount(0);
   await source.fill('[Plan](https://example.org "keep") and __more__');
   await page.getByRole('button', { name: 'Use formatted editor' }).click();
   const field = page.getByRole('textbox', { name: 'Task notes' });
