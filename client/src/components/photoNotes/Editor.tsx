@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useRef, useState } from 'react';
-import { type NativeSyntheticEvent, type ViewProps } from 'react-native';
+import { type NativeSyntheticEvent, Platform, type ViewProps } from 'react-native';
 import { requireNativeView } from 'expo';
 import { useBottomSheetInternal } from '@gorhom/bottom-sheet';
 import type { NoteRun } from '../../data/noteDocument';
@@ -15,7 +15,9 @@ const NativeEditor = requireNativeView<ViewProps & Omit<EditorProps, 'onEditorFo
 
 export default forwardRef<EditorHandle, EditorProps>(function Editor({ onEditorFocus, onRunsChange, onOpenLink, ...props }, ref) {
   const [height, setHeight] = useState(100);
-  const sheet = useBottomSheetInternal(true);
+  // On iOS the sheet makes room for the keyboard itself, and would do it twice.
+  const internal = useBottomSheetInternal(true);
+  const sheet = Platform.OS === 'android' ? internal : null;
   const keyboard = sheet?.animatedKeyboardState;
   const nodes = sheet?.textInputNodesRef;
   const tag = useRef<number | null>(null);

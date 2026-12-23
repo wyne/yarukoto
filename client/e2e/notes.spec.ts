@@ -233,7 +233,7 @@ test('a click opens a link once the note is focused, and a tap opens it before',
   }
   // What opens is the address as it now reads, not as it was loaded.
   // The editor hears about a caret move from the browser a moment after the key.
-  const keys = ['Home', ...Array<string>('Read https://example.org/bare'.length).fill('ArrowRight')];
+  const keys = ['ControlOrMeta+Home', ...Array<string>('Read https://example.org/bare'.length).fill('ArrowRight')];
   for (const key of keys) {
     await page.keyboard.press(key);
     await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));

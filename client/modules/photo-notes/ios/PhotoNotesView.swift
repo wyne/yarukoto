@@ -1,5 +1,6 @@
 import ExpoModulesCore
 import PhotosUI
+import UIKit.UIGestureRecognizerSubclass
 import UniformTypeIdentifiers
 
 struct NoteRun: Record {
@@ -35,6 +36,24 @@ private final class PhotoAttachment: NSTextAttachment {
   }
 }
 
+// A tap has no time limit of its own. Giving up lets a long press on a link
+// select it, as it does on any other word.
+private final class LinkTap: UITapGestureRecognizer {
+  override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+    super.touchesBegan(touches, with: event)
+    perform(#selector(giveUp), with: nil, afterDelay: 0.4)
+  }
+
+  override func reset() {
+    super.reset()
+    NSObject.cancelPreviousPerformRequests(withTarget: self)
+  }
+
+  @objc private func giveUp() {
+    if state == .possible { state = .failed }
+  }
+}
+
 final class PhotoNotesView: ExpoView, UITextViewDelegate, UITextPasteDelegate, PHPickerViewControllerDelegate, UIGestureRecognizerDelegate {
   let onEditorFocus = EventDispatcher()
   let onEditorHeight = EventDispatcher()
@@ -55,7 +74,7 @@ final class PhotoNotesView: ExpoView, UITextViewDelegate, UITextPasteDelegate, P
   private let preview = UIImageView()
   private var links: Set<Int> = []
   private var tapped: [String: Any]?
-  private let linkTap = UITapGestureRecognizer()
+  private let linkTap = LinkTap()
   private let insertionLine = UIView()
 
   required init(appContext: AppContext? = nil) {
@@ -351,7 +370,7 @@ final class PhotoNotesView: ExpoView, UITextViewDelegate, UITextPasteDelegate, P
     guard other.view === editor else { return false }
     // A tap that opens a link shouldn't also start editing. On Mac the click
     // may still move the caret, so selecting text by dragging isn't held up.
-    if gestureRecognizer === linkTap { return !isMac && other is UITapGestureRecognizer }
+    if gestureRecognizer === linkTap { return !isMac }
     return true
   }
 

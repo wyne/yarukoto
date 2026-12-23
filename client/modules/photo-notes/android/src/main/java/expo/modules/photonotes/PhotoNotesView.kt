@@ -72,34 +72,37 @@ class PhotoNotesView(context: Context, appContext: AppContext) : ExpoView(contex
       return super.onTextContextMenuItem(id)
     }
 
-    // A note is mostly read, so a tap opens a link until editing starts. The
-    // text field never sees that tap, which would bring up the keyboard.
+    // A note is mostly read, so a quick tap opens a link until editing starts.
+    // Cancelling the press then keeps the text field from taking focus.
     override fun onTouchEvent(event: MotionEvent): Boolean {
-      if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-        tapped = if (hasFocus()) null else linkAt(event.x, event.y)
-        downX = event.x
-        downY = event.y
-        holding = tapped != null
-      }
-      if (!holding) return super.onTouchEvent(event)
       when (event.actionMasked) {
+        MotionEvent.ACTION_DOWN -> {
+          tapped = if (hasFocus()) null else linkAt(event.x, event.y)
+          downX = event.x
+          downY = event.y
+        }
         MotionEvent.ACTION_MOVE -> {
           val slop = ViewConfiguration.get(context).scaledTouchSlop
           if (abs(event.x - downX) > slop || abs(event.y - downY) > slop) tapped = null
         }
         MotionEvent.ACTION_UP -> {
-          val quick = event.eventTime - event.downTime < ViewConfiguration.getLongPressTimeout()
-          tapped?.let { if (quick) onOpenLink(it) }
-          holding = false
+          val link = tapped
+          tapped = null
+          if (link != null && event.eventTime - event.downTime < ViewConfiguration.getLongPressTimeout()) {
+            val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+            super.onTouchEvent(cancel)
+            cancel.recycle()
+            onOpenLink(link)
+            return true
+          }
         }
-        MotionEvent.ACTION_CANCEL -> holding = false
+        MotionEvent.ACTION_CANCEL -> tapped = null
       }
-      return true
+      return super.onTouchEvent(event)
     }
   }
   private var links = emptySet<Int>()
   private var tapped: Map<String, Any>? = null
-  private var holding = false
   private var downX = 0f
   private var downY = 0f
   private val onOpenLink by EventDispatcher()
