@@ -35,6 +35,21 @@ anything: when something comes to mind, add it there and get back to what you we
 The point of the Inbox is speed, so resist filling in every detail while capturing. Triage is a
 separate step, and it goes faster when you do a batch at once.
 
+### Add a photo to a note
+
+Open a task, put the cursor in **Notes**, then choose **Add photos**. You can also paste an image
+or drag one into the note. On Mac and web, drag a photo to move it. On iPhone, press and hold
+before moving it. A photo becomes part of the task, so people who can see a shared task can see
+its photos too.
+
+The app saves a JPEG copy up to 1600 pixels on its longest edge. Keep the original if you need
+full resolution, transparency or animation. Photos added offline upload when the connection
+returns. Open a note while connected on another device to download its photos for offline use.
+
+The photo button appears when your server supports photo storage. In **Markdown**, each photo
+has a reference that belongs to that task. Removing the reference removes the photo from the note.
+Sample tasks and photos reset when you restart the app.
+
 ## 2. Triage with a swipe
 
 Open the Inbox once or twice a day and decide what each task is for. On iPhone and Android, swipe

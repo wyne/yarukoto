@@ -4,6 +4,8 @@ import UniformTypeIdentifiers
 
 struct NoteRun: Record {
   @Field var text: String = ""
+  @Field var photoId: String = ""
+  @Field var jpeg: String = ""
   @Field var origin: Int = 0
   @Field var bold: Bool = false
   @Field var italic: Bool = false
@@ -18,6 +20,9 @@ private let noteCode = NSAttributedString.Key("YarukotoNoteCode")
 
 // Each attachment participates in the same text selection, drag and undo history as a letter.
 private final class PhotoAttachment: NSTextAttachment {
+  var photoId = UUID().uuidString.lowercased()
+  var newJPEG: String?
+
   override func attachmentBounds(
     for textContainer: NSTextContainer?, proposedLineFragment line: CGRect,
     glyphPosition: CGPoint, characterIndex: Int
@@ -35,9 +40,7 @@ final class PhotoNotesView: ExpoView, UITextViewDelegate, UITextPasteDelegate, P
   let onPhotoError = EventDispatcher()
   let onRunsChange = EventDispatcher()
   let editor = UITextView(usingTextLayoutManager: false)
-  var allowPhotos = false {
-    didSet { editor.accessibilityLabel = allowPhotos ? "Photo notes" : "Task notes" }
-  }
+  var allowPhotos = false
   var ink: UIColor = .label {
     didSet {
       editor.textColor = ink
@@ -83,6 +86,13 @@ final class PhotoNotesView: ExpoView, UITextViewDelegate, UITextPasteDelegate, P
     let text = NSMutableAttributedString()
     let body = UIFont.preferredFont(forTextStyle: .body)
     for run in runs {
+      if !run.photoId.isEmpty, let data = Data(base64Encoded: run.jpeg), let image = UIImage(data: data) {
+        let photo = PhotoAttachment()
+        photo.photoId = run.photoId
+        photo.image = image
+        text.append(photoText(photo, leadingBreak: false, trailingBreak: false))
+        continue
+      }
       let size = body.pointSize + (run.heading > 0 ? CGFloat(max(2, 10 - run.heading * 2)) : 0)
       let base = run.code ? UIFont.monospacedSystemFont(ofSize: size, weight: .regular) : body.withSize(size)
       var traits = base.fontDescriptor.symbolicTraits
@@ -105,11 +115,18 @@ final class PhotoNotesView: ExpoView, UITextViewDelegate, UITextPasteDelegate, P
   }
 
   private func reportEdit() {
-    guard !allowPhotos else { return }
     let text = editor.textStorage
     var runs: [[String: Any]] = []
     text.enumerateAttributes(in: NSRange(location: 0, length: text.length)) { attrs, range, _ in
-      guard attrs[.attachment] == nil else { return }
+      if let photo = attrs[.attachment] as? PhotoAttachment {
+        var run: [String: Any] = ["text": "", "photoId": photo.photoId]
+        if let jpeg = photo.newJPEG {
+          run["jpeg"] = jpeg
+          photo.newJPEG = nil
+        }
+        runs.append(run)
+        return
+      }
       let traits = (attrs[.font] as? UIFont)?.fontDescriptor.symbolicTraits
       runs.append([
         "text": (text.string as NSString).substring(with: range),
@@ -150,7 +167,7 @@ final class PhotoNotesView: ExpoView, UITextViewDelegate, UITextPasteDelegate, P
     // UIKit inherits the font but drops custom attributes during insertion.
     // Keep a link's destination and the original Markdown around edited text.
     let text = editor.textStorage
-    if !allowPhotos && text.length > 0 && range.location <= text.length {
+    if text.length > 0 && range.location <= text.length {
       let atStart = range.location == 0 || (text.string as NSString).character(at: range.location - 1) == 10
       let index = range.length > 0 || atStart ? range.location : range.location - 1
       let context = index < text.length ? text.attributes(at: index, effectiveRange: nil) : [:]
@@ -217,9 +234,8 @@ final class PhotoNotesView: ExpoView, UITextViewDelegate, UITextPasteDelegate, P
   // UIKit tracks the destination and combines providers in order for drops, pastes and picks.
   func textPasteConfigurationSupporting(_ supporting: UITextPasteConfigurationSupporting, transform item: UITextPasteItem) {
     let provider = item.itemProvider
-    // A regular note has no attachment store. Import just the text, including
-    // from rich clipboards, so inline objects never enter the saved draft.
-    if !allowPhotos {
+    // Import text without arbitrary attachments from rich clipboards.
+    if !allowPhotos || !provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) {
       guard provider.canLoadObject(ofClass: NSString.self) else { item.setNoResult(); return }
       provider.loadObject(ofClass: NSString.self) { value, _ in
         DispatchQueue.main.async {
@@ -229,10 +245,6 @@ final class PhotoNotesView: ExpoView, UITextViewDelegate, UITextPasteDelegate, P
       }
       return
     }
-    guard provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) else {
-      item.setDefaultResult()
-      return
-    }
     provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { [weak self] data, _ in
       let options: [CFString: Any] = [
         kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -240,7 +252,9 @@ final class PhotoNotesView: ExpoView, UITextViewDelegate, UITextPasteDelegate, P
         kCGImageSourceThumbnailMaxPixelSize: 1600
       ]
       guard let data, let source = CGImageSourceCreateWithData(data as CFData, nil),
-            let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+            let jpeg = UIImage(cgImage: image).jpegData(compressionQuality: 0.82),
+            jpeg.count <= 2 * 1024 * 1024 else {
         DispatchQueue.main.async {
           item.setNoResult()
           self?.onPhotoError([:])
@@ -250,6 +264,7 @@ final class PhotoNotesView: ExpoView, UITextViewDelegate, UITextPasteDelegate, P
       DispatchQueue.main.async {
         guard let self else { item.setNoResult(); return }
         let photo = PhotoAttachment()
+        photo.newJPEG = jpeg.base64EncodedString()
         photo.image = UIImage(cgImage: image)
         let result = self.photoText(photo, leadingBreak: true, trailingBreak: true)
         item.setResult(attributedString: result)

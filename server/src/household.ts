@@ -393,6 +393,8 @@ export function revokeDevice(db: Database.Database, viewer: Viewer, id: string, 
  */
 function tombstoneTasks(db: Database.Database, where: string, params: Record<string, unknown>, stamp: string): void {
   const ids = `SELECT id FROM tasks WHERE ${where}`;
+  db.prepare(`DELETE FROM note_photos WHERE task_id IN (${ids})`).run(params);
+  db.prepare(`DELETE FROM note_photo_uploads WHERE task_id IN (${ids})`).run(params);
   db.prepare(`DELETE FROM task_revisions WHERE task_id IN (${ids})`).run(params);
   db.prepare(
     `UPDATE tasks SET title = '', notes = '', tags = '[]', subtasks = '[]', reminders = '[]', repeat = NULL,
@@ -442,6 +444,7 @@ export function deleteOwnAccount(db: Database.Database, viewer: Viewer, now = Da
     const privateLists = `SELECT id FROM lists WHERE owner_id = @id AND shared = 0`;
     const erasedTasks = `SELECT id FROM tasks WHERE (list_id IS NULL AND owner_id = @id) OR list_id IN (${privateLists})`;
     db.prepare(`DELETE FROM task_revisions WHERE task_id IN (${erasedTasks})`).run({ id });
+    db.prepare(`DELETE FROM note_photo_uploads WHERE task_id IN (${erasedTasks}) OR user_id = @id`).run({ id });
     db.prepare(`DELETE FROM tasks WHERE id IN (${erasedTasks})`).run({ id });
     db.prepare('DELETE FROM lists WHERE owner_id = @id AND shared = 0').run({ id });
 
@@ -486,6 +489,7 @@ export function eraseHousehold(db: Database.Database, viewer: Viewer, backupDir:
   const stamp = new Date(now).toISOString();
   db.transaction(() => {
     tombstoneTasks(db, '1 = 1', {}, stamp);
+    db.prepare('DELETE FROM note_photo_uploads').run();
     db.prepare('DELETE FROM task_revisions').run();
     tombstoneLists(db, '1 = 1', {}, stamp);
     db.prepare(

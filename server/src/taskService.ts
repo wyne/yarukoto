@@ -1,3 +1,4 @@
+import { copyOccurrencePhotos } from './notePhotos';
 import crypto from 'node:crypto';
 import Database from 'better-sqlite3';
 import { ListDef, Priority, SavedFilter, Task, TaskRepeat } from '@yarukoto/domain/types';
@@ -271,6 +272,7 @@ export function updateTask(db: Database.Database, id: string, input: TaskInput, 
   if (rolled) {
     return db.transaction(() => {
       upsertTask(db, rolled.occurrence, 'create', occurrenceOwner(db, id));
+      copyOccurrencePhotos(db, rolled.occurrence, id, viewer);
       return upsertTask(db, rolled.series, 'update');
     })();
   }
@@ -322,6 +324,7 @@ export function completeTaskAt(
   if (rolled) {
     const series = db.transaction(() => {
       upsertTask(db, rolled.occurrence, 'create', occurrenceOwner(db, id));
+      copyOccurrencePhotos(db, rolled.occurrence, id, viewer);
       return upsertTask(db, rolled.series, 'update');
     })();
     return { task: series, applied: true };

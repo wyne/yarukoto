@@ -1,3 +1,4 @@
+import { photoIds, photoMarkdown } from '@yarukoto/domain/notePhotos';
 import { parser, Strikethrough } from '@lezer/markdown';
 
 const markdown = parser.configure(Strikethrough);
@@ -14,6 +15,8 @@ type Wrapper = {
 // for example, must leave its URL, optional title and escaping alone.
 export interface NoteRun {
   text: string;
+  photoId?: string;
+  jpeg?: string;
   origin?: number;
   bold?: boolean;
   italic?: boolean;
@@ -61,6 +64,15 @@ export function readNote(markdownSource: string): NoteDocument {
     let start = from;
     let end = to;
     let kind: Wrapper['kind'] | undefined;
+    if (name === 'Image') {
+      const raw = source.slice(from, to);
+      const [photoId] = photoIds(raw);
+      if (photoId && raw === photoMarkdown(photoId)) {
+        append(from, to, origin);
+        runs[runs.length - 1].photoId = photoId;
+        return;
+      }
+    }
     if (name === 'Image' || name === 'FencedCode' || name === 'CodeBlock' || name === 'HTMLBlock') {
       append(from, to, origin);
       return;
@@ -130,7 +142,8 @@ export function writeNote(doc: NoteDocument, runs: NoteRun[]): string {
     active = next;
   }
   for (const run of runs) {
-    if (!run.text) continue;
+    const text = run.photoId ? photoMarkdown(run.photoId) : run.text;
+    if (!text) continue;
     const original = doc.origins[run.origin ?? 0] ?? [];
     const marks = original.filter(m => m.kind === 'heading' || m.kind === 'link' || run[m.kind]);
     for (const kind of kinds) {
@@ -138,7 +151,7 @@ export function writeNote(doc: NoteDocument, runs: NoteRun[]): string {
       const previous = active[marks.length];
       marks.push(previous?.kind === kind ? previous : styles[kind]);
     }
-    const lines = run.text.split('\n');
+    const lines = text.split('\n');
     for (let i = 0; i < lines.length; i++) {
       if (i > 0) {
         transition([]);

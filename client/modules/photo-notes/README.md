@@ -2,7 +2,7 @@
 
 Notes open in a formatted editor on iOS, Mac, Android and web. The editor saves Markdown through the existing task draft. Choose **Markdown** to edit the source, access the full toolbar or preview the result. Choose **Formatted** to return. Switching editors starts a new undo history.
 
-The shared reader keeps the original delimiters, heading markers and link destinations alongside the styled text. Syntax without a matching style stays visible as source. Markdown images never trigger a network request.
+The shared reader keeps the original delimiters, heading markers and link destinations alongside the styled text. Syntax without a matching style stays visible as source. Remote Markdown images never trigger a network request.
 
 ## Local builds
 
@@ -11,7 +11,6 @@ Use a development checkout with dependencies installed at the repository root.
 ```sh
 npm ci
 cd client
-export EXPO_PUBLIC_NOTES_PROTOTYPE=0
 export APP_VARIANT=preview
 ```
 
@@ -32,15 +31,23 @@ npx expo run:android --variant release
 npm run web
 ```
 
-## Photo preview
+## Photo storage and sync
 
-For temporary inline photos, set `EXPO_PUBLIC_NOTES_PROTOTYPE=1` before bundling. Choose **Explore with sample data** and open any task. In this preview only, closing the task or changing tasks discards both text and photo edits. Local and connected tasks always use the default editor.
+The photo button and image input appear in sample mode and on servers advertising `notePhotos`. Sample tasks and their photos reset on relaunch. Use a test server for persistent notes.
+
+Each photo has an immutable UUID. Markdown stores `![Photo](yarukoto-photo:<uuid>)`. The editor re-encodes the image as a JPEG up to 1600 pixels on the longest edge and 2 MiB. Native clients save bytes in the app's document directory and web uses IndexedDB. The cache is scoped to a connection and task. Changing accounts clears it.
+
+The client saves the photo locally before committing its reference. The task outbox stages new photos individually with authenticated `POST /api/v1/note-photos` requests before pushing the task. The server attaches matching uploads inside the winning task transaction. A failed push retries from the local copy. An older server leaves tasks with pending photos queued. Other edits can still sync.
+
+Opening a task fetches uncached photos from `GET /api/v1/note-photos?taskId=…&id=…`. The server checks current task visibility and the reference in the note. Detached photos are inaccessible and retained for undo until trash retention expires. The daily retention job removes abandoned uploads older than a day.
+
+## Manual checks
 
 1. Type two lines and select text across the line break. Apply bold and italic. Try keyboard shortcuts on desktop.
 2. Drop or paste an image into the middle of a line. Add another with the picker. Check that the photos stay between the intended words as the pane gets narrower.
 3. On Mac, drag a photo directly. On iOS, press and hold before moving. On web, drag the image. Undo and redo the move. Android uses the native rich-content receiver for incoming photos and does not implement direct in-note repositioning.
 4. In dark mode, type immediately after a photo, then move the caret away and back. Make sure the text still matches the rest of the note.
-5. Open a different task and come back. Check that the original sample text is intact and no preview photos remain.
+5. Reopen the task and check the image order. On a compatible server, open the task on another device, remove a photo and wait for sync. Confirm that the first device reflects the change.
 
 ## Browser regression checks
 
@@ -49,7 +56,6 @@ From the repository root with dependencies and Playwright Chromium installed, ru
 ```sh
 npm run build
 cd client
-export EXPO_PUBLIC_NOTES_PROTOTYPE=1
 npx expo export --platform web --output-dir dist-e2e --max-workers 3
-npx playwright test e2e/notes.spec.ts e2e/photo-notes.spec.ts e2e/keyboard.spec.ts --grep 'formatted edits|sample notes|keyboard moves between'
+npx playwright test e2e/notes.spec.ts e2e/photo-notes.spec.ts
 ```

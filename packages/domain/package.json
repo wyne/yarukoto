@@ -13,6 +13,10 @@
       "types": "./dist/habits.d.ts",
       "default": "./dist/habits.js"
     },
+    "./notePhotos": {
+      "types": "./dist/notePhotos.d.ts",
+      "default": "./dist/notePhotos.js"
+    },
     "./quickAdd": {
       "types": "./dist/quickAdd.d.ts",
       "default": "./dist/quickAdd.js"

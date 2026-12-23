@@ -3,7 +3,6 @@ import { expect, test } from '@playwright/test';
 test.use({ viewport: { width: 1400, height: 900 } });
 
 test('sample notes retain formatting and link destinations across task changes', async ({ page }) => {
-  test.skip(process.env.EXPO_PUBLIC_NOTES_PROTOTYPE === '1', 'Sample photos use a temporary document');
   await page.goto('/connect');
   await page.getByText('Explore with sample data').click();
   const quick = page.getByPlaceholder(/Add a task/);
@@ -55,7 +54,7 @@ test('formatted edits and Markdown source share one saved note', async ({ page, 
   await expect(field.locator('em')).toHaveText('styles');
   await expect(field.locator('[data-link]')).toHaveText('this link');
   await expect(field.locator('img')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Add photos' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Add photos' })).toBeVisible();
   await field.getByText('Next', { exact: true }).click();
   await page.keyboard.press('End');
   await page.keyboard.type(' ');

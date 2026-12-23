@@ -6,6 +6,7 @@ import { keymap } from 'prosemirror-keymap';
 import { Fragment, Schema, Slice, type Node } from 'prosemirror-model';
 import { EditorState, Selection, TextSelection } from 'prosemirror-state';
 import { EditorView } from 'prosemirror-view';
+import { uuid } from '../../data/ids';
 import type { NoteRun } from '../../data/noteDocument';
 import type { EditorHandle, EditorProps } from './types';
 
@@ -18,7 +19,14 @@ function createEditor(
   onChange: (runs: NoteRun[]) => void,
   onError: () => void,
 ) {
-  const urls = new Set<string>();
+  const urls = new Map<string, string>();
+  const pending = new Map<string, string>();
+  function photo(id: string, jpeg: string, alt: string) {
+    const data = Uint8Array.from(atob(jpeg), c => c.charCodeAt(0));
+    const src = URL.createObjectURL(new Blob([data], { type: 'image/jpeg' }));
+    urls.set(src, id);
+    return schema.nodes.photo.create({ id, src, alt });
+  }
   const schema = new Schema({
     nodes: {
       doc: { content: 'paragraph+' },
@@ -26,12 +34,12 @@ function createEditor(
       text: { group: 'inline' },
       photo: {
         group: 'inline', inline: true, draggable: true,
-        attrs: { src: {}, alt: {} },
+        attrs: { id: {}, src: {}, alt: {} },
         parseDOM: [{ tag: 'img[src]', getAttrs: el => {
           const { src, alt } = el as HTMLImageElement;
-          return urls.has(src) ? { src, alt } : false;
+          return urls.has(src) ? { id: urls.get(src), src, alt } : false;
         } }],
-        toDOM: node => ['img', node.attrs],
+        toDOM: node => ['img', { src: node.attrs.src, alt: node.attrs.alt }],
       },
     },
     marks: {
@@ -48,29 +56,57 @@ function createEditor(
       italic: { parseDOM: [{ tag: 'em' }, { tag: 'i' }], toDOM: () => ['em', 0] },
     },
   });
+  const importing = new Set<{ from: number; to: number }>();
   function insert(files: FileList, pos?: number) {
     if (!allowPhotos || !files.length) return false;
     const images = Array.from(files).filter(f => /^image\/(png|jpeg|webp|gif|avif|bmp)$/i.test(f.type));
-    if (images.length !== files.length) onError();
-    if (images.length) {
-      const nodes = images.map(file => {
-        const src = URL.createObjectURL(file);
-        urls.add(src);
-        return schema.nodes.photo.create({ src, alt: file.name || 'Photo' });
-      });
+    if (images.length !== files.length || images.length > 10) onError();
+    // Decode and re-encode locally so the stored image has a predictable
+    // size, orientation and format, without GPS or other original metadata.
+    // Map the original drop/selection through typing while the photos decode.
+    const anchor = { from: pos ?? view.state.selection.from, to: pos ?? view.state.selection.to };
+    importing.add(anchor);
+    async function add() {
+      const nodes: Node[] = [];
+      for (const file of images.slice(0, 10)) {
+        const bitmap = await createImageBitmap(file);
+        try {
+          const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+          canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+          const ctx = canvas.getContext('2d')!;
+          ctx.fillStyle = 'white';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+          const jpeg = canvas.toDataURL('image/jpeg', 0.82).split(',')[1];
+          if (view.isDestroyed) return;
+          const id = uuid();
+          pending.set(id, jpeg);
+          nodes.push(photo(id, jpeg, file.name || 'Photo'));
+        } finally {
+          bitmap.close();
+        }
+      }
+      if (!nodes.length || view.isDestroyed) return;
       const tr = closeHistory(view.state.tr);
-      if (pos != null) tr.setSelection(TextSelection.near(tr.doc.resolve(pos)));
+      tr.setSelection(TextSelection.create(tr.doc, anchor.from, anchor.to));
       tr.replaceSelection(new Slice(Fragment.fromArray(nodes), 0, 0));
       view.dispatch(tr.scrollIntoView());
       view.dispatch(closeHistory(view.state.tr));
       view.focus();
     }
+    void add().catch(onError).finally(() => importing.delete(anchor));
     return true;
   }
 
   const lines: Node[][] = [[]];
   const styles = ['bold', 'italic', 'strike', 'code'] as const;
   for (const run of initialRuns) {
+    if (run.photoId && run.jpeg) {
+      lines[lines.length - 1].push(photo(run.photoId, run.jpeg, 'Photo'));
+      continue;
+    }
     const marks = styles.filter(key => run[key]).map(key => schema.marks[key].create());
     if (run.origin) marks.push(schema.marks.origin.create({
       id: run.origin, heading: run.heading, link: run.link,
@@ -82,12 +118,22 @@ function createEditor(
   }
   const view: EditorView = new EditorView(host, {
     dispatchTransaction(tr) {
+      for (const anchor of importing) {
+        anchor.from = tr.mapping.map(anchor.from);
+        anchor.to = tr.mapping.map(anchor.to);
+      }
       view.updateState(view.state.apply(tr));
-      if (!tr.docChanged || allowPhotos) return;
+      if (!tr.docChanged) return;
       const runs: NoteRun[] = [];
       view.state.doc.forEach((paragraph, _, i) => {
         if (i) runs.push({ text: '\n' });
         paragraph.forEach(node => {
+          if (node.type === schema.nodes.photo) {
+            const photoId: string = node.attrs.id;
+            runs.push({ text: '', photoId, jpeg: pending.get(photoId) });
+            pending.delete(photoId);
+            return;
+          }
           if (!node.isText) return;
           const run: NoteRun = { text: node.text! };
           run.origin = schema.marks.origin.isInSet(node.marks)?.attrs.id;
@@ -107,7 +153,7 @@ function createEditor(
     }),
     attributes: state => ({
       role: 'textbox',
-      'aria-label': allowPhotos ? 'Photo notes' : 'Task notes',
+      'aria-label': 'Task notes',
       'aria-multiline': 'true',
       'data-empty': String(state.doc.childCount === 1 && !state.doc.firstChild!.content.size),
     }),
@@ -131,7 +177,7 @@ function createEditor(
     destroy() {
       view.destroy();
       // Undo may resurrect any image until the editor closes.
-      urls.forEach(url => URL.revokeObjectURL(url));
+      urls.forEach((_, url) => URL.revokeObjectURL(url));
     },
   };
 }

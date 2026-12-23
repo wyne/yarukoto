@@ -4,6 +4,7 @@ import { FolderDef, Habit, HabitCheckIn, ListDef, SavedFilter, Task, ViewPref } 
 import { habitCheckInId, normalizeReminderTimes } from '@yarukoto/domain/habits';
 import { toISODate } from '@yarukoto/domain/dates';
 import { completeRepeating } from '@yarukoto/domain/recurrence';
+import { attachPhotos, copyOccurrencePhotos, registerNotePhotos } from '../notePhotos';
 import { env } from '../env';
 import { wallClockNow } from '../clock';
 import { Viewer, listVisibleSql, taskVisibleSql, viewerParams } from '../access';
@@ -47,6 +48,7 @@ interface SyncPushBody {
  * field-level task API instead.
  */
 export function registerSyncRoutes(app: FastifyInstance, db: Database.Database): void {
+  registerNotePhotos(app, db);
   app.get<{ Querystring: { since?: string } }>('/api/v1/sync', async (request, reply) => {
     const viewer = syncViewer(request.viewer, reply);
     if (!viewer) return;
@@ -172,6 +174,10 @@ export function registerSyncRoutes(app: FastifyInstance, db: Database.Database):
         const accepted = pushTask(db, task, viewer);
         if (accepted) acceptedTasks.push(accepted);
       }
+      for (const task of acceptedTasks) {
+        const series = /^(.*)@\d{4}-\d{2}-\d{2}$/.exec(task.id);
+        if (task.completed && series) copyOccurrencePhotos(db, task, series[1], viewer);
+      }
       for (const folder of folders) {
         const accepted = upsertFolder(db, folder, viewer.userId);
         if (accepted) acceptedFolders.push(accepted);
@@ -246,9 +252,13 @@ function pushTask(db: Database.Database, task: Task, viewer: PersonViewer): Task
   const rolled = rollForOlderClient(db, task);
   if (rolled) {
     upsertTask(db, rolled.occurrence, 'create', viewer.userId);
-    return upsertTask(db, rolled.series, 'update', viewer.userId);
+    const series = upsertTask(db, rolled.series, 'update', viewer.userId);
+    attachPhotos(db, series, viewer);
+    copyOccurrencePhotos(db, rolled.occurrence, series.id, viewer);
+    return series;
   }
   const accepted = upsertTask(db, task, op, viewer.userId);
+  if (accepted === task) attachPhotos(db, task, viewer);
   // The Inbox is per person, so a task filed there is filed in the mover's —
   // otherwise moving a shared task to your Inbox would hand it to whoever
   // created it, and it would vanish from your screen.

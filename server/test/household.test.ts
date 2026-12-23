@@ -5,6 +5,8 @@ import path from 'node:path';
 import test from 'node:test';
 import Database from 'better-sqlite3';
 import { ListDef, Task } from '@yarukoto/domain/types';
+import { runRetention } from '../src/retention';
+import { runBackup } from '../src/backup';
 import { runMigrations } from '../src/db';
 import { registerHouseholdRoutes, registerPairingRoutes } from '../src/routes/household';
 import { registerHistoryRoutes } from '../src/routes/history';
@@ -489,4 +491,68 @@ test('an empty body labelled as JSON is read as no body, as older app builds sen
   // A body that is there but broken is still refused.
   const broken = await h.app.inject({ headers: json, method: 'POST', url: '/api/v1/pair/approve', payload: '{nope' });
   assert.equal(broken.statusCode, 400);
+});
+
+test('note photos require a winning edit, follow task visibility and are erased with the household', async () => {
+  const h = await household();
+  const alex = await h.pair(OWNER_AUTH, 'member', 'Alex');
+  const id = '12345678-90ab-4def-8123-456789012345';
+  const jpeg = fs.readFileSync(path.resolve(__dirname, '../../client/assets/washi/ink-sample.jpg')).toString('base64');
+  const notes = `![Photo](yarukoto-photo:${id})`;
+  const url = '/api/v1/note-photos';
+  const upload = (data: string) => h.app.inject({
+    method: 'POST', headers: OWNER_AUTH, url, payload: { id, taskId: 'card', jpeg: data },
+  });
+  const read = (headers: Record<string, string>, taskId = 'card') =>
+    h.app.inject({ method: 'GET', url, headers, query: { taskId, id } });
+  assert.equal((await upload('not-an-image')).statusCode, 400);
+  assert.equal((await upload(jpeg)).statusCode, 200);
+  assert.equal((await upload(jpeg)).statusCode, 200);
+  assert.equal((await read(OWNER_AUTH)).statusCode, 404);
+  const shared = list('family', { shared: true });
+  await h.push(OWNER_AUTH, { lists: [shared], tasks: [task('card')] });
+  await h.push(OWNER_AUTH, { tasks: [task('card', { notes })] });
+  assert.equal((await read(OWNER_AUTH)).statusCode, 404, 'a stale edit cannot attach bytes');
+  await h.push(OWNER_AUTH, { tasks: [task('card', { notes, updatedAt: '2026-09-01T01:00:00.000Z' })] });
+  assert.equal((await read(OWNER_AUTH)).json().jpeg, jpeg);
+  assert.equal((await read(alex.auth)).statusCode, 404);
+  const refused = await h.app.inject({
+    method: 'POST', headers: alex.auth, url, payload: { id, taskId: 'card', jpeg },
+  });
+  assert.equal(refused.statusCode, 404);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yarukoto-photos-'));
+  const copy = new Database(await runBackup(h.db, dir, 1), { readonly: true });
+  const row = copy.prepare('SELECT jpeg FROM note_photos WHERE task_id = ?').get('card') as { jpeg: Buffer };
+  assert.equal(row.jpeg.toString('base64'), jpeg);
+  copy.close();
+  fs.rmSync(dir, { recursive: true });
+  await h.push(alex.auth, { tasks: [task('different', { notes })] });
+  assert.equal((await read(alex.auth, 'different')).statusCode, 404);
+  const moved = task('card', { notes, listId: shared.id, updatedAt: '2026-09-02T00:00:00.000Z' });
+  await h.push(OWNER_AUTH, { tasks: [moved] });
+  assert.equal((await read(alex.auth)).json().jpeg, jpeg);
+  assert.ok(!JSON.stringify(await h.sync(alex.auth)).includes(jpeg));
+  await h.push(OWNER_AUTH, { lists: [{ ...shared, shared: false, updatedAt: moved.updatedAt }] });
+  assert.equal((await read(alex.auth)).statusCode, 404);
+  await h.push(OWNER_AUTH, { tasks: [{ ...moved, notes: '', updatedAt: '2026-09-03T00:00:00.000Z' }] });
+  assert.equal((await read(OWNER_AUTH)).statusCode, 404);
+  await h.push(OWNER_AUTH, { tasks: [{ ...moved, updatedAt: '2026-09-04T00:00:00.000Z' }] });
+  assert.equal((await read(OWNER_AUTH)).json().jpeg, jpeg);
+  const occurrence = task('card@2026-09-04', { notes, completed: true });
+  await h.push(OWNER_AUTH, { tasks: [occurrence] });
+  assert.equal((await read(OWNER_AUTH, occurrence.id)).json().jpeg, jpeg);
+  await h.push(OWNER_AUTH, { tasks: [{ ...occurrence, notes: '', updatedAt: '2026-09-05T00:00:00.000Z' }] });
+  await upload(jpeg);
+  h.db.prepare("UPDATE note_photo_uploads SET uploaded_at = '2000-01-01'").run();
+  h.db.prepare("UPDATE note_photos SET detached_at = '2000-01-01' WHERE detached_at IS NOT NULL").run();
+  runRetention(h.db);
+  assert.equal(h.db.prepare('SELECT id FROM note_photo_uploads').all().length, 0);
+  assert.deepEqual(h.db.prepare('SELECT task_id FROM note_photos').all(), [{ task_id: 'card' }]);
+  await upload(jpeg);
+  eraseHousehold(h.db, OWNER_VIEWER, null);
+  assert.equal(h.db.prepare('SELECT * FROM note_photos').all().length, 0);
+  assert.equal(h.db.prepare('SELECT * FROM note_photo_uploads').all().length, 0);
+  await h.app.close();
+  await h.open.close();
+  h.db.close();
 });

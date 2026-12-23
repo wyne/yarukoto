@@ -107,6 +107,8 @@ export interface Api {
   /** Server build info, or null when the server can't be reached. */
   health: () => Promise<ServerInfo | null>;
   pull: (since?: string) => Promise<SyncBatch>;
+  uploadPhoto: (taskId: string, id: string, jpeg: string) => Promise<{ id: string }>;
+  downloadPhoto: (taskId: string, id: string) => Promise<{ jpeg: string }>;
   push: (batch: SyncPush) => Promise<SyncBatch>;
   activity: (limit?: number, beforeId?: number) => Promise<ActivityRevision[]>;
   /** One task's revisions, newest first. Gated on the `taskHistory` feature. */
@@ -218,6 +220,12 @@ export function createApi(serverUrl: string, token: string): Api {
       }
     },
     pull: (since) => syncRequest(`/api/v1/sync${since ? `?since=${encodeURIComponent(since)}` : ''}`),
+    uploadPhoto: (taskId, id, jpeg) => request('/api/v1/note-photos', {
+      method: 'POST', body: JSON.stringify({ taskId, id, jpeg }),
+    }),
+    downloadPhoto: (taskId, id) => request(
+      `/api/v1/note-photos?taskId=${encodeURIComponent(taskId)}&id=${encodeURIComponent(id)}`
+    ),
     push: (batch) => syncRequest('/api/v1/sync', { method: 'POST', body: JSON.stringify(batch) }),
     activity: async (limit = 80, beforeId) => {
       const params = new URLSearchParams({ limit: String(limit) });

@@ -1,5 +1,5 @@
 import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { useCommand } from '../../navigation/MenuCommands';
 import { useAccent, useColors } from '../../theme/ThemeContext';
@@ -10,9 +10,15 @@ import type { Action, EditorHandle } from './types';
 import type { RichNotesHandle } from '../RichNotes';
 import { readNote, writeNote, type NoteRun } from '../../data/noteDocument';
 
+import { useTasks } from '../../data/TaskContext';
+import { createApi } from '../../data/api';
+import { photoScope } from '../../data/storage';
+import { loadPhoto, savePhoto } from '../../data/notePhotos';
+
 interface Props {
+  taskId: string;
   value: string;
-  photoPreview: boolean;
+  allowPhotos: boolean;
   onChangeText: (markdown: string) => void;
   onSource: () => void;
   onFocus: () => void;
@@ -24,36 +30,103 @@ const buttons = [
 ] as const;
 
 export default forwardRef<RichNotesHandle, Props>(function PhotoNotes(
-  { value, onChangeText, photoPreview, onSource, onFocus, onBlur }, ref
+  { taskId, value, onChangeText, allowPhotos, onSource, onFocus, onBlur }, ref
 ) {
   // The platform owns the live document, selection, IME and undo history.
   // React echoes of local changes must never load a fresh document over them.
+  const { state } = useTasks();
+  const [scope] = useState(photoScope);
   const [doc, setDoc] = useState(() => readNote(value));
+  const [ready, setReady] = useState<{ doc: typeof doc; runs: NoteRun[] } | null>(null);
+  const [missing, setMissing] = useState(false);
+  const [error, setError] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const writes = useRef(new Map<string, Promise<void>>());
+  const revision = useRef(0);
+  const needsPhotos = allowPhotos && doc.runs.some(run => run.photoId);
+  useLayoutEffect(() => {
+    let active = true;
+    setMissing(false);
+    if (!needsPhotos) return;
+    const api = state.mode === 'server' ? createApi(state.serverUrl, state.token) : undefined;
+    const images = new Map<string, Promise<string>>();
+    const runs = doc.runs.map(async run => {
+      if (!run.photoId) return run;
+      const id = run.photoId;
+      const image = images.get(id) ?? loadPhoto(scope, taskId, id, api);
+      images.set(id, image);
+      try { return { ...run, jpeg: await image }; }
+      catch {
+        if (active) setMissing(true);
+        return run;
+      }
+    });
+    void Promise.all(runs).then(resolved => {
+      if (active) setReady({ doc, runs: resolved });
+    });
+    return () => { active = false; };
+  }, [doc, needsPhotos, scope, taskId, state.mode, state.serverUrl, state.token]);
+  const initialRuns = needsPhotos ? (ready?.doc === doc ? ready.runs : null) : doc.runs;
   const pending = useRef<string[]>([]);
+  // If a feature probe changes availability, rebuild from the current draft.
+  // The original seed can be many keystrokes behind the native editor.
+  const previousAccess = useRef(allowPhotos);
   const current = useRef(value);
   useLayoutEffect(() => {
+    if (previousAccess.current !== allowPhotos) {
+      previousAccess.current = allowPhotos;
+      setDoc(readNote(current.current));
+    }
     const match = pending.current.lastIndexOf(value);
     if (match >= 0) {
       pending.current.splice(0, match + 1);
     } else if (current.current !== value) {
       pending.current = [];
       current.current = value;
+      revision.current++;
+      setSaving(false);
       setDoc(readNote(value));
     }
-  }, [value]);
+  }, [value, allowPhotos]);
   const changed = (runs: NoteRun[]) => {
-    if (photoPreview) return;
-    const markdown = writeNote(doc, runs);
-    if (markdown === current.current) return;
-    current.current = markdown;
-    pending.current.push(markdown);
-    onChangeText(markdown);
+    const version = ++revision.current;
+    const commit = (markdown: string) => {
+      if (revision.current !== version) return;
+      setSaving(false);
+      if (markdown === current.current) return;
+      current.current = markdown;
+      pending.current.push(markdown);
+      onChangeText(markdown);
+    };
+    const wait: Promise<string | null>[] = [];
+    for (const { photoId, jpeg } of runs) {
+      if (!photoId) continue;
+      if (jpeg && !writes.current.has(photoId)) {
+        const write = savePhoto(scope, taskId, photoId, jpeg);
+        writes.current.set(photoId, write);
+        void write.then(() => writes.current.delete(photoId), () => {});
+      }
+      const write = writes.current.get(photoId);
+      if (write) wait.push(write.then(() => null, () => photoId));
+    }
+    if (!wait.length) return commit(writeNote(doc, runs));
+    setSaving(true);
+    void Promise.all(wait).then(results => {
+      if (version !== revision.current) return;
+      const failed = new Set(results.filter(id => id !== null));
+      const markdown = writeNote(doc, runs.filter(run => !run.photoId || !failed.has(run.photoId)));
+      commit(markdown);
+      if (failed.size) {
+        for (const id of failed) writes.current.delete(id);
+        setError(true);
+        setDoc(readNote(markdown));
+      }
+    });
   };
   const c = useColors();
   const accent = useAccent();
   const editor = useRef<EditorHandle>(null);
   const [focused, setFocused] = useState(false);
-  const [error, setError] = useState(false);
   const act = (action: Action) => editor.current?.performAction(action);
   useImperativeHandle(ref, () => ({
     focusAtEnd: () => act('focus'),
@@ -66,14 +139,14 @@ export default forwardRef<RichNotesHandle, Props>(function PhotoNotes(
     <View>
       <View style={{ flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderColor: c.divider }}>
         <Text style={{ flex: 1, fontFamily: fonts.monoRegular, fontSize: 11.5, letterSpacing: 1, color: c.textSecondary }}>NOTES</Text>
-        {buttons.filter(([action]) => photoPreview || action !== 'photo').map(([action, label]) => (
+        {buttons.filter(([action]) => allowPhotos || action !== 'photo').map(([action, label]) => (
           <Pressable
             key={action}
             accessibilityRole="button"
             accessibilityLabel={label}
             onPress={() => { setError(false); act(action); }}
             style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
-              width: photoPreview ? 38 : 34, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 8,
+              width: 32, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 8,
               backgroundColor: pressed || hovered ? c.chipBg : 'transparent',
             })}
           >
@@ -94,19 +167,19 @@ export default forwardRef<RichNotesHandle, Props>(function PhotoNotes(
             )}
           </Pressable>
         ))}
-        {!photoPreview && (
+        {saving ? <ActivityIndicator color={accent} /> : (
           <Pressable accessibilityRole="button" accessibilityLabel="Edit Markdown source" hitSlop={5}
             onPress={onSource} style={{ paddingLeft: 6, paddingVertical: 8 }}>
             <Text style={{ color: accent, fontSize: 13, fontFamily: fonts.sansMedium }}>Markdown</Text>
           </Pressable>
         )}
       </View>
-      <Editor ref={editor} initialRuns={doc.runs} allowPhotos={photoPreview} onRunsChange={changed}
+      {initialRuns ? <Editor ref={editor} initialRuns={initialRuns} allowPhotos={allowPhotos} onRunsChange={changed}
         ink={c.textBody} accent={accent}
         onEditorFocus={next => { setFocused(next); if (next) onFocus(); else onBlur(); }}
-        onPhotoError={() => setError(true)} />
-      {photoPreview && <Text accessibilityLiveRegion="polite" style={{ fontFamily: fonts.sansRegular, fontSize: 12, color: c.textSecondary }}>
-        {error ? 'Couldn’t open a photo. Try another image.' : 'Preview only · Resets when you leave this task.'}
+        onPhotoError={() => setError(true)} /> : <ActivityIndicator color={accent} style={{ height: 100 }} />}
+      {(missing || error) && <Text accessibilityLiveRegion="polite" style={{ fontFamily: fonts.sansRegular, fontSize: 12, color: c.textSecondary }}>
+        {error ? 'Couldn’t save the photo. Check available space or try another image.' : 'Photo unavailable. Reopen the task when connected to try again.'}
       </Text>}
     </View>
   );

@@ -18,6 +18,8 @@ import android.text.style.StrikethroughSpan
 import android.text.style.RelativeSizeSpan
 import android.text.style.TypefaceSpan
 import android.text.style.UnderlineSpan
+import android.util.Base64
+import java.io.ByteArrayOutputStream
 import android.view.Gravity
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
@@ -41,6 +43,8 @@ import kotlin.math.roundToInt
 
 class NoteRun : Record {
   @Field var text: String = ""
+  @Field var photoId: String = ""
+  @Field var jpeg: String = ""
   @Field var origin: Int = 0
   @Field var bold: Boolean = false
   @Field var italic: Boolean = false
@@ -50,18 +54,17 @@ class NoteRun : Record {
   @Field var link: Boolean = false
 }
 
+private class Photo(val id: String, val bitmap: Bitmap, var newJPEG: String? = null)
 private class Origin(val index: Int)
 
 class PhotoNotesView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
   override val shouldUseAndroidLayout = true
   val editor: AppCompatEditText = object : AppCompatEditText(context) {
     override fun onTextContextMenuItem(id: Int): Boolean {
-      if (!allowPhotos) {
-        when (id) {
-          android.R.id.undo -> return restore(undo, redo)
-          android.R.id.redo -> return restore(redo, undo)
-          android.R.id.paste -> return super.onTextContextMenuItem(android.R.id.pasteAsPlainText)
-        }
+      when (id) {
+        android.R.id.undo -> return restore(undo, redo)
+        android.R.id.redo -> return restore(redo, undo)
+        android.R.id.paste -> if (!allowPhotos) return super.onTextContextMenuItem(android.R.id.pasteAsPlainText)
       }
       return super.onTextContextMenuItem(id)
     }
@@ -71,6 +74,12 @@ class PhotoNotesView(context: Context, appContext: AppContext) : ExpoView(contex
   private val onPhotoError by EventDispatcher()
   private val onRunsChange by EventDispatcher()
   var allowPhotos = false
+    set(value) {
+      if (field == value) return
+      field = value
+      if (!isAttachedToWindow) return
+      if (value) registerPhotos() else unregisterPhotos()
+    }
   private var seeding = false
   private data class Snapshot(val text: SpannableStringBuilder, val start: Int, val end: Int)
   private val undo = ArrayDeque<Snapshot>()
@@ -82,10 +91,6 @@ class PhotoNotesView(context: Context, appContext: AppContext) : ExpoView(contex
   private var picker: ActivityResultLauncher<PickVisualMediaRequest>? = null
   private val pickerKey = "photo-notes-" + UUID.randomUUID()
   private val input = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-  // Android's text undo stack can restore just the characters. Keep their bitmaps
-  // in this view so undoing a deletion also brings the corresponding spans back.
-  private val photos = mutableMapOf<Char, Bitmap>()
-
   init {
     editor.background = null
     editor.textSize = 16f
@@ -97,7 +102,7 @@ class PhotoNotesView(context: Context, appContext: AppContext) : ExpoView(contex
     editor.isSaveEnabled = false
     editor.setOnFocusChangeListener { _, focused -> onEditorFocus(mapOf("focused" to focused)) }
     editor.doBeforeTextChanged { _, start, count, after ->
-      if (!seeding && !allowPhotos) {
+      if (!seeding) {
         val now = SystemClock.uptimeMillis()
         val typing = count == 0 && after == 1
         if (!typing || start != nextInsertion || now - lastEdit > 700) remember()
@@ -124,7 +129,7 @@ class PhotoNotesView(context: Context, appContext: AppContext) : ExpoView(contex
     val copy = SpannableStringBuilder(source.toString())
     for (mark in source.getSpans(0, source.length, Any::class.java)) {
       if (source.getSpanFlags(mark) and Spanned.SPAN_COMPOSING != 0) continue
-      if (mark is Origin || mark is StyleSpan || mark is TypefaceSpan || mark is StrikethroughSpan ||
+      if (mark is Photo || mark is Origin || mark is StyleSpan || mark is TypefaceSpan || mark is StrikethroughSpan ||
         mark is RelativeSizeSpan || mark is UnderlineSpan) {
         copy.setSpan(mark, source.getSpanStart(mark), source.getSpanEnd(mark), source.getSpanFlags(mark))
       }
@@ -165,17 +170,25 @@ class PhotoNotesView(context: Context, appContext: AppContext) : ExpoView(contex
 
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
-    if (!allowPhotos) return
+    if (allowPhotos) registerPhotos()
+  }
+
+  private fun registerPhotos() {
     enablePhotoInput()
     val activity = appContext.currentActivity as? ComponentActivity ?: return
     picker = activity.activityResultRegistry.register(pickerKey, PickMultipleVisualMedia(10)) { uris ->
-      if (uris.isNotEmpty()) importPhotos(uris)
+      if (allowPhotos && uris.isNotEmpty()) importPhotos(uris)
     }
   }
 
-  override fun onDetachedFromWindow() {
+  private fun unregisterPhotos() {
+    ViewCompat.setOnReceiveContentListener(editor, null, null)
     picker?.unregister()
     picker = null
+  }
+
+  override fun onDetachedFromWindow() {
+    unregisterPhotos()
     super.onDetachedFromWindow()
   }
 
@@ -185,6 +198,14 @@ class PhotoNotesView(context: Context, appContext: AppContext) : ExpoView(contex
     nextInsertion = -1
     val text = SpannableStringBuilder()
     for (run in runs) {
+      if (run.photoId.isNotEmpty() && run.jpeg.isNotEmpty()) {
+        val data = Base64.decode(run.jpeg, Base64.DEFAULT)
+        val image = BitmapFactory.decodeByteArray(data, 0, data.size)
+        if (image != null) {
+          appendPhoto(text, Photo(run.photoId, image))
+          continue
+        }
+      }
       if (run.text.isEmpty()) continue
       val from = text.length
       text.append(run.text)
@@ -204,13 +225,21 @@ class PhotoNotesView(context: Context, appContext: AppContext) : ExpoView(contex
   }
 
   private fun reportEdit() {
-    if (allowPhotos) return
     val text = editor.text ?: return
     val runs = mutableListOf<Map<String, Any>>()
     var from = 0
     while (from < text.length) {
       val to = text.nextSpanTransition(from, text.length, Any::class.java)
       val spans = text.getSpans(from, to, Any::class.java)
+      val photo = spans.filterIsInstance<Photo>().firstOrNull()
+      if (photo != null) {
+        val run = mutableMapOf<String, Any>("text" to "", "photoId" to photo.id)
+        photo.newJPEG?.let { run["jpeg"] = it }
+        photo.newJPEG = null
+        runs.add(run)
+        from = to
+        continue
+      }
       val style = spans.filterIsInstance<StyleSpan>().fold(0) { flags, span -> flags or span.style }
       runs.add(mapOf(
         "text" to text.subSequence(from, to).toString(),
@@ -236,9 +265,10 @@ class PhotoNotesView(context: Context, appContext: AppContext) : ExpoView(contex
 
   private fun refreshPhotos() {
     val text = editor.text ?: return
-    if (editor.width > 0 && photos.isNotEmpty()) {
-      text.forEachIndexed { index, char ->
-        val bitmap = photos[char] ?: return@forEachIndexed
+    if (editor.width > 0) {
+      for (photo in text.getSpans(0, text.length, Photo::class.java)) {
+        val index = text.getSpanStart(photo)
+        val bitmap = photo.bitmap
         val scale = min(1f, min(editor.width.toFloat() / bitmap.width, 320 * density / bitmap.height))
         val width = max(1, (bitmap.width * scale).roundToInt())
         val old = text.getSpans(index, index + 1, ImageSpan::class.java).firstOrNull()
@@ -257,6 +287,7 @@ class PhotoNotesView(context: Context, appContext: AppContext) : ExpoView(contex
     val resolver = context.contentResolver
     if (Build.VERSION.SDK_INT >= 28) {
       return ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, uri)) { decoder, info, _ ->
+        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
         val size = info.size
         val factor = min(1f, 1600f / max(size.width, size.height))
         decoder.setTargetSize(max(1, (size.width * factor).toInt()), max(1, (size.height * factor).toInt()))
@@ -270,6 +301,11 @@ class PhotoNotesView(context: Context, appContext: AppContext) : ExpoView(contex
     return resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
   }
 
+  private fun appendPhoto(text: SpannableStringBuilder, photo: Photo) {
+    text.append('\uFFFC')
+    text.setSpan(photo, text.length - 1, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+  }
+
   private fun importPhotos(uris: List<Uri>, permission: Any? = null) {
     val text = editor.text ?: return
     val start = min(editor.selectionStart, editor.selectionEnd).coerceAtLeast(0)
@@ -278,22 +314,28 @@ class PhotoNotesView(context: Context, appContext: AppContext) : ExpoView(contex
     val anchor = Any()
     text.setSpan(anchor, start, end, Spanned.SPAN_MARK_MARK)
     Thread {
-      val images = uris.take(10).mapNotNull { runCatching { decode(it) }.getOrNull() }
+      val images = uris.take(10).mapNotNull { uri ->
+        runCatching {
+          val image = decode(uri) ?: return@runCatching null
+          val stream = ByteArrayOutputStream()
+          if (!image.compress(Bitmap.CompressFormat.JPEG, 82, stream) || stream.size() > 2 * 1024 * 1024) return@runCatching null
+          Photo(UUID.randomUUID().toString(), image, Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP))
+        }.getOrNull()
+      }
       post {
         // Keep the incoming grant alive until after the last read.
         if (Build.VERSION.SDK_INT >= 28) java.lang.ref.Reference.reachabilityFence(permission)
         val from = text.getSpanStart(anchor)
         val to = text.getSpanEnd(anchor)
         text.removeSpan(anchor)
-        if (!isAttachedToWindow || from < 0 || editor.text !== text) return@post
+        if (!allowPhotos || !isAttachedToWindow || from < 0 || editor.text !== text) return@post
         if (images.size != uris.size) onPhotoError(emptyMap())
         if (images.isEmpty()) return@post
         val inserted = SpannableStringBuilder()
         if (from > 0 && text[from - 1] != '\n') inserted.append('\n')
         for (image in images) {
-          val key = (0xE000 + photos.size).toChar()
-          photos[key] = image
-          inserted.append(key).append('\n')
+          appendPhoto(inserted, image)
+          inserted.append('\n')
         }
         editor.beginBatchEdit()
         text.replace(from, to, inserted)
@@ -310,7 +352,7 @@ class PhotoNotesView(context: Context, appContext: AppContext) : ExpoView(contex
     val start = min(editor.selectionStart, editor.selectionEnd)
     val end = max(editor.selectionStart, editor.selectionEnd)
     if (start < 0 || end < 0) return
-    if (!allowPhotos && start != end) remember()
+    if (start != end) remember()
     val spans = text.getSpans(start, end, StyleSpan::class.java).filter { it.style == style }
     val formatted = spans.any { text.getSpanStart(it) <= start && text.getSpanEnd(it) >= end }
     for (span in spans) {

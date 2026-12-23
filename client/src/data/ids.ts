@@ -19,7 +19,7 @@ import { getRandomBytes, randomUUID } from 'expo-crypto';
  * anything threw. `getRandomValues`, which `getRandomBytes` uses there, is
  * available in every context, so the same UUID is assembled from 16 of them.
  */
-function uuid(): string {
+export function uuid(): string {
   try {
     return randomUUID();
   } catch {

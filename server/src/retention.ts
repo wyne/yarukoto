@@ -6,6 +6,8 @@ export function runRetention(db: Database.Database): void {
   const cutoff = new Date(Date.now() - env.trashRetentionDays * 24 * 60 * 60 * 1000).toISOString();
 
   const run = db.transaction(() => {
+    db.prepare('DELETE FROM note_photo_uploads WHERE uploaded_at < ?').run(new Date(Date.now() - 86400000).toISOString());
+    db.prepare('DELETE FROM note_photos WHERE detached_at < ?').run(cutoff);
     const expired = db.prepare('SELECT id FROM tasks WHERE deleted_at IS NOT NULL AND deleted_at < ?').all(cutoff) as {
       id: string;
     }[];

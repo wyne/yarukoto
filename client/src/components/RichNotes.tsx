@@ -80,7 +80,7 @@ interface Props {
   onFlush: () => void;
   sheet?: boolean;
   inputAccessoryViewID?: string;
-  photoPreview?: boolean;
+  allowPhotos: boolean;
   onFocus: () => void;
   onBlur: () => void;
 }
@@ -105,7 +105,8 @@ const RichNotes = forwardRef<RichNotesHandle, Props>(function RichNotes(props, r
     <PhotoNotes
       ref={ref}
       value={props.value}
-      photoPreview={!!props.photoPreview}
+      taskId={props.taskId}
+      allowPhotos={props.allowPhotos}
       onChangeText={props.onChangeText}
       onSource={switchMode}
       onFocus={props.onFocus}

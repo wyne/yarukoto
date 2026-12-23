@@ -1,3 +1,4 @@
+import { markUploaded, stagePhotos } from './notePhotos';
 import { Api, ApiError, SyncBatch } from './api';
 import {
   FolderDef,
@@ -171,7 +172,8 @@ export async function pushDirty(
   outbox: Outbox,
   state: Collections,
   heldTaskIds: ReadonlySet<string> = new Set(),
-  supportedFeatures: readonly ServerFeature[] = SERVER_FEATURES
+  supportedFeatures: readonly ServerFeature[] = SERVER_FEATURES,
+  photoScope?: () => string
 ): Promise<SyncBatch | null> {
   const tasks = state.tasks
     .filter((t) => outbox.has(t.id) && !heldTaskIds.has(t.id))
@@ -216,8 +218,30 @@ export async function pushDirty(
     ...habits.map((h) => h.id),
     ...habitCheckIns.map((c) => c.id),
   ]);
+  const staged = new Map<string, string[]>();
+  if (photoScope) {
+    let scope: string | undefined;
+    for (const task of tasks) {
+      if (!task.notes?.includes('yarukoto-photo:')) continue;
+      let keys;
+      try {
+        scope ??= photoScope();
+        keys = await stagePhotos(api, scope, task, supportedFeatures.includes('notePhotos'));
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) throw error;
+        // A failed upload must not block other tasks or a pull that revokes access.
+        sent.delete(task.id);
+        continue;
+      }
+      // A downgraded server cannot accept a pending image. Keep the whole
+      // task queued and allow unrelated edits to sync.
+      if (!keys) sent.delete(task.id);
+      else if (keys.length) staged.set(task.id, keys);
+    }
+  }
+  if (!sent.size) return null;
   const result = await api.push({
-    tasks,
+    tasks: tasks.filter(task => sent.has(task.id)),
     lists,
     folders,
     viewPrefs,
@@ -225,6 +249,10 @@ export async function pushDirty(
     ...(sendHabits && habits.length > 0 ? { habits } : {}),
     ...(sendHabits && habitCheckIns.length > 0 ? { habitCheckIns } : {}),
   });
+  for (const task of result.tasks ?? []) {
+    const keys = staged.get(task.id);
+    if (keys) await markUploaded(keys).catch(() => {});
+  }
   outbox.settle(sent);
   return result;
 }
