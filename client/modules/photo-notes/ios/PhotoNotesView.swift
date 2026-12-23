@@ -306,6 +306,14 @@ final class PhotoNotesView: ExpoView, UITextViewDelegate, UITextPasteDelegate, P
     return true
   }
 
+  // Pressing a photo also starts the text view's own selection and drag
+  // gestures, which would move it without saving the note. They wait for ours.
+  func gestureRecognizer(
+    _ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
+  ) -> Bool {
+    other.view === editor
+  }
+
   @objc private func dragPhoto(_ gesture: UILongPressGestureRecognizer) {
     guard let moving else { return }
     let point = gesture.location(in: editor)
