@@ -23,6 +23,18 @@ jest.mock('expo-secure-store', () => ({
   }),
 }));
 
+let mockUuids = 0;
+jest.mock('expo-crypto', () => ({ randomUUID: () => `scope-${++mockUuids}`, getRandomBytes: jest.fn() }));
+
+const mockPhotos = new Map<string, string>();
+jest.mock('../src/data/photoCache', () => ({
+  photoKeys: async (prefix: string) => [...mockPhotos.keys()].filter((key) => key.startsWith(prefix)),
+  removePhotos: async (prefix: string) => {
+    for (const key of mockPhotos.keys()) if (key.startsWith(prefix)) mockPhotos.delete(key);
+  },
+}));
+
+import { photoMarkdown } from '@yarukoto/domain/notePhotos';
 import { DEFAULT_ACCENT } from '../src/theme/colors';
 import { EMPTY_CRITERIA } from '../src/data/taskFilter';
 import { folder, list, task } from '../test/fixtures';
@@ -324,5 +336,59 @@ describe('sync durability', () => {
     expect(storage.loadDirtyIds()).toEqual([]);
     expect(storage.loadSnoozes()).toEqual([]);
     storage.clearDirtyIds();
+  });
+});
+
+describe('photo cache scope', () => {
+  const kept = '12345678-90ab-4def-8123-456789012345';
+  const dropped = '22345678-90ab-4def-8123-456789012345';
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  beforeEach(() => mockPhotos.clear());
+
+  test('stays the same for a connection and takes its photos with it when reset', async () => {
+    const storage = await fresh();
+    const scope = storage.photoScope();
+    expect(storage.photoScope()).toBe(scope);
+    mockPhotos.set(`${scope}_card_${kept}`, 'jpeg');
+    mockPhotos.set(`another_card_${kept}`, 'jpeg');
+
+    storage.resetPhotoScope();
+    await settled();
+    expect([...mockPhotos.keys()]).toEqual([`another_card_${kept}`]);
+    expect(storage.photoScope()).not.toBe(scope);
+  });
+
+  test('a restart keeps photos the saved tasks mention, uploaded or not, and drops the rest', async () => {
+    const first = await fresh();
+    first.saveMode('server');
+    first.saveServerSnapshot({
+      tasks: [task('card', { notes: photoMarkdown(kept) })],
+      lists: [],
+      folders: [],
+      viewPrefs: [],
+      savedFilters: [],
+      now: '2026-12-01T00:00:00.000Z',
+    } as unknown as Parameters<Storage['saveServerSnapshot']>[0]);
+    first.flushServerSnapshot();
+    const scope = first.photoScope();
+    mockPhotos.set(`${scope}_card_${kept}_pending`, 'jpeg');
+    mockPhotos.set(`${scope}_card_${dropped}`, 'jpeg');
+    await settled();
+
+    jest.resetModules();
+    const storage = require('../src/data/storage') as Storage;
+    await storage.initStorage();
+    await settled();
+    expect(storage.photoScope()).toBe(scope);
+    expect([...mockPhotos.keys()]).toEqual([`${scope}_card_${kept}_pending`]);
+  });
+
+  test('sample tasks reset on launch, and their photos with them', async () => {
+    mockPhotos.set(`sample_card_${kept}`, 'jpeg');
+    const storage = await fresh({ 'yarukoto.mode': 'sample', 'yarukoto.photoScope': 'sample' });
+    await settled();
+    expect(mockPhotos.size).toBe(0);
+    expect(storage.photoScope()).not.toBe('sample');
   });
 });

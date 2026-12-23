@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
+import { forgetTaskPhotos } from './notePhotos';
 import { buildSampleData } from './sampleData';
 import {
   FolderDef,
@@ -48,6 +49,8 @@ import {
   saveMode,
   saveServerUrl,
   saveServerSnapshot,
+  photoScope,
+  resetPhotoScope,
   saveToken,
 } from './storage';
 import { ApiError, SignedOutReason, createApi, signedOutReason } from './api';
@@ -1441,6 +1444,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
     // and the sync loop asks again.
     const who = info?.features.includes('household') ? await api.me().catch(() => null) : null;
 
+    resetPhotoScope();
     saveServerUrl(url);
     saveToken(token);
     saveMode('server');
@@ -1468,6 +1472,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
   const useSampleData = useCallback(() => {
+    resetPhotoScope();
     clearServerUrl();
     clearToken();
     cursorRef.current = undefined;
@@ -1482,6 +1487,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
     dispatch({ type: 'USE_SAMPLE_DATA', data: buildSampleData(new Date()) });
   }, []);
   const disconnect = useCallback(() => {
+    resetPhotoScope();
     clearServerUrl();
     clearToken();
     cursorRef.current = undefined;
@@ -1590,6 +1596,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
             );
           }
         }
+        if (cancelled) return;
         if (outboxRef.current.size > 0) {
           const pushed = await pushDirty(
             api,
@@ -1597,8 +1604,10 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
             stateRef.current,
             new Set(taskEditCountsRef.current.keys()),
             // Unknown means send everything; only a server that answered gets fields stripped.
-            features ?? SERVER_FEATURES
+            features ?? SERVER_FEATURES,
+            photoScope
           );
+          if (cancelled) return;
           saveDirtyIds(outboxRef.current.toArray());
           if (pushed) {
             dispatch({
@@ -1615,9 +1624,19 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
           }
         }
         const pulled = await pullSince(api, cursorRef.current);
+        if (cancelled) return;
         cursorRef.current = pulled.now;
+        if (pulled.full) {
+          const present = new Set(pulled.tasks.map(task => task.id));
+          for (const task of stateRef.current.tasks) {
+            if (!present.has(task.id) && !outboxRef.current.has(task.id) && task.notes?.includes('yarukoto-photo:')) {
+              void forgetTaskPhotos(photoScope(), task.id).catch(() => {});
+            }
+          }
+        }
         const removedIds = [...pulled.removed.tasks, ...pulled.removed.lists];
         if (removedIds.length > 0) {
+          for (const id of pulled.removed.tasks) void forgetTaskPhotos(photoScope(), id).catch(() => {});
           outboxRef.current.clear(removedIds);
           saveDirtyIds(outboxRef.current.toArray());
         }

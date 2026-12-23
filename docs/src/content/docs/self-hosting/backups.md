@@ -8,6 +8,9 @@ itself. Once a day (a minute after startup, then every `BACKUP_INTERVAL_HOURS`) 
 complete, consistent snapshot to `./data/backups/yarukoto-<time>.db` and keeps the newest
 `BACKUP_KEEP`. No downtime, no cron job.
 
+Inline task photos are part of the same database. Snapshots include them automatically, so allow
+space for the photos in each retained backup. An older backup can still contain a photo you removed.
+
 **Point your backup tool at `./data/backups`, not at `yarukoto.db`.** Restic, Borg, Kopia, Hyper
 Backup and the rest copy files from outside the container, and the live database can be missing
 writes that only exist in its WAL (see [Inspecting the database](/development/setup/#inspecting-the-database)). A snapshot is written by the server

@@ -37,6 +37,7 @@ server {
     listen 443 ssl;
     server_name todo.example.com;
     # ssl_certificate / ssl_certificate_key as usual
+    client_max_body_size 4m;  # photos in notes; nginx allows 1m by default
 
     location / {
         proxy_pass http://127.0.0.1:8080;
@@ -48,3 +49,4 @@ server {
 ```
 
 Nginx Proxy Manager and DSM's reverse proxy need only the hostname and `http://<host>:8080`.
+If photos in notes are refused there, raise the proxy's upload limit to at least 4 MB.

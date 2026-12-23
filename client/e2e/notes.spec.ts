@@ -3,7 +3,6 @@ import { expect, test } from '@playwright/test';
 test.use({ viewport: { width: 1400, height: 900 } });
 
 test('sample notes retain formatting and link destinations across task changes', async ({ page }) => {
-  test.skip(process.env.EXPO_PUBLIC_NOTES_PROTOTYPE === '1', 'Sample photos use a temporary document');
   await page.goto('/connect');
   await page.getByText('Explore with sample data').click();
   const quick = page.getByPlaceholder(/Add a task/);
@@ -14,6 +13,8 @@ test('sample notes retain formatting and link destinations across task changes',
   const source = page.getByPlaceholder('Add notes with Markdown…');
   const markdown = page.getByRole('button', { name: 'Edit Markdown source' });
   await markdown.click();
+  await expect(source).toBeEditable();
+  await expect(page.getByRole('button', { name: 'Preview Markdown' })).toHaveCount(0);
   await source.fill('[Plan](https://example.org "keep") and __more__');
   await page.getByRole('button', { name: 'Use formatted editor' }).click();
   const field = page.getByRole('textbox', { name: 'Task notes' });
@@ -55,7 +56,7 @@ test('formatted edits and Markdown source share one saved note', async ({ page, 
   await expect(field.locator('em')).toHaveText('styles');
   await expect(field.locator('[data-link]')).toHaveText('this link');
   await expect(field.locator('img')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Add photos' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Add photos' })).toBeVisible();
   await field.getByText('Next', { exact: true }).click();
   await page.keyboard.press('End');
   await page.keyboard.type(' ');
@@ -133,7 +134,6 @@ test('column shortcuts select in notes and move the card after Escape', async ({
 });
 
 test('formatted notes keep Markdown through heading edits and the clipboard, and open links', async ({ page, context }) => {
-  test.skip(process.env.EXPO_PUBLIC_NOTES_PROTOTYPE === '1', 'Sample photos use a temporary document');
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/connect');
   await page.getByText('Explore with sample data').click();

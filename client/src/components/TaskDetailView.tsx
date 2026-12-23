@@ -765,7 +765,7 @@ export default function TaskDetailView({ taskId, onClose, variant, active = true
             ref={notesRef}
             taskId={task.id}
             sheet={registerInputWithSheet}
-            photoPreview={process.env.EXPO_PUBLIC_NOTES_PROTOTYPE === '1' && state.mode === 'sample'}
+            allowPhotos={supportsFeature('notePhotos')}
             value={textDraft.notes}
             onChangeText={textDraft.setNotes}
             onFlush={textDraft.flush}

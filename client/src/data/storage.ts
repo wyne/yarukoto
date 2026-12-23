@@ -46,6 +46,7 @@ import { EMPTY_CRITERIA, TaskCriteria, isEmptyCriteria, normalizeCriteria } from
  * and a write the keychain refuses stays in AsyncStorage (see `writeSecure`).
  */
 
+const PHOTO_SCOPE = 'yarukoto.photoScope';
 const URL_KEY = 'yarukoto.serverUrl';
 const MODE_KEY = 'yarukoto.mode';
 const TOKEN_KEY = 'yarukoto.token';
@@ -68,6 +69,7 @@ const TEXT_SCALE_KEY = 'yarukoto.textScale';
 const BADGE_COUNT_KEY = 'yarukoto.badgeCount';
 
 const ALL_KEYS = [
+  PHOTO_SCOPE,
   URL_KEY,
   MODE_KEY,
   TOKEN_KEY,
@@ -162,6 +164,15 @@ export async function initStorage(): Promise<void> {
     cache = {};
   }
   primed = true;
+  const scope = read(PHOTO_SCOPE);
+  if (scope && loadMode() === 'sample') resetPhotoScope();
+  if (scope && loadMode() === 'server') {
+    const snapshot = loadServerSnapshot();
+    if (snapshot) {
+      const { prunePhotoCache } = require('./notePhotos') as typeof import('./notePhotos');
+      void prunePhotoCache(scope, snapshot.tasks).catch(() => {});
+    }
+  }
 }
 
 function read(key: string): string | null {
@@ -200,6 +211,22 @@ function remove(key: string): void {
   if (isSecure(key)) SecureStore.deleteItemAsync(key, SECURE_OPTIONS).catch(() => {});
   // Also clears a copy left from before credentials moved to SecureStore.
   AsyncStorage.removeItem(key).catch(() => {});
+}
+
+// Random per connection, including when two accounts use the same server.
+// Credentials never become file names or IndexedDB keys.
+export function photoScope(): string {
+  const scope = read(PHOTO_SCOPE);
+  if (scope) return scope;
+  const next = (require('./ids') as typeof import('./ids')).uuid();
+  write(PHOTO_SCOPE, next);
+  return next;
+}
+
+export function resetPhotoScope() {
+  const scope = read(PHOTO_SCOPE);
+  remove(PHOTO_SCOPE);
+  if (scope) void (require('./photoCache') as typeof import('./photoCache')).removePhotos(scope + '_').catch(() => {});
 }
 
 export function loadServerUrl(): string {

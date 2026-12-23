@@ -107,6 +107,8 @@ export interface Api {
   /** Server build info, or null when the server can't be reached. */
   health: () => Promise<ServerInfo | null>;
   pull: (since?: string) => Promise<SyncBatch>;
+  uploadPhoto: (taskId: string, id: string, jpeg: string) => Promise<{ id: string }>;
+  downloadPhoto: (taskId: string, id: string) => Promise<{ jpeg: string }>;
   push: (batch: SyncPush) => Promise<SyncBatch>;
   activity: (limit?: number, beforeId?: number) => Promise<ActivityRevision[]>;
   /** One task's revisions, newest first. Gated on the `taskHistory` feature. */
@@ -140,6 +142,17 @@ async function errorMessage(res: Response): Promise<string> {
 }
 
 /** A fetch wrapper carrying the server's base URL and bearer token. */
+/** Gives up on a photo that stalls, which would otherwise hold up the sync behind it. */
+async function within<T>(ms: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  try {
+    return await run(controller.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function createApi(serverUrl: string, token: string): Api {
   const base = serverUrl.replace(/\/+$/, '');
 
@@ -218,6 +231,12 @@ export function createApi(serverUrl: string, token: string): Api {
       }
     },
     pull: (since) => syncRequest(`/api/v1/sync${since ? `?since=${encodeURIComponent(since)}` : ''}`),
+    uploadPhoto: (taskId, id, jpeg) => within(120_000, (signal) => request('/api/v1/note-photos', {
+      method: 'POST', body: JSON.stringify({ taskId, id, jpeg }), signal,
+    })),
+    downloadPhoto: (taskId, id) => within(30_000, (signal) => request(
+      `/api/v1/note-photos?taskId=${encodeURIComponent(taskId)}&id=${encodeURIComponent(id)}`, { signal }
+    )),
     push: (batch) => syncRequest('/api/v1/sync', { method: 'POST', body: JSON.stringify(batch) }),
     activity: async (limit = 80, beforeId) => {
       const params = new URLSearchParams({ limit: String(limit) });

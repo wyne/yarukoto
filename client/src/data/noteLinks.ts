@@ -1,7 +1,7 @@
 import { Linking } from 'react-native';
-import { MarkdownIt } from 'react-native-markdown-renderer';
+import MarkdownIt from 'markdown-it';
 
-export const markdownParser = MarkdownIt({ html: false, linkify: true, typographer: true });
+const markdownParser = MarkdownIt({ html: false, linkify: true, typographer: true });
 
 export interface NoteLink {
   label: string;

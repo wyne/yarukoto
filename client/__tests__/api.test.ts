@@ -183,6 +183,24 @@ describe('authenticated API requests', () => {
       ['https://tasks.test/api/v1/household', 'DELETE'],
     ]);
   });
+
+  test('stages a photo for its task and reads it back with both ids escaped', async () => {
+    const api = createApi('https://tasks.test', 'token');
+    const upload = fetchOnce({ id: 'photo' });
+    await expect(api.uploadPhoto('a&b', 'photo', '/9j/')).resolves.toEqual({ id: 'photo' });
+    expect(upload).toHaveBeenCalledWith('https://tasks.test/api/v1/note-photos', expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ taskId: 'a&b', id: 'photo', jpeg: '/9j/' }),
+      headers: expect.objectContaining({ Authorization: 'Bearer token' }),
+    }));
+
+    const download = fetchOnce({ jpeg: '/9j/' });
+    await expect(api.downloadPhoto('a&b', 'photo')).resolves.toEqual({ jpeg: '/9j/' });
+    expect(download).toHaveBeenCalledWith(
+      'https://tasks.test/api/v1/note-photos?taskId=a%26b&id=photo',
+      expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer token' }) }),
+    );
+  });
 });
 
 describe('pairing and cursor recovery', () => {
