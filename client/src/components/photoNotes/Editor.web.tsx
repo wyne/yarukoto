@@ -3,11 +3,17 @@ import { baseKeymap, toggleMark } from 'prosemirror-commands';
 import { dropCursor } from 'prosemirror-dropcursor';
 import { closeHistory, history, redo, undo } from 'prosemirror-history';
 import { keymap } from 'prosemirror-keymap';
-import { Fragment, Schema, Slice, type Node } from 'prosemirror-model';
+import { Fragment, Schema, Slice, type Mark, type Node } from 'prosemirror-model';
 import { EditorState, Selection, TextSelection } from 'prosemirror-state';
 import { EditorView } from 'prosemirror-view';
 import type { NoteRun } from '../../data/noteDocument';
 import type { EditorHandle, EditorProps } from './types';
+
+// Origins only mean something to the note they were read from. The clipboard
+// carries this id with them, so text pasted into another note can't pick up
+// whichever link happens to have the same number there.
+let sessions = 0;
+const page = Math.random().toString(36).slice(2);
 
 // An image takes one position in a text selection. Only this session's local
 // files are eligible for insertion, including when moving a photo by dragging it.
@@ -17,7 +23,9 @@ function createEditor(
   allowPhotos: boolean,
   onChange: (runs: NoteRun[]) => void,
   onError: () => void,
+  onOpenLink: (origin: number) => void,
 ) {
+  const session = `${page}-${++sessions}`;
   const urls = new Set<string>();
   const schema = new Schema({
     nodes: {
@@ -38,7 +46,12 @@ function createEditor(
       origin: {
         attrs: { id: {}, heading: { default: 0 }, link: { default: false } },
         inclusive: false,
+        parseDOM: [{ tag: 'span[data-origin]', getAttrs: el => {
+          const { note, origin, heading, link } = el.dataset;
+          return note === session && { id: Number(origin), heading: Number(heading ?? 0), link: link === 'true' };
+        } }],
         toDOM: ({ attrs }) => ['span', {
+          'data-note': session, 'data-origin': attrs.id,
           'data-heading': attrs.heading || null, 'data-link': attrs.link || null,
         }, 0],
       },
@@ -68,6 +81,27 @@ function createEditor(
     return true;
   }
 
+  // A word cut out of a heading and pasted into a line of text shouldn't turn
+  // that line into a heading, though a whole heading pasted by itself stays one.
+  function pasted(copied: Slice, view: EditorView): Slice {
+    const first = copied.content.firstChild;
+    if (!first?.isTextblock) return copied;
+    // Text copied with select-all still joins the line it lands in.
+    const slice = new Slice(copied.content, 1, 1);
+    const { $from, $to } = view.state.selection;
+    const joins = !!view.dragging || $from.parentOffset > 0 ||
+      (slice.content.childCount === 1 && $to.parentOffset < $to.parent.content.size);
+    if (!joins) return slice;
+    const inline: Node[] = [];
+    first.forEach(node => {
+      const origin = schema.marks.origin.isInSet(node.marks);
+      inline.push(origin
+        ? node.mark(schema.marks.origin.create({ ...origin.attrs, heading: 0 }).addToSet(node.marks))
+        : node);
+    });
+    return new Slice(slice.content.replaceChild(0, first.copy(Fragment.fromArray(inline))), 1, 1);
+  }
+
   const lines: Node[][] = [[]];
   const styles = ['bold', 'italic', 'strike', 'code'] as const;
   for (const run of initialRuns) {
@@ -90,7 +124,11 @@ function createEditor(
         paragraph.forEach(node => {
           if (!node.isText) return;
           const run: NoteRun = { text: node.text! };
-          run.origin = schema.marks.origin.isInSet(node.marks)?.attrs.id;
+          const origin = schema.marks.origin.isInSet(node.marks)?.attrs;
+          if (origin) {
+            run.origin = origin.id;
+            run.heading = origin.heading;
+          }
           for (const key of styles) if (schema.marks[key].isInSet(node.marks)) run[key] = true;
           runs.push(run);
         });
@@ -111,6 +149,30 @@ function createEditor(
       'aria-multiline': 'true',
       'data-empty': String(state.doc.childCount === 1 && !state.doc.firstChild!.content.size),
     }),
+    // A paragraph here is one line of the note, so blank lines are content.
+    clipboardTextSerializer: slice => slice.content.textBetween(0, slice.content.size, '\n'),
+    clipboardTextParser: (text, $context) => {
+      const rows = text.split(/\r\n?|\n/);
+      const marks = $context.marks().filter((mark: Mark) => rows.length === 1 || mark.type !== schema.marks.origin);
+      return new Slice(Fragment.fromArray(rows.map(row =>
+        schema.nodes.paragraph.create(null, row ? schema.text(row, marks) : null))), 1, 1);
+    },
+    // Another app's HTML has structure a note can't show. Its plain text keeps
+    // the blank lines, and is what the native editors paste too.
+    handlePaste: (v, e) => {
+      const html = e.clipboardData?.getData('text/html');
+      const text = e.clipboardData?.getData('text/plain');
+      if (!html || !text || html.includes('data-pm-slice')) return false;
+      return v.pasteText(text);
+    },
+    transformPasted: pasted,
+    handleClick: (_view, _pos, e) => {
+      if (!e.metaKey && !e.ctrlKey) return false;
+      const target = (e.target as HTMLElement).closest<HTMLElement>('[data-link]');
+      if (!target) return false;
+      onOpenLink(Number(target.dataset.origin));
+      return true;
+    },
     handleDOMEvents: {
       paste: (_, e) => {
         if (!allowPhotos || !e.clipboardData?.files.length) return false;
@@ -137,7 +199,7 @@ function createEditor(
 }
 
 export default forwardRef<EditorHandle, EditorProps>(function Editor(
-  { initialRuns, allowPhotos, onRunsChange, ink, accent, onEditorFocus, onPhotoError }, ref
+  { initialRuns, allowPhotos, onRunsChange, ink, accent, onEditorFocus, onPhotoError, onOpenLink }, ref
 ) {
   const host = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -146,8 +208,10 @@ export default forwardRef<EditorHandle, EditorProps>(function Editor(
   change.current = onRunsChange;
   const error = useRef(onPhotoError);
   error.current = onPhotoError;
+  const openLink = useRef(onOpenLink);
+  openLink.current = onOpenLink;
   useLayoutEffect(() => {
-    const session = createEditor(host.current!, initialRuns, allowPhotos, runs => change.current(runs), () => error.current());
+    const session = createEditor(host.current!, initialRuns, allowPhotos, runs => change.current(runs), () => error.current(), id => openLink.current(id));
     editor.current = session;
     return () => { session.destroy(); editor.current = null; };
   }, [initialRuns, allowPhotos]);
@@ -180,9 +244,9 @@ export default forwardRef<EditorHandle, EditorProps>(function Editor(
           content: 'Add notes…'; position: absolute; opacity: 0.55; pointer-events: none;
         }
         .photo-notes [data-link] { text-decoration: underline; color: ${accent}; }
-        .photo-notes [data-heading] { font-size: 1.1em; font-weight: 600; }
-        .photo-notes [data-heading="1"] { font-size: 1.5em; }
-        .photo-notes [data-heading="2"] { font-size: 1.25em; }
+        .photo-notes p:has([data-heading]) { font-size: 1.1em; font-weight: 600; }
+        .photo-notes p:has([data-heading="1"]) { font-size: 1.5em; }
+        .photo-notes p:has([data-heading="2"]) { font-size: 1.25em; }
         .photo-notes img:not(.ProseMirror-separator) {
           display: block; max-width: 100%; max-height: 320px; margin: 8px 0;
           border-radius: 8px; cursor: grab;

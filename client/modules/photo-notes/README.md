@@ -4,6 +4,8 @@ Notes open in a formatted editor on iOS, Mac, Android and web. The editor saves 
 
 The shared reader keeps the original delimiters, heading markers and link destinations alongside the styled text. Syntax without a matching style stays visible as source. Markdown images never trigger a network request.
 
+Links in a note are listed below the editor, where a tap opens them. On the web, ⌘-click or Ctrl-click a link in the text to open it. Links and headings survive cut and paste within one note. Pasting into another note keeps the text without the link address.
+
 ## Local builds
 
 Use a development checkout with dependencies installed at the repository root.

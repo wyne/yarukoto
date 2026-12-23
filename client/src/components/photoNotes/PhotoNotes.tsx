@@ -9,6 +9,8 @@ import Editor from './Editor';
 import type { Action, EditorHandle } from './types';
 import type { RichNotesHandle } from '../RichNotes';
 import { readNote, writeNote, type NoteRun } from '../../data/noteDocument';
+import { noteLinks, openSafeLink } from '../../data/noteLinks';
+import NoteLinks from './NoteLinks';
 
 interface Props {
   value: string;
@@ -104,7 +106,13 @@ export default forwardRef<RichNotesHandle, Props>(function PhotoNotes(
       <Editor ref={editor} initialRuns={doc.runs} allowPhotos={photoPreview} onRunsChange={changed}
         ink={c.textBody} accent={accent}
         onEditorFocus={next => { setFocused(next); if (next) onFocus(); else onBlur(); }}
-        onPhotoError={() => setError(true)} />
+        onPhotoError={() => setError(true)}
+        onOpenLink={origin => {
+          const link = doc.origins[origin]?.find(mark => mark.kind === 'link');
+          const target = link && noteLinks(`${link.open}link${link.close}`)[0];
+          if (target) openSafeLink(target.url);
+        }} />
+      <NoteLinks value={value} />
       {photoPreview && <Text accessibilityLiveRegion="polite" style={{ fontFamily: fonts.sansRegular, fontSize: 12, color: c.textSecondary }}>
         {error ? 'Couldn’t open a photo. Try another image.' : 'Preview only · Resets when you leave this task.'}
       </Text>}

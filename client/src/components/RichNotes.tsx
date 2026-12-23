@@ -1,6 +1,6 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { Linking, Platform, ScrollView, Text, TextInput, View } from 'react-native';
-import Markdown, { ASTNode, MarkdownIt, MarkdownStyles, RenderRules } from 'react-native-markdown-renderer';
+import { Platform, ScrollView, Text, TextInput, View } from 'react-native';
+import Markdown, { ASTNode, MarkdownStyles, RenderRules } from 'react-native-markdown-renderer';
 import { useAccent } from '../theme/ThemeContext';
 import { makeStyles } from '../theme/styles';
 import { useCommand } from '../navigation/MenuCommands';
@@ -19,11 +19,10 @@ import {
   toggleQuote,
   toggleStrikethrough,
 } from '../data/markdown';
+import { markdownParser, openSafeLink } from '../data/noteLinks';
 import Pressable from './HoverPressable';
 import PhotoNotes from './photoNotes/PhotoNotes';
 import NativeOwnedTextInput from './NativeOwnedTextInput';
-
-const markdownParser = MarkdownIt({ html: false, linkify: true, typographer: true });
 
 function renderCode(node: ASTNode, styles: MarkdownStyles) {
   return (
@@ -48,12 +47,6 @@ const markdownRules: RenderRules = {
   code_block: (node, _children, _parents, styles) => renderCode(node, styles),
   fence: (node, _children, _parents, styles) => renderCode(node, styles),
 };
-
-function openSafeLink(url: string): boolean {
-  if (!/^(https?:|mailto:)/i.test(url)) return false;
-  void Linking.openURL(url).catch(() => undefined);
-  return true;
-}
 
 /**
  * A textarea on the web holds the height it opens at and scrolls inside it, so
