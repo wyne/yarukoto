@@ -1,8 +1,9 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Keyboard, Platform, Pressable, StyleProp, Text, View, ViewStyle } from 'react-native';
+import { Platform, Pressable, StyleProp, Text, View, ViewStyle } from 'react-native';
 import MenuView, { type MenuAction, type NativeActionEvent } from '../NativeMenu';
 import DateTimePicker from '@expo/ui/community/datetime-picker';
 import Picker from '@expo/ui/community/picker';
+import { dismissKeyboard } from '../../data/keyboard';
 import { makeStyles } from '../../theme/styles';
 import { fonts } from '../../theme/typography';
 import { useAccent, useColors, useScheme } from '../../theme/ThemeContext';
@@ -143,7 +144,7 @@ export default function ReminderQuickMenu({ reminders: rawReminders, dueTime, on
   };
 
   const openCustom = () => {
-    Keyboard.dismiss();
+    dismissKeyboard();
     setOffsetUnit(reminderOffsetUnit(customOffset));
     const trigger = triggerRef.current;
     if (!trigger) {
@@ -157,7 +158,7 @@ export default function ReminderQuickMenu({ reminders: rawReminders, dueTime, on
   };
 
   const pickTime = (e: { currentTarget: unknown }) => {
-    Keyboard.dismiss();
+    dismissKeyboard();
     measureAnchor(e, (anchor) => presentDateTimePicker({
       anchor,
       mode: 'time',

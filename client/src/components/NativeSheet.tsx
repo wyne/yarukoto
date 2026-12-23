@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
-import { Keyboard, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import {
   BottomSheetBackdrop,
   BottomSheetBackdropProps,
@@ -10,6 +10,7 @@ import {
   BottomSheetScrollView,
   BottomSheetView,
 } from '@gorhom/bottom-sheet';
+import { dismissKeyboard } from '../data/keyboard';
 import { makeStyles } from '../theme/styles';
 import { useColors } from '../theme/ThemeContext';
 import SheetHeader from './SheetHeader';
@@ -154,7 +155,7 @@ export default function NativeSheet({
       ref.current?.present();
     } else if (presentedRef.current) {
       presentedRef.current = false;
-      Keyboard.dismiss();
+      dismissKeyboard();
       ref.current?.dismiss();
     }
   }, [visible]);
@@ -181,7 +182,7 @@ export default function NativeSheet({
       onShowRef.current?.();
     }
     if (toIndex === -1) {
-      Keyboard.dismiss();
+      dismissKeyboard();
     }
   }, []);
 

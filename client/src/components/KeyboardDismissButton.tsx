@@ -1,5 +1,6 @@
-import { Keyboard, Pressable, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import { Pressable, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import ThemedGlassView from './ThemedGlassView';
+import { dismissKeyboard } from '../data/keyboard';
 import { makeStyles } from '../theme/styles';
 import { useColors } from '../theme/ThemeContext';
 import { LIQUID_GLASS } from '../data/platform';
@@ -28,14 +29,14 @@ export default function KeyboardDismissButton({ style }: Props) {
       onStartShouldSetResponder={() => true}
       onMoveShouldSetResponder={() => true}
       onResponderTerminationRequest={() => false}
-      onResponderRelease={() => Keyboard.dismiss()}
+      onResponderRelease={() => dismissKeyboard()}
     >
       {LIQUID_GLASS ? (
         <ThemedGlassView style={styles.glassButton} isInteractive>
           <IconChevronDown size={20} color={colors.textPrimary} strokeWidth={2.2} />
         </ThemedGlassView>
       ) : (
-        <Pressable style={styles.fallbackButton} onPress={() => Keyboard.dismiss()}>
+        <Pressable style={styles.fallbackButton} onPress={() => dismissKeyboard()}>
           <IconChevronDown size={20} color={colors.textPrimary} strokeWidth={2.2} />
         </Pressable>
       )}

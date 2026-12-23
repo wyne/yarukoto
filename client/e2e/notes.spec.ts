@@ -204,3 +204,54 @@ test('formatted notes keep Markdown through heading edits and the clipboard, and
   await field.locator('[data-link]').click({ modifiers: ['ControlOrMeta'] });
   await expect.poll(async () => (await click).url()).toBe('https://example.org/go');
 });
+
+test('a click opens a link once the note is focused, and a tap opens it before', async ({ page, browser }) => {
+  const open = async (device: typeof page) => {
+    await device.context().route('https://example.org/**', route => route.fulfill({ body: 'opened' }));
+    await device.goto('/connect');
+    await device.getByText('Explore with sample data').click();
+    const quick = device.getByPlaceholder(/Add a task/);
+    await quick.fill('Link trial');
+    await quick.press('Enter');
+    await device.getByText('Link trial', { exact: true }).first().click();
+    await device.getByRole('button', { name: 'Edit Markdown source' }).click();
+    await device.getByPlaceholder('Add notes with Markdown…').fill('Read https://example.org/bare, then [this](https://example.org/named).');
+    await device.getByRole('button', { name: 'Use formatted editor' }).click();
+    return device.getByRole('textbox', { name: 'Task notes' });
+  };
+  const field = await open(page);
+  const link = field.locator('[data-link]');
+  await expect(link).toHaveText(['https://example.org/bare', 'this']);
+  await link.first().click();
+  await expect(field).toBeFocused();
+  expect(page.context().pages()).toHaveLength(1);
+  for (const [index, path] of ['bare', 'named'].entries()) {
+    const opened = page.context().waitForEvent('page');
+    await link.nth(index).click();
+    await expect.poll(async () => (await opened).url()).toBe(`https://example.org/${path}`);
+    await (await opened).close();
+  }
+  // What opens is the address as it now reads, not as it was loaded.
+  await field.press('Home');
+  for (let i = 0; i < 'Read https://example.org/bare'.length; i++) await page.keyboard.press('ArrowRight');
+  await page.keyboard.type('foot');
+  const edited = page.context().waitForEvent('page');
+  await link.first().click();
+  await expect.poll(async () => (await edited).url()).toBe('https://example.org/barefoot');
+
+  const phone = await browser.newContext({ baseURL: new URL(page.url()).origin, viewport: { width: 1400, height: 900 }, hasTouch: true });
+  try {
+    const other = await phone.newPage();
+    const notes = await open(other);
+    const opened = phone.waitForEvent('page');
+    await notes.locator('[data-link]').last().tap();
+    await expect.poll(async () => (await opened).url()).toBe('https://example.org/named');
+    await expect(notes).not.toBeFocused();
+    await notes.focus();
+    await notes.locator('[data-link]').last().tap();
+    await other.waitForTimeout(300);
+    expect(phone.pages()).toHaveLength(2);
+  } finally {
+    await phone.close();
+  }
+});

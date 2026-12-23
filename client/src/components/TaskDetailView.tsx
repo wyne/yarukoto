@@ -51,6 +51,7 @@ import { useNativeDateTimePicker } from '../navigation/DateTimePickerContext';
 import { useTaskTextDraft } from './useTaskTextDraft';
 import { useSheetBottomPadding } from './useSheetInsets';
 import NativeOwnedTextInput from './NativeOwnedTextInput';
+import { dismissKeyboard, isEditorFocused } from '../data/keyboard';
 import RichNotes, { RichNotesHandle } from './RichNotes';
 import KeyCommandsView from '../../modules/mac-pointer/src/KeyCommandsView';
 import { focusNextPane, focusPane, usePaneFocus } from '../navigation/focusPanes';
@@ -121,10 +122,6 @@ export default function TaskDetailView({ taskId, onClose, variant, active = true
   const subtaskDraftsRef = useRef<Record<string, string>>({});
 
   const notesRef = useRef<RichNotesHandle>(null);
-  const dismissKeyboard = () => {
-    notesRef.current?.dismissEditor?.();
-    Keyboard.dismiss();
-  };
 
   // Pushed, not switched: these sit over the detail sheet rather than replacing it.
   // Measured from the pressed row so the desktop can tether the picker to it.
@@ -658,7 +655,14 @@ export default function TaskDetailView({ taskId, onClose, variant, active = true
   }
 
   const content = (
-    <View style={[styles.screen, { paddingTop: topPad }]}>
+    <View
+      style={[styles.screen, { paddingTop: topPad }]}
+      // A tap on nothing in particular ends editing in the notes, as the scroll
+      // view below already does for its text fields. Controls claim their own
+      // taps first, and a scroll takes the touch away before it is released.
+      onStartShouldSetResponder={() => Platform.OS !== 'web' && isEditorFocused()}
+      onResponderRelease={dismissKeyboard}
+    >
       <View style={styles.header}>
         {/* Both flanks hold their width so the list stays optically centred. */}
         <View style={styles.headerSide}>

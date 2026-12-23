@@ -4,7 +4,7 @@ Notes open in a formatted editor on iOS, Mac, Android and web. The editor saves 
 
 The shared reader keeps the original delimiters, heading markers and link destinations alongside the styled text. Syntax without a matching style stays visible as source. Remote Markdown images never trigger a network request.
 
-Links in a note are listed below the editor, where a tap opens them. On the web, ⌘-click or Ctrl-click a link in the text to open it. Links and headings survive cut and paste within one note. Pasting into another note keeps the text without the link address.
+Links in a note are listed below the editor, where a tap opens them. Links in the text open too. With a mouse, the first click in a note places the caret, and once the note has focus a click on a link opens it. ⌘-click (Ctrl-click on Windows) always opens it. On a phone or tablet, a tap opens a link until the note has focus, and then places the caret. An address typed or pasted in becomes a link in the text the next time the note opens. Links and headings survive cut and paste within one note. Pasting into another note keeps the text without the link address.
 
 ## Local builds
 

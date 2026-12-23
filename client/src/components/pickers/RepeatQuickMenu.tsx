@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { Keyboard, Platform, Pressable, StyleProp, Text, View, ViewStyle } from 'react-native';
+import { Platform, Pressable, StyleProp, Text, View, ViewStyle } from 'react-native';
 import MenuView, { type MenuAction, type NativeActionEvent } from '../NativeMenu';
+import { dismissKeyboard } from '../../data/keyboard';
 import { makeStyles } from '../../theme/styles';
 import { fonts } from '../../theme/typography';
 import { useAccent, useColors } from '../../theme/ThemeContext';
@@ -137,7 +138,7 @@ export default function RepeatQuickMenu({ dueDate, repeat: rawRepeat, onChange, 
   const draftRepeat = repeatFromDraft(draft, dueDate);
 
   const openCustom = () => {
-    Keyboard.dismiss();
+    dismissKeyboard();
     setDraft(draftFrom(repeat, dueDate));
     setCustomOpen(true);
   };

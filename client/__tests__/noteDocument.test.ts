@@ -95,3 +95,14 @@ describe('formatted task notes', () => {
     expect(writeNote(doc, [{ text: 'a' }, ...doc.runs.slice(1)])).toBe('a**b** _c_');
   });
 });
+
+test('an address written out is a link that stays exactly as typed', () => {
+  const source = 'See https://example.org/a_b_c, <https://example.org> and www.example.org.\n[https://example.org/x](https://example.org/y) `https://example.org`';
+  const doc = readNote(source);
+  expect(doc.runs.filter(run => run.link).map(run => run.text)).toEqual([
+    'https://example.org/a_b_c', 'https://example.org', 'www.example.org', 'https://example.org/x',
+  ]);
+  expect(writeNote(doc, doc.runs)).toBe(source);
+  const edited = doc.runs.map(run => run.text === 'www.example.org' ? { ...run, text: 'www.example.com' } : run);
+  expect(writeNote(doc, edited)).toBe(source.replace('www.example.org', 'www.example.com'));
+});

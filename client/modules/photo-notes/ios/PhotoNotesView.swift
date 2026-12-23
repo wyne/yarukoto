@@ -15,6 +15,7 @@ struct NoteRun: Record {
   @Field var link: Bool = false
 }
 
+private let isMac = ProcessInfo.processInfo.isMacCatalystApp
 private let noteOrigin = NSAttributedString.Key("YarukotoNoteOrigin")
 private let noteCode = NSAttributedString.Key("YarukotoNoteCode")
 
@@ -37,6 +38,7 @@ private final class PhotoAttachment: NSTextAttachment {
 final class PhotoNotesView: ExpoView, UITextViewDelegate, UITextPasteDelegate, PHPickerViewControllerDelegate, UIGestureRecognizerDelegate {
   let onEditorFocus = EventDispatcher()
   let onEditorHeight = EventDispatcher()
+  let onOpenLink = EventDispatcher()
   let onPhotoError = EventDispatcher()
   let onRunsChange = EventDispatcher()
   let editor = UITextView(usingTextLayoutManager: false)
@@ -51,6 +53,9 @@ final class PhotoNotesView: ExpoView, UITextViewDelegate, UITextPasteDelegate, P
   private let placeholder = UILabel()
   private var moving: (index: Int, frame: CGRect, origin: CGPoint)?
   private let preview = UIImageView()
+  private var links: Set<Int> = []
+  private var tapped: [String: Any]?
+  private let linkTap = UITapGestureRecognizer()
   private let insertionLine = UIView()
 
   required init(appContext: AppContext? = nil) {
@@ -74,9 +79,12 @@ final class PhotoNotesView: ExpoView, UITextViewDelegate, UITextPasteDelegate, P
     // The default text drag lifts an existing selection. A photo should lift
     // directly on mouse down, leaving normal text selection everywhere else.
     let lift = UILongPressGestureRecognizer(target: self, action: #selector(dragPhoto))
-    lift.minimumPressDuration = ProcessInfo.processInfo.isMacCatalystApp ? 0 : 0.4
+    lift.minimumPressDuration = isMac ? 0 : 0.4
     lift.delegate = self
     editor.addGestureRecognizer(lift)
+    linkTap.addTarget(self, action: #selector(openLink))
+    linkTap.delegate = self
+    editor.addGestureRecognizer(linkTap)
     preview.alpha = 0.72
     preview.contentMode = .scaleAspectFit
     insertionLine.isUserInteractionEnabled = false
@@ -85,6 +93,7 @@ final class PhotoNotesView: ExpoView, UITextViewDelegate, UITextPasteDelegate, P
   func seed(_ runs: [NoteRun]) {
     let text = NSMutableAttributedString()
     let body = UIFont.preferredFont(forTextStyle: .body)
+    links = Set(runs.filter { $0.link }.map { $0.origin })
     for run in runs {
       if !run.photoId.isEmpty, let data = Data(base64Encoded: run.jpeg), let image = UIImage(data: data) {
         let photo = PhotoAttachment()
@@ -287,23 +296,51 @@ final class PhotoNotesView: ExpoView, UITextViewDelegate, UITextPasteDelegate, P
     return result
   }
 
-  func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-    guard allowPhotos else { return false }
-    let point = touch.location(in: editor)
+  private func character(at point: CGPoint) -> (index: Int, frame: CGRect)? {
     let inset = editor.textContainerInset
     let manager = editor.layoutManager
     let location = CGPoint(x: point.x - inset.left, y: point.y - inset.top)
     let glyph = manager.glyphIndex(for: location, in: editor.textContainer)
-    guard glyph < manager.numberOfGlyphs else { return false }
+    guard glyph < manager.numberOfGlyphs else { return nil }
     let index = manager.characterIndexForGlyph(at: glyph)
-    guard index < editor.textStorage.length,
-          editor.textStorage.attribute(.attachment, at: index, effectiveRange: nil) is NSTextAttachment
-    else { return false }
+    guard index < editor.textStorage.length else { return nil }
     let frame = manager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: editor.textContainer)
       .offsetBy(dx: inset.left, dy: inset.top)
-    guard frame.contains(point) else { return false }
+    return frame.contains(point) ? (index, frame) : nil
+  }
+
+  func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+    let point = touch.location(in: editor)
+    guard let (index, frame) = character(at: point) else { return false }
+    if gestureRecognizer === linkTap {
+      // By touch a note is mostly read, so a tap opens a link until editing
+      // starts. With a mouse, the first click places the caret and later ones
+      // open links. Asked as the press begins, before it can move focus.
+      let editing = editor.isFirstResponder
+      let opens = isMac ? editing || gestureRecognizer.modifierFlags.contains(.command) : !editing
+      tapped = opens ? link(at: index) : nil
+      return tapped != nil
+    }
+    guard allowPhotos, attachment(at: index) != nil else { return false }
     moving = (index, frame, point)
     return true
+  }
+
+  private func link(at index: Int) -> [String: Any]? {
+    guard let origin = editor.textStorage.attribute(noteOrigin, at: index, effectiveRange: nil) as? Int,
+          links.contains(origin) else { return nil }
+    let text = editor.textStorage.string as NSString
+    let gaps = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FFFC}"))
+    let before = text.rangeOfCharacter(from: gaps, options: .backwards, range: NSRange(location: 0, length: index))
+    let after = text.rangeOfCharacter(from: gaps, range: NSRange(location: index, length: text.length - index))
+    let start = before.location == NSNotFound ? 0 : NSMaxRange(before)
+    let end = after.location == NSNotFound ? text.length : after.location
+    return ["origin": origin, "word": text.substring(with: NSRange(location: start, length: end - start))]
+  }
+
+  @objc private func openLink() {
+    if let tapped { onOpenLink(tapped) }
+    tapped = nil
   }
 
   // Pressing a photo also starts the text view's own selection and drag
@@ -311,7 +348,17 @@ final class PhotoNotesView: ExpoView, UITextViewDelegate, UITextPasteDelegate, P
   func gestureRecognizer(
     _ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
   ) -> Bool {
-    other.view === editor
+    guard other.view === editor else { return false }
+    // A tap that opens a link shouldn't also start editing. On Mac the click
+    // may still move the caret, so selecting text by dragging isn't held up.
+    if gestureRecognizer === linkTap { return !isMac && other is UITapGestureRecognizer }
+    return true
+  }
+
+  func gestureRecognizer(
+    _ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+  ) -> Bool {
+    gestureRecognizer === linkTap
   }
 
   @objc private func dragPhoto(_ gesture: UILongPressGestureRecognizer) {

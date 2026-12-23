@@ -1,7 +1,7 @@
 import { photoIds, photoMarkdown } from '@yarukoto/domain/notePhotos';
-import { parser, Strikethrough } from '@lezer/markdown';
+import { Autolink, parser, Strikethrough } from '@lezer/markdown';
 
-const markdown = parser.configure(Strikethrough);
+const markdown = parser.configure([Strikethrough, Autolink]);
 
 type Style = 'bold' | 'italic' | 'strike' | 'code';
 type Wrapper = {
@@ -78,6 +78,8 @@ export function readNote(markdownSource: string): NoteDocument {
       append(from, to, origin);
       return;
     }
+    // An address written out has nothing to hide, but is a link all the same.
+    if (name === 'URL' && !origins[origin].some(mark => mark.kind === 'link')) kind = 'link';
     if (firstChild && lastChild) {
       if (name === 'StrongEmphasis') kind = 'bold';
       if (name === 'Emphasis') kind = 'italic';

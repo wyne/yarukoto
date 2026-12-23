@@ -37,7 +37,6 @@ const NOTES_MIN_HEIGHT = 96;
 
 export interface RichNotesHandle {
   focusAtEnd: () => void;
-  dismissEditor?: () => void;
 }
 
 interface Props {

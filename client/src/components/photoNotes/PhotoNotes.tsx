@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { ActivityIndicator, Keyboard, Platform, Text, View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { useCommand } from '../../navigation/MenuCommands';
 import { useAccent, useColors } from '../../theme/ThemeContext';
@@ -12,6 +12,7 @@ import { readNote, writeNote, type NoteRun } from '../../data/noteDocument';
 import { noteLinks, openSafeLink } from '../../data/noteLinks';
 import NoteLinks from './NoteLinks';
 import { useTasks } from '../../data/TaskContext';
+import { editorBlurred, editorFocused } from '../../data/keyboard';
 import { createApi } from '../../data/api';
 import { photoScope } from '../../data/storage';
 import { hasRefusedPhoto, loadPhoto, onRefusedPhotosChange, savePhoto } from '../../data/notePhotos';
@@ -177,8 +178,15 @@ export default forwardRef<RichNotesHandle, Props>(function PhotoNotes(
   const act = (action: Action) => editor.current?.performAction(action);
   useImperativeHandle(ref, () => ({
     focusAtEnd: () => act('focus'),
-    dismissEditor: () => act('blur'),
   }));
+  useEffect(() => {
+    if (!focused) return;
+    const blur = () => act('blur');
+    editorFocused(blur);
+    // Android's Back hides the keyboard but leaves the caret, and with it focus.
+    const hidden = Platform.OS === 'android' ? Keyboard.addListener('keyboardDidHide', blur) : null;
+    return () => { editorBlurred(blur); hidden?.remove(); };
+  }, [focused]);
   useCommand('bold', () => act('bold'), focused);
   useCommand('italic', () => act('italic'), focused);
 
@@ -227,15 +235,18 @@ export default forwardRef<RichNotesHandle, Props>(function PhotoNotes(
           </Pressable>
         )}
       </View>
-      {initialRuns ? <Editor ref={editor} initialRuns={initialRuns} allowPhotos={allowPhotos} onRunsChange={changed}
+      {/* Claims its taps, which the task view would otherwise take as a tap outside the note. */}
+      {initialRuns ? <View onStartShouldSetResponder={() => Platform.OS !== 'web'}><Editor ref={editor} initialRuns={initialRuns} allowPhotos={allowPhotos} onRunsChange={changed}
         ink={c.textBody} accent={accent}
         onEditorFocus={next => { setFocused(next); if (next) onFocus(); else onBlur(); }}
         onPhotoError={() => setError(true)}
-        onOpenLink={origin => {
+        onOpenLink={(origin, word) => {
           const link = doc.origins[origin]?.find(mark => mark.kind === 'link');
-          const target = link && noteLinks(`${link.open}link${link.close}`)[0];
+          if (!link) return;
+          // A bare address is its own text, which may have been edited since.
+          const target = noteLinks(link.open ? `${link.open}link${link.close}` : word)[0];
           if (target) openSafeLink(target.url);
-        }} /> : (
+        }} /></View> : (
         <Text onPress={openNow} style={{ minHeight: 100, paddingVertical: 10, fontSize: 16, lineHeight: 24, color: c.textBody }}>
           {doc.runs.map((run, i) => run.photoId ? <Text key={i} style={{ color: c.textSecondary }}>[Photo]</Text> : run.text)}
         </Text>
