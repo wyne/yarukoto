@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.14.0](https://github.com/wyne/yarukoto/compare/v1.13.0...v1.14.0) (2026-12-23)
+
+
+### Features
+
+* make formatted editing the default for task notes ([#342](https://github.com/wyne/yarukoto/issues/342)) ([cb460bf](https://github.com/wyne/yarukoto/commit/cb460bf3e6f9216eef6f7815a0c1e731b44e4d36))
+* open links from the text of a note ([#348](https://github.com/wyne/yarukoto/issues/348)) ([6559775](https://github.com/wyne/yarukoto/commit/65597754620b1de9189956ab57199f290a50e33c))
+* save and sync inline photos in task notes ([#343](https://github.com/wyne/yarukoto/issues/343)) ([5df8cff](https://github.com/wyne/yarukoto/commit/5df8cffecabd309031969f7e6522d8a198cb6da6))
+* swipe Plan columns one day at a time on touchscreens ([#341](https://github.com/wyne/yarukoto/issues/341)) ([9b49753](https://github.com/wyne/yarukoto/commit/9b4975345a58f498f0e2f267e7dc38d4376d0720))
+
+
+### Bug Fixes
+
+* keep a photo in the note when it is dragged ([#347](https://github.com/wyne/yarukoto/issues/347)) ([599d437](https://github.com/wyne/yarukoto/commit/599d4370b26605f47ebad56c2816b6a950fb7b7d))
+* keep Markdown and links intact in formatted notes ([#344](https://github.com/wyne/yarukoto/issues/344)) ([a5c67bb](https://github.com/wyne/yarukoto/commit/a5c67bb94b58f25b7a50a0b0881cbc24884b4d56))
+
 ## [1.13.0](https://github.com/wyne/yarukoto/compare/v1.12.0...v1.13.0) (2026-12-22)
 
 
