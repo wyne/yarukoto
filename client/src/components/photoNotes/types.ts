@@ -14,4 +14,5 @@ export interface EditorProps {
   onPhotoError: () => void;
   /** A link was clicked to open it. `word` is the unbroken text around the click. */
   onOpenLink: (origin: number, word: string) => void;
+  onOpenPhoto: (id: string) => void;
 }

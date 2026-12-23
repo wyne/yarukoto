@@ -24,8 +24,8 @@ test('sample notes keep photos inside the editable text across task changes', as
   await expect(image).toHaveCount(2);
   await expect(image.first()).toHaveAttribute('alt', 'ink-sample.jpg');
   await expect.poll(() => image.first().evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
-  expect(await image.first().evaluate(el => el.previousSibling?.textContent)).toBe('Before');
-  expect(await image.last().evaluate(el => el.nextSibling?.textContent)).toBe('After');
+  expect(await image.first().evaluate(el => el.closest('.photo')!.previousSibling?.textContent)).toBe('Before');
+  expect(await image.last().evaluate(el => el.closest('.photo')!.nextSibling?.textContent)).toBe('After');
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(image).toHaveCount(0);
   await expect(field).toHaveText('BeforeAfter');
@@ -233,4 +233,73 @@ test('a slow photo leaves the note editable, and a refused one still lets its te
   await page.getByText(title, { exact: true }).first().click();
   await expect(page.getByText(/The server refused a photo/)).toBeVisible();
   await expect(image).toHaveCount(2);
+});
+
+test('a narrow photo gets its own line, and opens large with its details and a download', async ({ page }) => {
+  await page.goto('/connect');
+  await page.getByText('Explore with sample data').click();
+  const quick = page.getByPlaceholder(/Add a task/);
+  await quick.fill('Viewer trial');
+  await quick.press('Enter');
+  await page.getByText('Viewer trial', { exact: true }).first().click();
+  const field = page.getByRole('textbox', { name: 'Task notes', exact: true });
+  await field.click();
+  await page.keyboard.type('BeforeAfter');
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowLeft');
+  const narrow = Buffer.from(await page.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 60;
+    canvas.height = 90;
+    canvas.getContext('2d')!.fillRect(0, 0, 60, 90);
+    return canvas.toDataURL('image/png').split(',')[1];
+  }), 'base64');
+  const choose = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Add photos' }).click();
+  await (await choose).setFiles({ name: 'narrow.png', mimeType: 'image/png', buffer: narrow });
+  const image = field.locator('img[src^="blob:"]');
+  await expect(image).toHaveCount(1);
+  const layout = () => field.evaluate(el => {
+    const box = (text: string) => {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        if (walker.currentNode.textContent !== text) continue;
+        const range = document.createRange();
+        range.selectNodeContents(walker.currentNode);
+        return range.getBoundingClientRect();
+      }
+      throw new Error(`No ${text}`);
+    };
+    const photo = el.querySelector('.photo img')!.getBoundingClientRect();
+    return { above: photo.top - box('Before').bottom, below: box('After').top - photo.bottom, left: box('After').left - photo.left };
+  });
+  const joined = await layout();
+  expect(joined.above).toBeGreaterThanOrEqual(0);
+  expect(joined.below).toBeGreaterThanOrEqual(0);
+  expect(joined.left).toBeCloseTo(0, 0);
+  // Line breaks written around the photo add no blank lines.
+  const height = (await field.boundingBox())!.height;
+  await page.getByRole('button', { name: 'Edit Markdown source' }).click();
+  const source = page.getByPlaceholder('Add notes with Markdown…');
+  await source.fill((await source.inputValue()).replace('Before', 'Before\n').replace('After', '\nAfter'));
+  await page.getByRole('button', { name: 'Use formatted editor' }).click();
+  await expect(image).toHaveCount(1);
+  expect(await layout()).toEqual(joined);
+  expect((await field.boundingBox())!.height).toBeCloseTo(height, 0);
+
+  await image.click();
+  const viewer = page.getByRole('dialog');
+  await expect(viewer.getByText(/^JPEG · 60 × 90 · 1 KB$/)).toBeVisible();
+  expect((await viewer.getByLabel('Photo', { exact: true }).boundingBox())!.height).toBeCloseTo(180, 0);
+  const download = page.waitForEvent('download');
+  await viewer.getByRole('button', { name: 'Download photo' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/^photo-[a-f0-9]{8}\.jpg$/);
+  expect(fs.readFileSync(await file.path()).subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8]));
+  await page.keyboard.press('Escape');
+  await expect(viewer).toHaveCount(0);
+  await expect(field).toBeVisible();
+  await image.click();
+  await viewer.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(viewer).toHaveCount(0);
+  await expect(image).toHaveCount(1);
 });

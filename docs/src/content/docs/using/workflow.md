@@ -39,8 +39,13 @@ separate step, and it goes faster when you do a batch at once.
 
 Open a task, put the cursor in **Notes**, then choose **Add photos**. You can also paste an image
 or drag one into the note. On Mac and web, drag a photo to move it. On iPhone, press and hold
-before moving it. A photo becomes part of the task, so people who can see a shared task can see
+before moving it. A photo always sits on its own line. A photo becomes part of the task, so people who can see a shared task can see
 its photos too.
+
+Click or tap a photo to open it full size. Double-click or double-tap to zoom, and pinch on a
+touchscreen. The viewer shows the photo's dimensions and file size, with a button to save a copy:
+**Download** on the web, **Save** on Mac and Android, and **Share** on iPhone. To close it, press
+Escape, click outside the photo, or swipe down.
 
 The app saves a JPEG copy up to 1600 pixels on its longest edge. Keep the original if you need
 full resolution, transparency or animation. Photos added offline upload when the connection

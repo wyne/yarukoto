@@ -6,6 +6,10 @@ The shared reader keeps the original delimiters, heading markers and link destin
 
 Links in a note are listed below the editor, where a tap opens them. Links in the text open too. With a mouse, the first click in a note places the caret, and once the note has focus a click on a link opens it. ⌘-click (Ctrl-click on Windows) always opens it. On a phone or tablet, a tap opens a link until the note has focus, and then places the caret. An address typed or pasted in becomes a link in the text the next time the note opens. Links and headings survive cut and paste within one note. Pasting into another note keeps the text without the link address.
 
+A photo takes a whole line in every editor, whatever its width. Text before it ends on the line above and text after it starts on the line below, so the layout doesn't depend on whether the Markdown has line breaks there. The iOS and Android editors do this by drawing the photo inside a box as wide as the note, and the web with a full-width inline block.
+
+A click or tap on a photo sends `onOpenPhoto` with its ID, and `PhotoViewer` shows it over the window. A press that moves on Mac and web, or is held on iOS, drags the photo instead. `exportPhoto` opens a save window on Mac and Android and the share sheet on iPhone. The web downloads the file.
+
 ## Local builds
 
 Use a development checkout with dependencies installed at the repository root.
@@ -48,8 +52,9 @@ A note's text is readable at once and editable within two seconds, even while ph
 1. Type two lines and select text across the line break. Apply bold and italic. Try keyboard shortcuts on desktop.
 2. Drop or paste an image into the middle of a line. Add another with the picker. Check that the photos stay between the intended words as the pane gets narrower.
 3. On Mac, drag a photo directly. On iOS, press and hold before moving. On web, drag the image. Undo and redo the move. Android uses the native rich-content receiver for incoming photos and does not implement direct in-note repositioning.
-4. In dark mode, type immediately after a photo, then move the caret away and back. Make sure the text still matches the rest of the note.
-5. Reopen the task and check the image order. On a compatible server, open the task on another device, remove a photo and wait for sync. Confirm that the first device reflects the change.
+4. Put a narrow photo in the middle of a line. Check that it has its own line, and that typing before and after it works. Click or tap it, zoom, save a copy and close the viewer. Check that a drag still moves the photo without opening it.
+5. In dark mode, type immediately after a photo, then move the caret away and back. Make sure the text still matches the rest of the note.
+6. Reopen the task and check the image order. On a compatible server, open the task on another device, remove a photo and wait for sync. Confirm that the first device reflects the change.
 
 ## Browser regression checks
 
