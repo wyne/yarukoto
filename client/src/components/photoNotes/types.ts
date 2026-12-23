@@ -12,6 +12,5 @@ export interface EditorProps {
   accent: string;
   onEditorFocus: (focused: boolean) => void;
   onPhotoError: () => void;
-  /** Web only: a link was clicked with ⌘ or Ctrl held. */
   onOpenLink: (origin: number) => void;
 }

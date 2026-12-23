@@ -8,7 +8,7 @@ class PhotoNotesModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("PhotoNotes")
     View(PhotoNotesView::class) {
-      Events("onEditorHeight", "onEditorFocus", "onPhotoError", "onRunsChange")
+      Events("onEditorHeight", "onEditorFocus", "onOpenLink", "onPhotoError", "onRunsChange")
       Prop("initialRuns") { view: PhotoNotesView, runs: List<NoteRun> -> view.seed(runs) }
       Prop("allowPhotos") { view: PhotoNotesView, enabled: Boolean -> view.allowPhotos = enabled }
       Prop("ink") { view: PhotoNotesView, color: Color -> view.editor.setTextColor(color.toArgb()) }

@@ -156,6 +156,8 @@ function createEditor(
       if (text) lines[lines.length - 1].push(schema.text(text, marks));
     });
   }
+  let editing = false;
+  let touch = false;
   const view: EditorView = new EditorView(host, {
     dispatchTransaction(tr) {
       for (const anchor of importing) {
@@ -218,14 +220,21 @@ function createEditor(
       return v.pasteText(text);
     },
     transformPasted: pasted,
+    // A pointer places the caret first, then opens links in the note being
+    // edited. A finger opens them while reading, and edits them once typing.
     handleClick: (_view, _pos, e) => {
-      if (!e.metaKey && !e.ctrlKey) return false;
+      if (!e.metaKey && !e.ctrlKey && editing === touch) return false;
       const target = (e.target as HTMLElement).closest<HTMLElement>('[data-link]');
       if (!target) return false;
       onOpenLink(Number(target.dataset.origin));
       return true;
     },
     handleDOMEvents: {
+      pointerdown: (v, e) => {
+        editing = v.hasFocus();
+        touch = e.pointerType === 'touch';
+        return false;
+      },
       paste: (_, e) => {
         if (!allowPhotos || !e.clipboardData?.files.length) return false;
         // Spreadsheets and documents add a picture of the text they copy. A

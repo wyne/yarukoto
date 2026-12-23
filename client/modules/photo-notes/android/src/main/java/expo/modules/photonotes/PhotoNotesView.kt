@@ -21,6 +21,8 @@ import android.text.style.UnderlineSpan
 import android.util.Base64
 import java.io.ByteArrayOutputStream
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
@@ -68,9 +70,29 @@ class PhotoNotesView(context: Context, appContext: AppContext) : ExpoView(contex
       }
       return super.onTextContextMenuItem(id)
     }
+
+    // A tap opens a link while reading, and edits its text once typing.
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+      when (event.actionMasked) {
+        MotionEvent.ACTION_DOWN -> pressedLink = if (isFocused) 0 else linkAt(event.x, event.y)
+        MotionEvent.ACTION_UP -> if (pressedLink != 0 &&
+          event.eventTime - event.downTime < ViewConfiguration.getLongPressTimeout() &&
+          linkAt(event.x, event.y) == pressedLink) {
+          val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+          super.onTouchEvent(cancel)
+          cancel.recycle()
+          onOpenLink(mapOf("origin" to pressedLink))
+          return true
+        }
+      }
+      return super.onTouchEvent(event)
+    }
   }
+  private var links = emptySet<Int>()
+  private var pressedLink = 0
   private val onEditorFocus by EventDispatcher()
   private val onEditorHeight by EventDispatcher()
+  private val onOpenLink by EventDispatcher()
   private val onPhotoError by EventDispatcher()
   private val onRunsChange by EventDispatcher()
   var allowPhotos = false
@@ -120,6 +142,22 @@ class PhotoNotesView(context: Context, appContext: AppContext) : ExpoView(contex
     }
     addView(editor, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
+  }
+
+  private fun linkAt(x: Float, y: Float): Int {
+    val layout = editor.layout ?: return 0
+    val text = editor.text ?: return 0
+    val left = x - editor.totalPaddingLeft + editor.scrollX
+    val top = y - editor.totalPaddingTop + editor.scrollY
+    if (top < 0 || top >= layout.height) return 0
+    val line = layout.getLineForVertical(top.toInt())
+    if (left < layout.getLineLeft(line) || left > layout.getLineRight(line)) return 0
+    // The nearest offset is the far edge of a letter pressed on its right half.
+    val near = layout.getOffsetForHorizontal(line, left)
+    val at = if (near > layout.getLineStart(line) && layout.getPrimaryHorizontal(near) > left) near - 1 else near
+    val origin = text.getSpans(at, at + 1, Origin::class.java)
+      .firstOrNull { text.getSpanStart(it) <= at && text.getSpanEnd(it) > at }?.index ?: 0
+    return if (origin in links) origin else 0
   }
 
   // Android's built-in undo restores characters without their spans. Preserve
@@ -196,6 +234,7 @@ class PhotoNotesView(context: Context, appContext: AppContext) : ExpoView(contex
     undo.clear()
     redo.clear()
     nextInsertion = -1
+    links = runs.filter { it.link }.map { it.origin }.toSet()
     val text = SpannableStringBuilder()
     for (run in runs) {
       if (run.photoId.isNotEmpty() && run.jpeg.isNotEmpty()) {

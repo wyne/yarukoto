@@ -1,7 +1,9 @@
 import { photoIds, photoMarkdown } from '@yarukoto/domain/notePhotos';
 import { parser, Strikethrough } from '@lezer/markdown';
+import MarkdownIt from 'markdown-it';
 
 const markdown = parser.configure(Strikethrough);
+const { linkify } = MarkdownIt();
 
 type Style = 'bold' | 'italic' | 'strike' | 'code';
 type Wrapper = {
@@ -47,6 +49,7 @@ export function readNote(markdownSource: string): NoteDocument {
   const runs: NoteRun[] = [];
   const origins: Wrapper[][] = [[]];
   const tree = markdown.parse(source);
+  const addresses = linkify.match(source) ?? [];
 
   function append(from: number, to: number, origin: number) {
     if (from >= to) return;
@@ -56,6 +59,19 @@ export function readNote(markdownSource: string): NoteDocument {
       else run[mark.kind] = true;
     }
     runs.push(run);
+  }
+
+  // An address written out in full is a link with nothing hidden around it.
+  function appendText(from: number, to: number, origin: number) {
+    if (!origins[origin].some(m => m.kind === 'link' || m.kind === 'code')) {
+      for (const { index, lastIndex } of addresses) {
+        if (index < from || lastIndex > to) continue;
+        append(from, index, origin);
+        append(index, lastIndex, origins.push([...origins[origin], { kind: 'link', open: '', close: '' }]) - 1);
+        from = lastIndex;
+      }
+    }
+    append(from, to, origin);
   }
 
   // Only hide punctuation we can reproduce exactly. Unsupported constructs
@@ -111,11 +127,11 @@ export function readNote(markdownSource: string): NoteDocument {
     let cursor = start;
     for (let child = firstChild; child; child = child.nextSibling) {
       if (child.from < cursor || child.to > end) continue;
-      append(cursor, child.from, origin);
+      appendText(cursor, child.from, origin);
       visit(child, origin);
       cursor = child.to;
     }
-    append(cursor, end, origin);
+    appendText(cursor, end, origin);
   }
   visit(tree.topNode, 0);
   const doc = { runs, origins, newline };
@@ -165,7 +181,7 @@ export function writeNote(doc: NoteDocument, runs: NoteRun[]): string {
 
   function marksFor(run: NoteRun): Wrapper[] {
     const marks = wrappers(run)
-      .filter(m => m.kind === 'link' || (m.kind !== 'heading' && run[m.kind]))
+      .filter(m => m.open && (m.kind === 'link' || (m.kind !== 'heading' && run[m.kind])))
       .map(m => starred.get(m) ?? m);
     for (const kind of kinds) {
       if (!run[kind] || marks.some(m => m.kind === kind)) continue;

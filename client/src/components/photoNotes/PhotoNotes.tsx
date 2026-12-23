@@ -136,7 +136,9 @@ export default forwardRef<RichNotesHandle, Props>(function PhotoNotes(
       setDoc(readNote(value));
     }
   }, [value, allowPhotos]);
+  const edited = useRef<{ doc: typeof doc; runs: NoteRun[] } | null>(null);
   const changed = (runs: NoteRun[]) => {
+    edited.current = { doc, runs };
     const version = ++revision.current;
     const commit = (markdown: string) => {
       if (revision.current !== version) return;
@@ -233,7 +235,10 @@ export default forwardRef<RichNotesHandle, Props>(function PhotoNotes(
         onPhotoError={() => setError(true)}
         onOpenLink={origin => {
           const link = doc.origins[origin]?.find(mark => mark.kind === 'link');
-          const target = link && noteLinks(`${link.open}link${link.close}`)[0];
+          // A bare address may have been edited since the note was opened.
+          const runs = edited.current?.doc === doc ? edited.current.runs : doc.runs;
+          const label = link?.open ? 'link' : runs.filter(run => run.origin === origin).map(run => run.text).join('');
+          const target = link && noteLinks(`${link.open}${label}${link.close}`)[0];
           if (target) openSafeLink(target.url);
         }} /> : (
         <Text onPress={openNow} style={{ minHeight: 100, paddingVertical: 10, fontSize: 16, lineHeight: 24, color: c.textBody }}>

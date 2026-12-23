@@ -37,6 +37,7 @@ private final class PhotoAttachment: NSTextAttachment {
 final class PhotoNotesView: ExpoView, UITextViewDelegate, UITextPasteDelegate, PHPickerViewControllerDelegate, UIGestureRecognizerDelegate {
   let onEditorFocus = EventDispatcher()
   let onEditorHeight = EventDispatcher()
+  let onOpenLink = EventDispatcher()
   let onPhotoError = EventDispatcher()
   let onRunsChange = EventDispatcher()
   let editor = UITextView(usingTextLayoutManager: false)
@@ -50,6 +51,9 @@ final class PhotoNotesView: ExpoView, UITextViewDelegate, UITextPasteDelegate, P
   private var lastHeight: CGFloat = 0
   private let placeholder = UILabel()
   private var moving: (index: Int, frame: CGRect, origin: CGPoint)?
+  private var links: Set<Int> = []
+  private let openTap = UITapGestureRecognizer()
+  private var pressedLink = 0
   private let preview = UIImageView()
   private let insertionLine = UIView()
 
@@ -77,12 +81,16 @@ final class PhotoNotesView: ExpoView, UITextViewDelegate, UITextPasteDelegate, P
     lift.minimumPressDuration = ProcessInfo.processInfo.isMacCatalystApp ? 0 : 0.4
     lift.delegate = self
     editor.addGestureRecognizer(lift)
+    openTap.addTarget(self, action: #selector(openLink))
+    openTap.delegate = self
+    editor.addGestureRecognizer(openTap)
     preview.alpha = 0.72
     preview.contentMode = .scaleAspectFit
     insertionLine.isUserInteractionEnabled = false
   }
 
   func seed(_ runs: [NoteRun]) {
+    links = Set(runs.filter(\.link).map(\.origin))
     let text = NSMutableAttributedString()
     let body = UIFont.preferredFont(forTextStyle: .body)
     for run in runs {
@@ -288,26 +296,40 @@ final class PhotoNotesView: ExpoView, UITextViewDelegate, UITextPasteDelegate, P
   }
 
   func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-    guard allowPhotos else { return false }
     let point = touch.location(in: editor)
-    let inset = editor.textContainerInset
-    let manager = editor.layoutManager
-    let location = CGPoint(x: point.x - inset.left, y: point.y - inset.top)
-    let glyph = manager.glyphIndex(for: location, in: editor.textContainer)
-    guard glyph < manager.numberOfGlyphs else { return false }
-    let index = manager.characterIndexForGlyph(at: glyph)
-    guard index < editor.textStorage.length,
-          editor.textStorage.attribute(.attachment, at: index, effectiveRange: nil) is NSTextAttachment
-    else { return false }
-    let frame = manager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: editor.textContainer)
-      .offsetBy(dx: inset.left, dy: inset.top)
-    guard frame.contains(point) else { return false }
+    guard let (index, frame) = character(at: point) else { return false }
+    if gestureRecognizer === openTap {
+      pressedLink = editor.textStorage.attribute(noteOrigin, at: index, effectiveRange: nil) as? Int ?? 0
+      return links.contains(pressedLink) && opensLinks(with: gestureRecognizer.modifierFlags)
+    }
+    guard allowPhotos, attachment(at: index) != nil else { return false }
     moving = (index, frame, point)
     return true
   }
 
-  // Pressing a photo also starts the text view's own selection and drag
-  // gestures, which would move it without saving the note. They wait for ours.
+  // A pointer places the caret first, then opens links in the note being
+  // edited. A finger opens them while reading, and edits them once typing.
+  private func opensLinks(with modifiers: UIKeyModifierFlags) -> Bool {
+    if modifiers.contains(.command) { return true }
+    return editor.isFirstResponder == ProcessInfo.processInfo.isMacCatalystApp
+  }
+
+  @objc private func openLink() { onOpenLink(["origin": pressedLink]) }
+
+  private func character(at point: CGPoint) -> (index: Int, frame: CGRect)? {
+    let inset = editor.textContainerInset
+    let manager = editor.layoutManager
+    let location = CGPoint(x: point.x - inset.left, y: point.y - inset.top)
+    let glyph = manager.glyphIndex(for: location, in: editor.textContainer)
+    guard glyph < manager.numberOfGlyphs else { return nil }
+    let index = manager.characterIndexForGlyph(at: glyph)
+    let frame = manager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: editor.textContainer)
+      .offsetBy(dx: inset.left, dy: inset.top)
+    return index < editor.textStorage.length && frame.contains(point) ? (index, frame) : nil
+  }
+
+  // Pressing a photo or link also starts the text view's own selection and drag
+  // gestures, which would move a photo without saving the note. They wait for ours.
   func gestureRecognizer(
     _ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
   ) -> Bool {
