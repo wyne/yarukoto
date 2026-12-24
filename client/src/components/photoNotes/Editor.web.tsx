@@ -25,6 +25,7 @@ function createEditor(
   onChange: (runs: NoteRun[]) => void,
   onError: () => void,
   onOpenLink: (origin: number, word: string) => void,
+  onOpenPhoto: (id: string) => void,
 ) {
   const session = `${page}-${++sessions}`;
   const urls = new Map<string, string>();
@@ -47,7 +48,8 @@ function createEditor(
           const { src, alt } = el as HTMLImageElement;
           return urls.has(src) ? { id: urls.get(src), src, alt } : false;
         } }],
-        toDOM: node => ['img', { src: node.attrs.src, alt: node.attrs.alt }],
+        // The span takes a whole line and leaves the caret a place beside the photo.
+        toDOM: node => ['span', { class: 'photo' }, ['img', { src: node.attrs.src, alt: node.attrs.alt }]],
       },
     },
     marks: {
@@ -144,6 +146,12 @@ function createEditor(
   let touch = false;
   let tapped = false;
   const linkAt = (e: MouseEvent) => (e.target as HTMLElement).closest<HTMLElement>('[data-link]');
+  const photoAt = (e: MouseEvent) => urls.get((e.target as HTMLImageElement).src);
+  function openPhotoAt(e: MouseEvent) {
+    const id = photoAt(e);
+    if (id) onOpenPhoto(id);
+    return !!id;
+  }
   function openLinkAt(v: EditorView, e: MouseEvent) {
     const link = linkAt(e);
     const at = v.posAtCoords({ left: e.clientX, top: e.clientY });
@@ -233,9 +241,11 @@ function createEditor(
       return v.pasteText(text);
     },
     transformPasted: pasted,
+    // A click on a photo opens it, and a press that moves drags it.
     // With a mouse, the first click in a note places the caret, and from then on
     // a click on a link opens it.
     handleClick: (v, _pos, e) => {
+      if (!e.shiftKey && e.button === 0 && openPhotoAt(e)) return true;
       const opens = e.metaKey || e.ctrlKey || (wasFocused && !touch);
       if (!opens || e.shiftKey) return false;
       return openLinkAt(v, e);
@@ -245,14 +255,14 @@ function createEditor(
       // By touch a note is mostly read, so a tap opens a link until editing starts.
       mousedown: (v, e) => {
         wasFocused = v.hasFocus();
-        tapped = touch && !wasFocused && !!linkAt(e);
+        tapped = touch && (!!photoAt(e) || (!wasFocused && !!linkAt(e)));
         if (tapped) e.preventDefault();
         return tapped;
       },
       click: (v, e) => {
         if (!tapped) return false;
         tapped = false;
-        return openLinkAt(v, e);
+        return openPhotoAt(e) || openLinkAt(v, e);
       },
       paste: (_, e) => {
         if (!allowPhotos || !e.clipboardData?.files.length) return false;
@@ -282,7 +292,7 @@ function createEditor(
 }
 
 export default forwardRef<EditorHandle, EditorProps>(function Editor(
-  { initialRuns, allowPhotos, onRunsChange, ink, accent, onEditorFocus, onPhotoError, onOpenLink }, ref
+  { initialRuns, allowPhotos, onRunsChange, ink, accent, onEditorFocus, onPhotoError, onOpenLink, onOpenPhoto }, ref
 ) {
   const host = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -293,8 +303,10 @@ export default forwardRef<EditorHandle, EditorProps>(function Editor(
   error.current = onPhotoError;
   const openLink = useRef(onOpenLink);
   openLink.current = onOpenLink;
+  const openPhoto = useRef(onOpenPhoto);
+  openPhoto.current = onOpenPhoto;
   useLayoutEffect(() => {
-    const session = createEditor(host.current!, initialRuns, allowPhotos, runs => change.current(runs), () => error.current(), (id, word) => openLink.current(id, word));
+    const session = createEditor(host.current!, initialRuns, allowPhotos, runs => change.current(runs), () => error.current(), (id, word) => openLink.current(id, word), id => openPhoto.current(id));
     editor.current = session;
     return () => { session.destroy(); editor.current = null; };
   }, [initialRuns, allowPhotos]);
@@ -331,12 +343,14 @@ export default forwardRef<EditorHandle, EditorProps>(function Editor(
         .photo-notes p:has([data-heading]) { font-size: 1.1em; font-weight: 600; }
         .photo-notes p:has([data-heading="1"]) { font-size: 1.5em; }
         .photo-notes p:has([data-heading="2"]) { font-size: 1.25em; }
-        .photo-notes img:not(.ProseMirror-separator) {
-          display: block; max-width: 100%; max-height: 320px; margin: 8px 0;
-          border-radius: 8px; cursor: grab;
+        .photo-notes .photo {
+          display: inline-block; width: 100%; padding: 8px 0; box-sizing: border-box; vertical-align: bottom;
+        }
+        .photo-notes .photo img {
+          display: block; max-width: 100%; max-height: 320px; border-radius: 8px; cursor: zoom-in;
         }
         .photo-notes img.ProseMirror-separator { display: inline !important; width: 0; height: 0; }
-        .photo-notes .ProseMirror-selectednode { outline: 2px solid ${accent}; outline-offset: 2px; }
+        .photo-notes .ProseMirror-selectednode img { outline: 2px solid ${accent}; outline-offset: 2px; }
       `}</style>
       {/* ProseMirror mounts the drop cursor in the nearest positioned ancestor.
           Keep it here so currentColor resolves to the note's themed text color. */}

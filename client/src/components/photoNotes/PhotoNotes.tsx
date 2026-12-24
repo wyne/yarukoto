@@ -11,6 +11,7 @@ import type { RichNotesHandle } from '../RichNotes';
 import { readNote, writeNote, type NoteRun } from '../../data/noteDocument';
 import { noteLinks, openSafeLink } from '../../data/noteLinks';
 import NoteLinks from './NoteLinks';
+import PhotoViewer, { type ViewedPhoto } from './PhotoViewer';
 import { useTasks } from '../../data/TaskContext';
 import { editorBlurred, editorFocused } from '../../data/keyboard';
 import { createApi } from '../../data/api';
@@ -176,6 +177,18 @@ export default forwardRef<RichNotesHandle, Props>(function PhotoNotes(
   const accent = useAccent();
   const editor = useRef<EditorHandle>(null);
   const act = (action: Action) => editor.current?.performAction(action);
+  const [viewing, setViewing] = useState<ViewedPhoto | null>(null);
+  const openPhoto = async (id: string) => {
+    // Otherwise a phone's keyboard stays up over the photo.
+    if (Platform.OS !== 'web') act('blur');
+    try {
+      await writes.current.get(id);
+      const api = state.mode === 'server' ? createApi(state.serverUrl, state.token) : undefined;
+      setViewing({ id, jpeg: images.current.get(id) ?? await loadPhoto(scope, taskId, id, api) });
+    } catch {
+      setMissing(true);
+    }
+  };
   useImperativeHandle(ref, () => ({
     focusAtEnd: () => act('focus'),
   }));
@@ -240,6 +253,7 @@ export default forwardRef<RichNotesHandle, Props>(function PhotoNotes(
         ink={c.textBody} accent={accent}
         onEditorFocus={next => { setFocused(next); if (next) onFocus(); else onBlur(); }}
         onPhotoError={() => setError(true)}
+        onOpenPhoto={id => void openPhoto(id)}
         onOpenLink={(origin, word) => {
           const link = doc.origins[origin]?.find(mark => mark.kind === 'link');
           if (!link) return;
@@ -252,6 +266,7 @@ export default forwardRef<RichNotesHandle, Props>(function PhotoNotes(
         </Text>
       )}
       <NoteLinks value={value} />
+      <PhotoViewer photo={viewing} onClose={() => setViewing(null)} />
       {!!notice && <Text accessibilityLiveRegion="polite" style={{ fontFamily: fonts.sansRegular, fontSize: 12, color: c.textSecondary }}>
         {notice}
       </Text>}

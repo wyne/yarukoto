@@ -5,15 +5,16 @@ import { useBottomSheetInternal } from '@gorhom/bottom-sheet';
 import type { NoteRun } from '../../data/noteDocument';
 import type { EditorHandle, EditorProps } from './types';
 
-const NativeEditor = requireNativeView<ViewProps & Omit<EditorProps, 'onEditorFocus' | 'onRunsChange' | 'onOpenLink'> & {
+const NativeEditor = requireNativeView<ViewProps & Omit<EditorProps, 'onEditorFocus' | 'onRunsChange' | 'onOpenLink' | 'onOpenPhoto'> & {
   ref: React.Ref<EditorHandle>;
   onEditorFocus: (e: NativeSyntheticEvent<{ focused: boolean; target: number }>) => void;
   onOpenLink: (e: NativeSyntheticEvent<{ origin: number; word: string }>) => void;
+  onOpenPhoto: (e: NativeSyntheticEvent<{ id: string }>) => void;
   onRunsChange: (e: NativeSyntheticEvent<{ runs: NoteRun[] }>) => void;
   onEditorHeight: (e: NativeSyntheticEvent<{ height: number }>) => void;
 }>('PhotoNotes');
 
-export default forwardRef<EditorHandle, EditorProps>(function Editor({ onEditorFocus, onRunsChange, onOpenLink, ...props }, ref) {
+export default forwardRef<EditorHandle, EditorProps>(function Editor({ onEditorFocus, onRunsChange, onOpenLink, onOpenPhoto, ...props }, ref) {
   const [height, setHeight] = useState(100);
   // On iOS the sheet makes room for the keyboard itself, and would do it twice.
   const internal = useBottomSheetInternal(true);
@@ -35,6 +36,7 @@ export default forwardRef<EditorHandle, EditorProps>(function Editor({ onEditorF
     {...props}
     style={{ height: Math.max(100, height) }}
     onOpenLink={e => onOpenLink(e.nativeEvent.origin, e.nativeEvent.word)}
+    onOpenPhoto={e => onOpenPhoto(e.nativeEvent.id)}
     onRunsChange={e => onRunsChange(e.nativeEvent.runs)}
     onEditorHeight={e => setHeight(Math.ceil(e.nativeEvent.height))}
     onEditorFocus={e => {

@@ -108,6 +108,8 @@ module.exports = ({ config }) => {
             ...(config.ios?.entitlements ?? {}),
             'com.apple.security.app-sandbox': true,
             'com.apple.security.network.client': true,
+            // Saving a photo from a note writes where the save window says.
+            'com.apple.security.files.user-selected.read-write': true,
           }
         : config.ios?.entitlements,
     },

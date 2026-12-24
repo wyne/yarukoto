@@ -20,24 +20,48 @@ private let isMac = ProcessInfo.processInfo.isMacCatalystApp
 private let noteOrigin = NSAttributedString.Key("YarukotoNoteOrigin")
 private let noteCode = NSAttributedString.Key("YarukotoNoteCode")
 
+private let photoMargin: CGFloat = 8
+
 // Each attachment participates in the same text selection, drag and undo history as a letter.
 private final class PhotoAttachment: NSTextAttachment {
   var photoId = UUID().uuidString.lowercased()
   var newJPEG: String?
+  private var drawn: UIImage?
 
+  // A photo takes the full width of its line, so words before it end on the
+  // line above and words after it start on the line below, however narrow the
+  // photo is. Room is left at the edge for the caret.
   override func attachmentBounds(
     for textContainer: NSTextContainer?, proposedLineFragment line: CGRect,
     glyphPosition: CGPoint, characterIndex: Int
   ) -> CGRect {
     guard let size = image?.size, size.width > 0, size.height > 0 else { return .zero }
-    let width = max(1, line.width - 2 * (textContainer?.lineFragmentPadding ?? 0))
+    let width = max(1, floor(line.width - 2 * (textContainer?.lineFragmentPadding ?? 0)) - 2)
+    return CGRect(x: 0, y: 0, width: width, height: photoSize(width: width).height + 2 * photoMargin)
+  }
+
+  func photoSize(width: CGFloat) -> CGSize {
+    guard let size = image?.size, size.width > 0, size.height > 0 else { return .zero }
     let scale = min(width / size.width, 320 / size.height, 1)
-    return CGRect(x: 0, y: 0, width: floor(size.width * scale), height: floor(size.height * scale))
+    return CGSize(width: max(1, floor(size.width * scale)), height: max(1, floor(size.height * scale)))
+  }
+
+  override func image(
+    forBounds bounds: CGRect, textContainer: NSTextContainer?, characterIndex: Int
+  ) -> UIImage? {
+    guard let image, bounds.width > 0, bounds.height > 0 else { return nil }
+    if let drawn, drawn.size == bounds.size { return drawn }
+    let frame = CGRect(origin: CGPoint(x: 0, y: photoMargin), size: photoSize(width: bounds.width))
+    drawn = UIGraphicsImageRenderer(size: bounds.size).image { _ in
+      UIBezierPath(roundedRect: frame, cornerRadius: 8).addClip()
+      image.draw(in: frame)
+    }
+    return drawn
   }
 }
 
 // A tap has no time limit of its own. Giving up lets a long press on a link
-// select it, as it does on any other word.
+// select it, as it does on any other word, and one on a photo lift it.
 private final class LinkTap: UITapGestureRecognizer {
   override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
     super.touchesBegan(touches, with: event)
@@ -58,6 +82,7 @@ final class PhotoNotesView: ExpoView, UITextViewDelegate, UITextPasteDelegate, P
   let onEditorFocus = EventDispatcher()
   let onEditorHeight = EventDispatcher()
   let onOpenLink = EventDispatcher()
+  let onOpenPhoto = EventDispatcher()
   let onPhotoError = EventDispatcher()
   let onRunsChange = EventDispatcher()
   let editor = UITextView(usingTextLayoutManager: false)
@@ -74,7 +99,9 @@ final class PhotoNotesView: ExpoView, UITextViewDelegate, UITextPasteDelegate, P
   private let preview = UIImageView()
   private var links: Set<Int> = []
   private var tapped: [String: Any]?
+  private var tappedPhoto: String?
   private let linkTap = LinkTap()
+  private let lift = UILongPressGestureRecognizer()
   private let insertionLine = UIView()
 
   required init(appContext: AppContext? = nil) {
@@ -97,11 +124,11 @@ final class PhotoNotesView: ExpoView, UITextViewDelegate, UITextPasteDelegate, P
 
     // The default text drag lifts an existing selection. A photo should lift
     // directly on mouse down, leaving normal text selection everywhere else.
-    let lift = UILongPressGestureRecognizer(target: self, action: #selector(dragPhoto))
+    lift.addTarget(self, action: #selector(dragPhoto))
     lift.minimumPressDuration = isMac ? 0 : 0.4
     lift.delegate = self
     editor.addGestureRecognizer(lift)
-    linkTap.addTarget(self, action: #selector(openLink))
+    linkTap.addTarget(self, action: #selector(openTapped))
     linkTap.delegate = self
     editor.addGestureRecognizer(linkTap)
     preview.alpha = 0.72
@@ -297,7 +324,7 @@ final class PhotoNotesView: ExpoView, UITextViewDelegate, UITextPasteDelegate, P
         let photo = PhotoAttachment()
         photo.newJPEG = jpeg.base64EncodedString()
         photo.image = UIImage(cgImage: image)
-        let result = self.photoText(photo, leadingBreak: true, trailingBreak: true)
+        let result = self.photoText(photo, leadingBreak: false, trailingBreak: true)
         item.setResult(attributedString: result)
       }
     }
@@ -323,8 +350,13 @@ final class PhotoNotesView: ExpoView, UITextViewDelegate, UITextPasteDelegate, P
     guard glyph < manager.numberOfGlyphs else { return nil }
     let index = manager.characterIndexForGlyph(at: glyph)
     guard index < editor.textStorage.length else { return nil }
-    let frame = manager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: editor.textContainer)
+    var frame = manager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: editor.textContainer)
       .offsetBy(dx: inset.left, dy: inset.top)
+    // The blank space beside a photo is for placing the caret.
+    if let photo = attachment(at: index) as? PhotoAttachment {
+      frame.size = photo.photoSize(width: frame.width)
+      frame.origin.y += photoMargin
+    }
     return frame.contains(point) ? (index, frame) : nil
   }
 
@@ -332,6 +364,13 @@ final class PhotoNotesView: ExpoView, UITextViewDelegate, UITextPasteDelegate, P
     let point = touch.location(in: editor)
     guard let (index, frame) = character(at: point) else { return false }
     if gestureRecognizer === linkTap {
+      tapped = nil
+      tappedPhoto = nil
+      if let photo = attachment(at: index) as? PhotoAttachment {
+        // On Mac a click on a photo is a drag that never moved. See dragPhoto.
+        tappedPhoto = isMac && allowPhotos ? nil : photo.photoId
+        return tappedPhoto != nil
+      }
       // By touch a note is mostly read, so a tap opens a link until editing
       // starts. With a mouse, the first click places the caret and later ones
       // open links. Asked as the press begins, before it can move focus.
@@ -357,9 +396,11 @@ final class PhotoNotesView: ExpoView, UITextViewDelegate, UITextPasteDelegate, P
     return ["origin": origin, "word": text.substring(with: NSRange(location: start, length: end - start))]
   }
 
-  @objc private func openLink() {
+  @objc private func openTapped() {
     if let tapped { onOpenLink(tapped) }
+    if let tappedPhoto { onOpenPhoto(["id": tappedPhoto]) }
     tapped = nil
+    tappedPhoto = nil
   }
 
   // Pressing a photo also starts the text view's own selection and drag
@@ -367,7 +408,8 @@ final class PhotoNotesView: ExpoView, UITextViewDelegate, UITextPasteDelegate, P
   func gestureRecognizer(
     _ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
   ) -> Bool {
-    guard other.view === editor else { return false }
+    // The two here never wait for each other: the tap gives up as a lift begins.
+    guard other.view === editor, other !== lift, other !== linkTap else { return false }
     // A tap that opens a link shouldn't also start editing. On Mac the click
     // may still move the caret, so selecting text by dragging isn't held up.
     if gestureRecognizer === linkTap { return !isMac }
@@ -403,6 +445,11 @@ final class PhotoNotesView: ExpoView, UITextViewDelegate, UITextPasteDelegate, P
       insertionLine.removeFromSuperview()
       preview.image = nil
       self.moving = nil
+      if isMac, gesture.state == .ended, let photo = attachment(at: moving.index) as? PhotoAttachment,
+         hypot(point.x - moving.origin.x, point.y - moving.origin.y) < 4 {
+        onOpenPhoto(["id": photo.photoId])
+        return
+      }
       guard gesture.state == .ended, bounds.contains(point), let destination,
             !moving.frame.contains(point) else { return }
       movePhoto(from: moving.index, to: editor.offset(from: editor.beginningOfDocument, to: destination))

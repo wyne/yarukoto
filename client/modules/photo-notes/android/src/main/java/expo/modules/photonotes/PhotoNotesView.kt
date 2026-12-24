@@ -1,9 +1,13 @@
 package expo.modules.photonotes
 
 import android.content.Context
+import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.ImageDecoder
+import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.BitmapDrawable
 import android.net.Uri
@@ -60,6 +64,33 @@ class NoteRun : Record {
 private class Photo(val id: String, val bitmap: Bitmap, var newJPEG: String? = null)
 private class Origin(val index: Int)
 
+private const val PHOTO_MARGIN = 8f
+
+// A photo takes the full width of its line, so words before it end on the line
+// above and words after it start on the line below, however narrow it is.
+private class PhotoDrawable(resources: Resources, bitmap: Bitmap, lineWidth: Int) : BitmapDrawable(resources, bitmap) {
+  private val density = resources.displayMetrics.density
+  private val margin = PHOTO_MARGIN * density
+  private val scale = min(1f, min(lineWidth.toFloat() / bitmap.width, 320 * density / bitmap.height))
+  val photoWidth = max(1, (bitmap.width * scale).roundToInt())
+  private val photoHeight = max(1, (bitmap.height * scale).roundToInt())
+  private val outline = Path().apply {
+    val radius = 8 * density
+    addRoundRect(0f, margin, photoWidth.toFloat(), margin + photoHeight, radius, radius, Path.Direction.CW)
+  }
+
+  init {
+    setBounds(0, 0, lineWidth, photoHeight + (2 * margin).roundToInt())
+  }
+
+  override fun draw(canvas: Canvas) {
+    canvas.save()
+    canvas.clipPath(outline)
+    canvas.drawBitmap(bitmap, null, RectF(0f, margin, photoWidth.toFloat(), margin + photoHeight), paint)
+    canvas.restore()
+  }
+}
+
 class PhotoNotesView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
   override val shouldUseAndroidLayout = true
   val editor: AppCompatEditText = object : AppCompatEditText(context) {
@@ -72,40 +103,51 @@ class PhotoNotesView(context: Context, appContext: AppContext) : ExpoView(contex
       return super.onTextContextMenuItem(id)
     }
 
-    // A note is mostly read, so a quick tap opens a link until editing starts.
+    // A quick tap on a photo opens it, and on a link too until editing starts.
     // Cancelling the press then keeps the text field from taking focus.
     override fun onTouchEvent(event: MotionEvent): Boolean {
       when (event.actionMasked) {
         MotionEvent.ACTION_DOWN -> {
+          tappedPhoto = photoAt(event.x, event.y)
           tapped = if (hasFocus()) null else linkAt(event.x, event.y)
           downX = event.x
           downY = event.y
         }
         MotionEvent.ACTION_MOVE -> {
           val slop = ViewConfiguration.get(context).scaledTouchSlop
-          if (abs(event.x - downX) > slop || abs(event.y - downY) > slop) tapped = null
+          if (abs(event.x - downX) > slop || abs(event.y - downY) > slop) {
+            tapped = null
+            tappedPhoto = null
+          }
         }
         MotionEvent.ACTION_UP -> {
           val link = tapped
+          val photo = tappedPhoto
           tapped = null
-          if (link != null && event.eventTime - event.downTime < ViewConfiguration.getLongPressTimeout()) {
+          tappedPhoto = null
+          if ((link != null || photo != null) && event.eventTime - event.downTime < ViewConfiguration.getLongPressTimeout()) {
             val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
             super.onTouchEvent(cancel)
             cancel.recycle()
-            onOpenLink(link)
+            if (photo != null) onOpenPhoto(mapOf("id" to photo)) else if (link != null) onOpenLink(link)
             return true
           }
         }
-        MotionEvent.ACTION_CANCEL -> tapped = null
+        MotionEvent.ACTION_CANCEL -> {
+          tapped = null
+          tappedPhoto = null
+        }
       }
       return super.onTouchEvent(event)
     }
   }
   private var links = emptySet<Int>()
   private var tapped: Map<String, Any>? = null
+  private var tappedPhoto: String? = null
   private var downX = 0f
   private var downY = 0f
   private val onOpenLink by EventDispatcher()
+  private val onOpenPhoto by EventDispatcher()
   private val onEditorFocus by EventDispatcher()
   private val onEditorHeight by EventDispatcher()
   private val onPhotoError by EventDispatcher()
@@ -314,6 +356,21 @@ class PhotoNotesView(context: Context, appContext: AppContext) : ExpoView(contex
     return mapOf("origin" to origin.index, "word" to text.substring(from, to))
   }
 
+  // The blank space beside a photo is for placing the caret.
+  private fun photoAt(viewX: Float, viewY: Float): String? {
+    val text = editor.text ?: return null
+    val layout = editor.layout ?: return null
+    val x = viewX - editor.totalPaddingLeft + editor.scrollX
+    val y = viewY - editor.totalPaddingTop + editor.scrollY
+    if (x < 0 || y < 0 || y > layout.height) return null
+    val line = layout.getLineForVertical(y.toInt())
+    val photo = text.getSpans(layout.getLineStart(line), layout.getLineEnd(line), Photo::class.java)
+      .firstOrNull { layout.getLineForOffset(text.getSpanStart(it)) == line } ?: return null
+    val at = text.getSpanStart(photo)
+    val drawable = text.getSpans(at, at + 1, ImageSpan::class.java).firstOrNull()?.drawable as? PhotoDrawable
+    return if (drawable != null && x <= drawable.photoWidth) photo.id else null
+  }
+
   private fun breaksWord(char: Char) = char.isWhitespace() || char == '\uFFFC'
 
   private fun reportHeight() {
@@ -330,15 +387,10 @@ class PhotoNotesView(context: Context, appContext: AppContext) : ExpoView(contex
     if (editor.width > 0) {
       for (photo in text.getSpans(0, text.length, Photo::class.java)) {
         val index = text.getSpanStart(photo)
-        val bitmap = photo.bitmap
-        val scale = min(1f, min(editor.width.toFloat() / bitmap.width, 320 * density / bitmap.height))
-        val width = max(1, (bitmap.width * scale).roundToInt())
         val old = text.getSpans(index, index + 1, ImageSpan::class.java).firstOrNull()
-        if (old?.drawable?.bounds?.width() != width) {
+        if (old?.drawable?.bounds?.width() != editor.width) {
           if (old != null) text.removeSpan(old)
-          val drawable = BitmapDrawable(resources, bitmap)
-          drawable.setBounds(0, 0, width, max(1, (bitmap.height * scale).roundToInt()))
-          text.setSpan(ImageSpan(drawable), index, index + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+          text.setSpan(ImageSpan(PhotoDrawable(resources, photo.bitmap, editor.width)), index, index + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
       }
     }
