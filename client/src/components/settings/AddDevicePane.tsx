@@ -7,10 +7,10 @@ import QrScanner, { CAN_SCAN } from '../household/QrScanner';
 import { makeStyles } from '../../theme/styles';
 import { fonts } from '../../theme/typography';
 import { useColors } from '../../theme/ThemeContext';
-import { useTasks } from '../../data/TaskContext';
-import { ApiError, ApproveAs, codeFromPairingLink, createApi, createPairingApi, joinLink, parseJoinLink } from '../../data/api';
+import { ApiError, ApproveAs, codeFromPairingLink, parseJoinLink } from '../../data/api';
 import { Group, Note, PAGE_GAP, Row, Segmented } from './parts';
 import { HouseholdAdmin } from './useHouseholdAdmin';
+import { useInvite } from './useInvite';
 
 export type ApproveFor = ApproveAs['as'];
 
@@ -19,9 +19,6 @@ const APPROVE_OPTIONS: Array<{ value: ApproveFor; label: string }> = [
   { value: 'member', label: 'New person' },
   { value: 'integration', label: 'Integration' },
 ];
-
-/** How often a shown QR checks whether it has been scanned. */
-const INVITE_CHECK_MS = 2000;
 
 function formatClock(iso: string): string {
   const d = new Date(iso);
@@ -50,7 +47,6 @@ interface Props {
 export default function AddDevicePane({ household, initialFor, initialCode }: Props) {
   const styles = useStyles();
   const colors = useColors();
-  const { state } = useTasks();
   const { admin, api, reload } = household;
   const [approveFor, setApproveFor] = useState<ApproveFor>(admin ? initialFor : 'self');
   const [newName, setNewName] = useState('');
@@ -60,13 +56,11 @@ export default function AddDevicePane({ household, initialFor, initialCode }: Pr
   const [approving, setApproving] = useState(false);
   const [inviting, setInviting] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
-  const [invite, setInvite] = useState<{
-    link: string;
-    expiresAt: string;
-    /** The device the approval created, which the scanning phone will sign in as. */
-    deviceId: string;
-    deviceName: string;
-  } | null>(null);
+  const { invite, create, clear } = useInvite({
+    household,
+    onArrived: ({ deviceName }) => setMessage({ ok: true, text: `"${deviceName}" is signed in.` }),
+    onExpired: () => setMessage({ ok: false, text: 'That QR expired before anyone scanned it.' }),
+  });
 
   useEffect(() => {
     if (initialCode) {
@@ -76,41 +70,6 @@ export default function AddDevicePane({ household, initialFor, initialCode }: Pr
     }
   }, [initialCode]);
 
-  /**
-   * Notices the scan. This device cannot poll the pairing (that would claim the
-   * token itself), but the device the approval created is already in the list
-   * and gets a last-seen time on its first request: that is the phone arriving.
-   */
-  useEffect(() => {
-    if (!invite) return;
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout>;
-    const check = async () => {
-      const next = await createApi(state.serverUrl, state.token)
-        .household()
-        .catch(() => null);
-      if (cancelled) return;
-      const arrived = next?.devices.find((d) => d.id === invite.deviceId && d.lastSeenAt);
-      if (next && arrived) {
-        setInvite(null);
-        setMessage({ ok: true, text: `"${invite.deviceName}" is signed in.` });
-        reload();
-        return;
-      }
-      if (Date.parse(invite.expiresAt) < Date.now()) {
-        setInvite(null);
-        setMessage({ ok: false, text: 'That QR expired before anyone scanned it.' });
-        return;
-      }
-      timer = setTimeout(check, INVITE_CHECK_MS);
-    };
-    timer = setTimeout(check, INVITE_CHECK_MS);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [invite, state.serverUrl, state.token, reload]);
-
   const approveAs = (): ApproveAs =>
     approveFor === 'member'
       ? { as: 'member', name: newName.trim() }
@@ -118,11 +77,6 @@ export default function AddDevicePane({ household, initialFor, initialCode }: Pr
         ? { as: 'integration' }
         : { as: 'self' };
 
-  /**
-   * Starts a pairing on the new phone's behalf and approves it on the spot, so
-   * the QR can carry the finished sign-in. This device never polls it: a poll
-   * is what claims the token, and it belongs to whoever scans.
-   */
   const showInvite = async () => {
     const how = approveAs();
     if (how.as === 'member' && !how.name) {
@@ -132,14 +86,7 @@ export default function AddDevicePane({ household, initialFor, initialCode }: Pr
     setInviting(true);
     setMessage(null);
     try {
-      const pairing = await createPairingApi(state.serverUrl).start(how.as === 'member' ? `${how.name}'s phone` : 'Phone');
-      const approved = await api.approvePairing(pairing.code, how);
-      setInvite({
-        link: joinLink(state.serverUrl, pairing),
-        expiresAt: pairing.expiresAt,
-        deviceId: approved.device.id,
-        deviceName: approved.device.name,
-      });
+      await create(how.as === 'member' ? `${how.name}'s phone` : 'Phone', how);
     } catch (err) {
       setMessage({ ok: false, text: err instanceof ApiError ? err.message : 'Could not make a QR.' });
     } finally {
@@ -177,7 +124,7 @@ export default function AddDevicePane({ household, initialFor, initialCode }: Pr
 
   const pickFor = (value: ApproveFor) => {
     setApproveFor(value);
-    setInvite(null);
+    clear();
     setMessage(null);
   };
 
@@ -196,7 +143,7 @@ export default function AddDevicePane({ household, initialFor, initialCode }: Pr
               value={newName}
               onChangeText={(text) => {
                 setNewName(text);
-                setInvite(null);
+                clear();
               }}
               placeholder="Their name"
               placeholderTextColor={colors.textFaint}

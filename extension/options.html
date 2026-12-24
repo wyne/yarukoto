@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Yarukoto</title>
+    <link rel="icon" href="icons/32.png" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="options.js"></script>
+  </head>
+  <body class="page">
+    <main>
+      <img src="icons/128.png" alt="" width="56" height="56" />
+
+      <form id="connect" hidden>
+        <h1>Connect to Yarukoto</h1>
+        <ol>
+          <li>In Yarukoto on this computer, open <b>Settings → Household</b>.</li>
+          <li>Under Devices, click <b>Connect browser extension</b>, then <b>Copy code</b>.</li>
+          <li>Paste it here. Your browser asks to allow your server's address.</li>
+        </ol>
+        <label for="code">Connection code</label>
+        <input id="code" autocomplete="off" spellcheck="false" placeholder="yarukoto://join?…" />
+        <div class="actions"><button type="submit" id="go">Connect</button></div>
+      </form>
+
+      <section id="connected" hidden>
+        <h1>Connected</h1>
+        <p id="who"></p>
+        <p>
+          Click the Yarukoto button in the toolbar, <span id="with-shortcut">press <kbd id="shortcut"></kbd>,</span> or right-click a page, a link or
+          selected text and choose <b>Add to Yarukoto</b>.
+        </p>
+        <div class="actions"><button type="button" id="disconnect" class="quiet">Disconnect</button></div>
+      </section>
+
+      <p id="message" class="error" role="alert"></p>
+    </main>
+  </body>
+</html>

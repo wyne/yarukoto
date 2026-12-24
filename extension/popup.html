@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Add to Yarukoto</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="popup.js"></script>
+  </head>
+  <body class="popup">
+    <form id="add" hidden>
+      <label for="title">Add to Inbox</label>
+      <textarea id="title" rows="1" placeholder="Task title" spellcheck="true"></textarea>
+      <p id="source" class="source"></p>
+      <p id="error" class="error" role="alert" hidden></p>
+      <div class="actions">
+        <button type="button" id="cancel" class="quiet">Cancel</button>
+        <button type="submit" id="save">Add</button>
+      </div>
+    </form>
+
+    <div id="connect" hidden>
+      <p id="connect-text">Connect this browser to your Yarukoto server to start adding tasks.</p>
+      <div class="actions"><button type="button" id="open-options">Connect…</button></div>
+    </div>
+
+    <p id="done" class="done" role="status"></p>
+  </body>
+</html>

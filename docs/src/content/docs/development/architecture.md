@@ -10,6 +10,7 @@ client/             Expo + React Native client for web, iOS, Android, and Mac
 server/             Fastify + better-sqlite3 API server
 packages/domain/    Types and domain logic shared by the client and server
 windows/            Tauri shell around the client's web export
+extension/          Browser extension that adds pages to the Inbox
 docs/               Starlight documentation site
 ```
 

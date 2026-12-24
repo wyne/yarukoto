@@ -47,6 +47,8 @@ To revoke one, tap it and confirm **Sign out** (on a computer, select it and cli
 the **−** under the list). It will need a new code to sign in again. You see your own devices; an
 admin sees everyone's.
 
+The [browser extension](/using/browser-extension/) appears here too, as **Browser extension**.
+
 ## Removing a person
 
 An admin can tap someone under **People** and confirm **Remove** (on a computer, select them and
