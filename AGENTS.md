@@ -2,7 +2,8 @@
 
 `client/` (Expo client for web, iOS, Android, and Mac), `server/` (Fastify + SQLite), and
 `packages/domain/` (the shared domain package both compile against). `windows/` packages the client's
-web export as a Windows app (Tauri), and `docs/` contains the Starlight documentation site.
+web export as a Windows app (Tauri), `extension/` is the browser extension (plain JavaScript, no
+build step), and `docs/` contains the Starlight documentation site.
 Subdirectories may add their own `AGENTS.md`; those apply on top of this file.
 
 ## Writing about the app

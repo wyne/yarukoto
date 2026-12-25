@@ -9,6 +9,7 @@
       "exclude-paths": [
         "server/**",
         "docs/**",
+        "extension/**",
         "deploy/**",
         "docker-compose*.yml",
         ".dockerignore",

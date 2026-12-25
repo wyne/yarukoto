@@ -8,6 +8,7 @@ import { HouseholdDevice, HouseholdMember } from '../../data/types';
 import { Group, ListButtons, Note, PAGE_GAP, Row } from './parts';
 import { HouseholdAdmin, ownerName, seenLabel } from './useHouseholdAdmin';
 import type { ApproveFor } from './AddDevicePane';
+import ConnectExtension from './ConnectExtension';
 
 interface Props {
   household: HouseholdAdmin;
@@ -166,6 +167,7 @@ export function DevicesPane({ household, desktop, onAdd }: Props) {
             removeLabel="Sign out the selected device"
           />
         </Group>
+        <ConnectExtension household={household} />
         {household.error ? <Note tone="error">{household.error}</Note> : null}
       </View>
     );
