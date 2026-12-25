@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.15.0](https://github.com/wyne/yarukoto/compare/v1.14.0...v1.15.0) (2026-12-25)
+
+
+### Features
+
+* add pages to the Inbox from a browser extension ([#351](https://github.com/wyne/yarukoto/issues/351)) ([47d200a](https://github.com/wyne/yarukoto/commit/47d200aafe73d7db22de516b8773556ac1cac820))
+* open note photos full size and give each its own line ([#349](https://github.com/wyne/yarukoto/issues/349)) ([b448251](https://github.com/wyne/yarukoto/commit/b4482516fe0a3db86977671e5aafe73bdda4a870))
+
 ## [1.14.0](https://github.com/wyne/yarukoto/compare/v1.13.0...v1.14.0) (2026-12-23)
 
 
