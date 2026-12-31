@@ -55,6 +55,12 @@ export interface RowRenderInfo {
   groupKey: string | null;
   /** Starts dragging this row, from its long press. Undefined for rows that cannot be dragged that way. */
   drag?: (e: GestureResponderEvent) => void;
+  /**
+   * Android's long press waits here until the list's pan has the touch, so a
+   * menu never opens over a hold that can no longer become a drag. `touching`
+   * is false if the finger lifted on the way, when there is nothing to drag.
+   */
+  whenHeld?: (start: (touching: boolean) => void) => void;
   /** `ROW_*` bits for this row. */
   mark: number;
   /** Drawn as a board card, which has no grip beside it to leave room for. */
@@ -185,6 +191,16 @@ const VirtualTaskList = forwardRef<FlatList<Item>, Props>(function VirtualTaskLi
 
   const [preview, setPreview] = useState<TaskDrag | null>(null);
   const moved = useSharedValue(false);
+  const touching = useSharedValue(false);
+  const pendingHold = useRef<((touching: boolean) => void) | null>(null);
+  const whenHeld = useCallback((start: (touching: boolean) => void) => {
+    pendingHold.current = start;
+  }, []);
+  const startHold = useCallback(() => {
+    const start = pendingHold.current;
+    pendingHold.current = null;
+    start?.(touching.value);
+  }, [touching]);
   const panGesture = useMemo(() => {
     // UIKit owns the entire press on iOS. A second recognizer would steal
     // the touch before the system could show the menu.
@@ -199,6 +215,14 @@ const VirtualTaskList = forwardRef<FlatList<Item>, Props>(function VirtualTaskLi
       pan.onStart(() => {
         'worklet';
         moved.value = false;
+        touching.value = true;
+        scheduleOnRN(startHold);
+      }).onTouchesUp(() => {
+        'worklet';
+        touching.value = false;
+      }).onTouchesCancelled(() => {
+        'worklet';
+        touching.value = false;
       }).onChange(({ translationX, translationY }) => {
         'worklet';
         if (!moved.value && Math.hypot(translationX, translationY) > 10) {
@@ -208,7 +232,7 @@ const VirtualTaskList = forwardRef<FlatList<Item>, Props>(function VirtualTaskLi
       });
     }
     return pan;
-  }, [moved, onDragMove]);
+  }, [moved, touching, startHold, onDragMove]);
 
   const items = useMemo(() => {
     const out: Item[] = [];
@@ -519,6 +543,7 @@ const VirtualTaskList = forwardRef<FlatList<Item>, Props>(function VirtualTaskLi
             renderRow={renderRow}
             renderDivider={renderDivider}
             dragCount={stableDragCount}
+            whenHeld={whenHeld}
             mark={rowMark(item.task.id, item.groupKey)}
             nextMark={item.next ? rowMark(item.next.id, item.groupKey) : 0}
           />
@@ -561,6 +586,10 @@ const VirtualTaskList = forwardRef<FlatList<Item>, Props>(function VirtualTaskLi
       itemLayoutAnimation={animateLayout && !resizing && Platform.OS !== 'web' ? LAYOUT : undefined}
       contentContainerStyle={contentContainerStyle}
       refreshControl={refreshControl}
+      onTouchStart={() => {
+        // A hold whose pan gave up must not be picked up by the next touch.
+        pendingHold.current = null;
+      }}
       onScrollBeginDrag={() => {
         cancelReveal();
         onScrollBeginDrag?.();
@@ -704,6 +733,7 @@ const TaskCell = memo(function TaskCell({
   renderRow,
   renderDivider,
   dragCount,
+  whenHeld,
   mark,
   nextMark,
 }: {
@@ -712,6 +742,7 @@ const TaskCell = memo(function TaskCell({
   renderRow: Props['renderRow'];
   renderDivider: Props['renderDivider'];
   dragCount?: (id: string, groupKey: string) => number;
+  whenHeld: RowRenderInfo['whenHeld'];
   mark: number;
   nextMark: number;
 }) {
@@ -734,6 +765,7 @@ const TaskCell = memo(function TaskCell({
       {renderRow(item.task, {
         groupKey: item.groupKey,
         drag: draggable && !FINE_POINTER ? startDrag : undefined,
+        whenHeld,
         mark,
       })}
       {!item.last && item.next && renderDivider(item.task, item.next, completed, mark, nextMark)}

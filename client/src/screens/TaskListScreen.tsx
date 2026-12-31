@@ -1125,18 +1125,20 @@ const TaskListBody = memo(
   };
 
   const renderVirtualRow = useCallback(
-    (task: Task, { groupKey, drag, mark, board: asCard }: RowRenderInfo) => {
+    (task: Task, { groupKey, drag, whenHeld, mark, board: asCard }: RowRenderInfo) => {
       const selected = (mark & ROW_SELECTED) !== 0;
       const active = (mark & ROW_HIGHLIGHTED) !== 0 && !selected;
       const hold: RowRenderInfo['drag'] = Platform.OS === 'android' && !asCard && !selectionMode
         ? (event) => {
             const { pageX, pageY } = event.nativeEvent;
-            closeOpenSwipeRow();
-            hapticPickup();
-            drag?.(event);
-            setMenuTask(task.id);
-            // Leave the lifted row visible between the finger and menu.
-            setMenuAt({ x: pageX, y: pageY - 22, width: 0, height: 44 });
+            whenHeld?.((touching) => {
+              closeOpenSwipeRow();
+              hapticPickup();
+              if (touching) drag?.(event);
+              setMenuTask(task.id);
+              // Leave the lifted row visible between the finger and menu.
+              setMenuAt({ x: pageX, y: pageY - 22, width: 0, height: 44 });
+            });
           }
         : drag;
       if (groupKey === null) {
@@ -1522,10 +1524,15 @@ const TaskListBody = memo(
         onBack={backToMenu(setTagOpen)}
         initialTags={pickerFor?.tags ?? []}
         onApply={(tags) => {
-          targetIds.forEach((id) => {
-            const t = state.tasks.find((x) => x.id === id);
-            if (t) bulkUpdate([id], { tags: Array.from(new Set([...t.tags, ...tags])) });
-          });
+          // One task's sheet opens with its own tags checked, so unchecking one
+          // removes it. A selection's opens empty and can only add.
+          if (pickerTask) updateTask(pickerTask, { tags });
+          else {
+            targetIds.forEach((id) => {
+              const t = state.tasks.find((x) => x.id === id);
+              if (t) bulkUpdate([id], { tags: Array.from(new Set([...t.tags, ...tags])) });
+            });
+          }
           finishPickers();
         }}
       />
