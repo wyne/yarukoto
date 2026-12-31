@@ -115,6 +115,35 @@ final class TabMenusView: ExpoView, UIContextMenuInteractionDelegate {
     visit(tabs.view)
   }
 
+  // UIKit's default preview lifts a copy of the button above the selected
+  // tab. Anchor the menu to the same bounds without lifting any artwork.
+  private func tabAnchor(_ interaction: UIContextMenuInteraction) -> UITargetedPreview? {
+    guard let button = interaction.view, let window = button.window else { return nil }
+    let frame = button.convert(button.bounds, to: window)
+    let target = UIPreviewTarget(container: window, center: CGPoint(x: frame.midX, y: frame.midY))
+    let parameters = UIPreviewParameters()
+    parameters.backgroundColor = .clear
+    parameters.shadowPath = UIBezierPath()
+    let anchor = UIView(frame: CGRect(origin: .zero, size: frame.size))
+    return UITargetedPreview(view: anchor, parameters: parameters, target: target)
+  }
+
+  func contextMenuInteraction(
+    _ interaction: UIContextMenuInteraction,
+    configuration: UIContextMenuConfiguration,
+    highlightPreviewForItemWithIdentifier identifier: NSCopying
+  ) -> UITargetedPreview? {
+    tabAnchor(interaction)
+  }
+
+  func contextMenuInteraction(
+    _ interaction: UIContextMenuInteraction,
+    configuration: UIContextMenuConfiguration,
+    dismissalPreviewForItemWithIdentifier identifier: NSCopying
+  ) -> UITargetedPreview? {
+    tabAnchor(interaction)
+  }
+
   func contextMenuInteraction(
     _ interaction: UIContextMenuInteraction,
     configurationForMenuAtLocation location: CGPoint
