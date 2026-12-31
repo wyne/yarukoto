@@ -45,7 +45,6 @@ interface Props {
   onChangeText: (value: string) => void;
   onFlush: () => void;
   sheet?: boolean;
-  inputAccessoryViewID?: string;
   allowPhotos: boolean;
   onFocus: () => void;
   onBlur: () => void;
@@ -82,7 +81,7 @@ const RichNotes = forwardRef<RichNotesHandle, Props>(function RichNotes(props, r
 });
 
 const MarkdownNotes = forwardRef<RichNotesHandle, Props & { onFormatted: () => void }>(function MarkdownNotes(
-  { taskId, value, onChangeText, onFlush, sheet, inputAccessoryViewID, onFocus, onBlur, onFormatted },
+  { taskId, value, onChangeText, onFlush, sheet, onFocus, onBlur, onFormatted },
   forwardedRef
 ) {
   const accent = useAccent();
@@ -212,7 +211,6 @@ const MarkdownNotes = forwardRef<RichNotesHandle, Props & { onFormatted: () => v
         }
         multiline
         scrollEnabled={false}
-        inputAccessoryViewID={inputAccessoryViewID}
         onFocus={() => {
           setFocused(true);
           onFocus();

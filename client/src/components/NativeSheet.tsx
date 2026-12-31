@@ -10,6 +10,7 @@ import {
   BottomSheetScrollView,
   BottomSheetView,
 } from '@gorhom/bottom-sheet';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { dismissKeyboard } from '../data/keyboard';
 import { makeStyles } from '../theme/styles';
 import { useColors } from '../theme/ThemeContext';
@@ -59,6 +60,8 @@ interface Props {
   background?: string;
   /** Optional bottom-sheet footer, useful for keyboard-adjacent floating controls. */
   footerComponent?: React.FC<BottomSheetFooterProps>;
+  /** False puts the sheet straight in place as it opens, for one carried over from another layout. */
+  animateOpen?: boolean;
   /** How this sheet should be presented when another modal sheet is already open. */
   stackBehavior?: 'push' | 'switch' | 'replace';
   /** A back button at the leading edge of the title row, for a sheet that pages within itself. */
@@ -97,6 +100,7 @@ export default function NativeSheet({
   contentStyle,
   background,
   footerComponent,
+  animateOpen = true,
   stackBehavior,
   onBack,
   onDone,
@@ -111,6 +115,10 @@ export default function NativeSheet({
   const styles = useStyles();
   const colors = useColors();
   const bottomPadding = useSheetBottomPadding(keyboard);
+  // The sheet's surface spans the window; what is on it stays out of the side
+  // insets. Margins, so they add to whatever padding a sheet asks for.
+  const { left, right } = useSafeAreaInsets();
+  const sides = { marginLeft: left, marginRight: right };
   const ref = useRef<React.ElementRef<typeof BottomSheetModal>>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -147,6 +155,26 @@ export default function NativeSheet({
    * pan-down, where onDismiss has already run by the time `visible` flips.
    */
   const presentedRef = useRef(false);
+
+  /**
+   * Set while this sheet is being taken down by its parent, which also dismisses
+   * it. That is a layout changing shape, such as a phone unfolding, not someone
+   * closing the sheet, so it must not be reported as a close: the same task or
+   * picker may be about to appear in the new layout.
+   *
+   * Dismissed here, at once, rather than left to the library: it animates the
+   * sheet closed, the resize that comes with the new layout interrupts that, and
+   * the sheet is then never removed. It came back underneath the next one when
+   * the phone folded again.
+   */
+  const unmountingRef = useRef(false);
+  useLayoutEffect(() => {
+    unmountingRef.current = false;
+    return () => {
+      unmountingRef.current = true;
+      if (presentedRef.current) ref.current?.dismiss({ duration: 0 });
+    };
+  }, []);
 
   useLayoutEffect(() => {
     if (visible) {
@@ -198,7 +226,7 @@ export default function NativeSheet({
     (props: BottomSheetHandleProps) => (
       <BottomSheetHandle
         {...props}
-        style={styles.scrollHandle}
+        style={[styles.scrollHandle, { marginLeft: left, marginRight: right }]}
         indicatorStyle={grabber ? styles.indicator : styles.indicatorHidden}
       >
         {!!title && (
@@ -217,7 +245,7 @@ export default function NativeSheet({
         )}
       </BottomSheetHandle>
     ),
-    [styles, grabber, title, hasBack, hasCancel, cancelLabel, hasConfirm, confirmLabel, confirmDisabled, hasDone, doneLabel]
+    [styles, left, right, grabber, title, hasBack, hasCancel, cancelLabel, hasConfirm, confirmLabel, confirmDisabled, hasDone, doneLabel]
   );
 
   const bodyStyle = StyleSheet.flatten([
@@ -226,6 +254,7 @@ export default function NativeSheet({
       paddingTop: title ? 0 : 24,
       paddingBottom: bottomPadding,
     },
+    sides,
     // Last, so it can actually drop the padding above. A sheet that draws
     // its own chrome — the task detail with its own header — otherwise
     // gets the untitled sheet's 24pt reapplied under the grabber.
@@ -273,6 +302,7 @@ export default function NativeSheet({
       keyboardBlurBehavior={keyboard ? 'restore' : undefined}
       backdropComponent={renderBackdrop}
       footerComponent={footerComponent}
+      animateOnMount={animateOpen}
       handleComponent={scroll ? renderHandle : grabber ? BottomSheetHandle : null}
       handleIndicatorStyle={styles.indicator}
       style={styles.sheet}
@@ -282,6 +312,7 @@ export default function NativeSheet({
         // Already closed itself, so there is nothing left for the effect to
         // dismiss — clearing this keeps it from re-entering DISMISSING.
         presentedRef.current = false;
+        if (unmountingRef.current) return;
         onCloseRef.current?.();
         onDismissedRef.current?.();
       }}
@@ -297,6 +328,7 @@ export default function NativeSheet({
           contentContainerStyle={StyleSheet.flatten([
             styles.content,
             { paddingBottom: bottomPadding },
+            sides,
             contentStyle,
           ])}
           keyboardShouldPersistTaps="handled"

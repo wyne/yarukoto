@@ -1,13 +1,15 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { makeStyles } from '../theme/styles';
 import { Pressable, StyleSheet, View } from 'react-native';
 import ThemedGlassView from './ThemedGlassView';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useIsFocused } from '@react-navigation/native';
 import { useAccent } from '../theme/ThemeContext';
 import { PANE_MAX_WIDTH, useSidebar } from '../navigation/SidebarContext';
 import { nativeFloatingControlBottom } from '../navigation/nativeTabBarLayout';
 import { LIQUID_GLASS } from '../data/platform';
 import { QuickAddDefaults } from '../data/TaskContext';
+import { InSideGutter, useSideGutter } from './SideGutter';
 import TaskComposerSheet from './TaskComposerSheet';
 import { useLazyMount } from './lazyMount';
 import { IconPlusBig } from '../icons/Icons';
@@ -37,38 +39,49 @@ export default function AddTaskFab({ defaults, contextLabel, hidden, onAdded }: 
   const accent = useAccent();
   const insets = useSafeAreaInsets();
   const { wide } = useSidebar();
+  const gutter = useSideGutter();
+  const focused = useIsFocused();
   const [open, setOpen] = useState(false);
   // Built on the first tap of the button rather than with every screen. See
   // `useLazyMount`.
   const composerMounted = useLazyMount(open);
 
+  const button = useMemo(
+    () => (
+      <Pressable onPress={() => setOpen(true)} accessibilityLabel="New task">
+        {LIQUID_GLASS ? (
+          // Tinted rather than clear: the button is the one thing on the
+          // screen that has to stay findable while the list scrolls under it,
+          // and the accent is what makes it findable.
+          <ThemedGlassView style={styles.fab} tintColor={accent} isInteractive>
+            <IconPlusBig size={24} color="#fff" strokeWidth={2.2} />
+          </ThemedGlassView>
+        ) : (
+          <View style={[styles.fab, styles.fabFlat, { backgroundColor: accent }]}>
+            <IconPlusBig size={24} color="#fff" strokeWidth={2.2} />
+          </View>
+        )}
+      </Pressable>
+    ),
+    [styles, accent]
+  );
+
   return (
     <>
-      {!hidden && (
+      {/* One gutter for every tab, so only the screen in front may use it. */}
+      {!hidden && gutter && focused && <InSideGutter>{button}</InSideGutter>}
+      {!hidden && !gutter && (
         // Capped to the same width the screens cap their content at, so on a wide
         // window the button tracks the right edge of the list rather than drifting
         // out into the dead space beside it.
         <View
           style={[
             styles.anchor,
-            { bottom: wide ? insets.bottom + 20 : nativeFloatingControlBottom(insets.bottom) },
+            { bottom: wide ? insets.bottom + 20 : nativeFloatingControlBottom(insets) },
           ]}
           pointerEvents="box-none"
         >
-          <Pressable onPress={() => setOpen(true)} accessibilityLabel="New task">
-            {LIQUID_GLASS ? (
-              // Tinted rather than clear: the button is the one thing on the
-              // screen that has to stay findable while the list scrolls under it,
-              // and the accent is what makes it findable.
-              <ThemedGlassView style={styles.fab} tintColor={accent} isInteractive>
-                <IconPlusBig size={24} color="#fff" strokeWidth={2.2} />
-              </ThemedGlassView>
-            ) : (
-              <View style={[styles.fab, styles.fabFlat, { backgroundColor: accent }]}>
-                <IconPlusBig size={24} color="#fff" strokeWidth={2.2} />
-              </View>
-            )}
-          </Pressable>
+          {button}
         </View>
       )}
 

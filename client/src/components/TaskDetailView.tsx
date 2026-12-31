@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { InputAccessoryView, Keyboard, KeyboardAvoidingView, Platform, ScrollView, ScrollViewProps, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Keyboard, Platform, ScrollView, ScrollViewProps, StyleSheet, Text, TextInput, View } from 'react-native';
 import Pressable from './HoverPressable';
 import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -52,6 +52,7 @@ import { useTaskTextDraft } from './useTaskTextDraft';
 import { useSheetBottomPadding } from './useSheetInsets';
 import NativeOwnedTextInput from './NativeOwnedTextInput';
 import { dismissKeyboard, isEditorFocused } from '../data/keyboard';
+import FloatingKeyboardDismiss from './FloatingKeyboardDismiss';
 import RichNotes, { RichNotesHandle } from './RichNotes';
 import KeyCommandsView from '../../modules/mac-pointer/src/KeyCommandsView';
 import { focusNextPane, focusPane, usePaneFocus } from '../navigation/focusPanes';
@@ -67,8 +68,6 @@ interface Props {
 }
 
 const PRIORITY_LABELS: Record<Priority, string> = { none: 'None', low: 'Low', medium: 'Medium', high: 'High' };
-
-const KEYBOARD_ACCESSORY_ID = 'task-detail-keyboard-accessory';
 
 export default function TaskDetailView({ taskId, onClose, variant, active = true }: Props) {
   const hoverBg = useHoverBg();
@@ -99,7 +98,11 @@ export default function TaskDetailView({ taskId, onClose, variant, active = true
     endTaskEdit,
   });
   // The sheet supplies its own top chrome and safe-area padding.
-  const topPad = variant === 'pane' ? insets.top + 6 : 6;
+  // A touch screen with no top inset still keeps its first few points for the
+  // system, which takes the taps there, so the header starts below them, level
+  // with the list's.
+  const paneTop = FINE_POINTER ? insets.top : Math.max(insets.top, 8);
+  const topPad = variant === 'pane' ? paneTop + 6 : 6;
   // Both variants run to the bottom edge of the screen, so the scroll's own
   // tail is what has to clear the home indicator and the display's corners.
   const bottomPad = useSheetBottomPadding();
@@ -379,16 +382,6 @@ export default function TaskDetailView({ taskId, onClose, variant, active = true
    * which warns if the two are passed together.
    */
   const keepFocusOnSubmitProps = Platform.OS === 'web' ? ({ blurOnSubmit: false } as const) : null;
-  /**
-   * Pane only, and deliberately just one field's worth.
-   *
-   * RCTInputAccessoryComponentView binds to a single input: on didMoveToWindow it
-   * takes the *first* view in the window whose inputAccessoryViewID matches, keeps
-   * one weak ref to it, and never re-binds. Tagging every input with the same id
-   * therefore wires the accessory to whichever mounts first and leaves the rest
-   * bare — so the sheet uses a bottom-sheet footer instead.
-   */
-  const accessoryProps = Platform.OS === 'ios' && variant === 'pane' ? { inputAccessoryViewID: KEYBOARD_ACCESSORY_ID } : {};
   const registerInputWithSheet = variant === 'sheet' && Platform.OS !== 'ios';
   const showFloatingKeyboardDismiss = variant === 'sheet' && Platform.OS !== 'ios' && (keyboardUp || keyboardInputFocused);
 
@@ -697,7 +690,7 @@ export default function TaskDetailView({ taskId, onClose, variant, active = true
           { paddingBottom: bottomPad },
           Platform.OS !== 'ios' && keyboardUp && styles.scrollKeyboard,
         ]}
-        automaticallyAdjustKeyboardInsets={Platform.OS === 'ios' && variant === 'sheet'}
+        automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
         keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'none'}
         keyboardShouldPersistTaps="handled"
       >
@@ -728,7 +721,6 @@ export default function TaskDetailView({ taskId, onClose, variant, active = true
               onSubmitEditing={submitTitle}
               {...(titleWraps ? ({ submitBehavior: 'submit' } as const) : {})}
               ref={titleRef}
-              {...accessoryProps}
               onFocus={() => {
                 setKeyboardInputFocused(true);
                 fieldFocused('title')();
@@ -773,7 +765,6 @@ export default function TaskDetailView({ taskId, onClose, variant, active = true
             value={textDraft.notes}
             onChangeText={textDraft.setNotes}
             onFlush={textDraft.flush}
-            inputAccessoryViewID={Platform.OS === 'ios' && variant === 'pane' ? KEYBOARD_ACCESSORY_ID : undefined}
             onFocus={() => {
               setKeyboardInputFocused(true);
               fieldFocused('notes')();
@@ -842,7 +833,6 @@ export default function TaskDetailView({ taskId, onClose, variant, active = true
                     commitSubtaskTitle(st.id);
                   }}
                   onSubmitEditing={() => commitSubtaskTitle(st.id)}
-                  {...accessoryProps}
                 />
                 <View style={styles.subtaskActions}>
                   <Pressable
@@ -878,7 +868,6 @@ export default function TaskDetailView({ taskId, onClose, variant, active = true
                   setKeyboardInputFocused(false);
                   fieldBlurred('newSubtask')();
                 }}
-                {...accessoryProps}
                 onSubmitEditing={submitNewSubtask}
                 submitBehavior="submit"
                 {...keepFocusOnSubmitProps}
@@ -904,20 +893,9 @@ export default function TaskDetailView({ taskId, onClose, variant, active = true
           </Pressable>
         </View>
       </Scroll>
-      {Platform.OS === 'ios' && variant === 'pane' && (
-        <InputAccessoryView nativeID={KEYBOARD_ACCESSORY_ID} backgroundColor="transparent">
-          <View pointerEvents="box-none" style={styles.keyboardAccessory}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Dismiss keyboard"
-              style={styles.keyboardDismissButton}
-              onPress={dismissKeyboard}
-              hitSlop={8}
-            >
-              <IconChevronDown size={20} color={colors.textPrimary} strokeWidth={2.2} />
-            </Pressable>
-          </View>
-        </InputAccessoryView>
+      {Platform.OS === 'ios' && !DESKTOP_UI && variant === 'pane' && (
+        // Out in the side inset where there is one, clear of the ends of the notes' lines.
+        <FloatingKeyboardDismiss style={[styles.paneKeyboardDismiss, { right: -insets.right }]} />
       )}
       {showFloatingKeyboardDismiss && (
         <View pointerEvents="box-none" style={styles.sheetKeyboardDismissLayer}>
@@ -970,7 +948,7 @@ export default function TaskDetailView({ taskId, onClose, variant, active = true
 
   if (variant === 'pane') {
     return (
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <View style={{ flex: 1 }}>
         {/* The desktop's Tab and Escape (handlePaneKey), heard ahead of whichever field has them. */}
         {DESKTOP_UI ? (
           <KeyCommandsView
@@ -983,7 +961,7 @@ export default function TaskDetailView({ taskId, onClose, variant, active = true
         ) : (
           content
         )}
-      </KeyboardAvoidingView>
+      </View>
     );
   }
   return content;
@@ -1312,12 +1290,11 @@ const useStyles = makeStyles((c) => ({
     zIndex: 20,
     elevation: 20,
   },
-  keyboardAccessory: {
-    minHeight: 62,
-    alignItems: 'flex-end',
-    justifyContent: 'center',
-    paddingRight: 12,
-    paddingBottom: 10,
+  paneKeyboardDismiss: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
   keyboardDismissButton: {
     width: 46,

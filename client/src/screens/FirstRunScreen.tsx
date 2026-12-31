@@ -189,7 +189,7 @@ export default function FirstRunScreen() {
       style={styles.screen}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <View style={[styles.content, { paddingTop: insets.top + 24 }]}>
+      <View style={[styles.content, { paddingTop: insets.top + 24, marginLeft: insets.left, marginRight: insets.right }]}>
         <View style={{ flex: 1 }} />
         <Image source={scheme === 'dark' ? LOGO_DARK : LOGO} style={styles.logo} accessible={false} />
         <Text style={styles.appName}>{signedOutOf ? 'Signed out' : 'Yarukoto'}</Text>

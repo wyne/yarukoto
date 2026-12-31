@@ -1,11 +1,13 @@
-import { useSidebar } from '../navigation/SidebarContext';
-import { useWindowSelector } from './useWindowSelector';
+import { DESKTOP_UI } from '../data/platform';
+import { useScreenWidthSelector, useSidebar } from '../navigation/SidebarContext';
 
 /**
  * Below this a row has no room to spell out a list name beside a title, and the
  * tags go with it — a phone in portrait is always under it, a tablet never is.
  */
 const CONTEXT_WIDTH = 600;
+/** The same limit beside a pinned touch sidebar, where a list this wide still reads well with both. */
+const PINNED_CONTEXT_WIDTH = 500;
 
 /**
  * How much of a task's context a row has room to show: see TaskRow's
@@ -19,7 +21,9 @@ const CONTEXT_WIDTH = 600;
  */
 export function useRowContext(reserved = 0): true | 'tags' | 'count' {
   const { wide } = useSidebar();
-  const roomy = useWindowSelector((window) => window.width - reserved >= CONTEXT_WIDTH);
-  if (wide) return true;
+  const roomy = useScreenWidthSelector(
+    (width) => width - reserved >= (wide ? PINNED_CONTEXT_WIDTH : CONTEXT_WIDTH)
+  );
+  if (wide) return DESKTOP_UI || roomy || 'count';
   return roomy ? 'tags' : 'count';
 }

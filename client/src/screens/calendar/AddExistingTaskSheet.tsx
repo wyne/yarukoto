@@ -98,7 +98,7 @@ export function AddExistingTaskButton({ onPress }: ButtonProps) {
       pointerEvents="box-none"
       style={[
         styles.buttonAnchor,
-        { bottom: nativeFloatingControlBottom(insets.bottom) },
+        { bottom: nativeFloatingControlBottom(insets) },
         dragging && styles.buttonAnchorDragging,
       ]}
     >
@@ -293,7 +293,7 @@ export default function AddExistingTaskSheet({ visible, onClose }: SheetProps) {
    */
   const renderHandle = useCallback(
     () => (
-      <View style={styles.handle}>
+      <View style={[styles.handle, { marginLeft: insets.left, marginRight: insets.right }]}>
         <View style={styles.indicator} />
         <View style={styles.header}>
           <View style={styles.headerTitle}>
@@ -308,7 +308,7 @@ export default function AddExistingTaskSheet({ visible, onClose }: SheetProps) {
         </View>
       </View>
     ),
-    [styles, titleIconColor, closeIconColor]
+    [styles, insets.left, insets.right, titleIconColor, closeIconColor]
   );
 
   return (
@@ -355,7 +355,7 @@ export default function AddExistingTaskSheet({ visible, onClose }: SheetProps) {
         nothing left to scroll. The sheet's content container has a real height,
         so filling it is all this needs to do.
       */}
-      <View style={styles.content}>
+      <View style={[styles.content, { marginLeft: insets.left, marginRight: insets.right }]}>
         <TextInput
           value={criteria.query}
           onChangeText={(query) => updateCriteria({ ...criteria, query })}

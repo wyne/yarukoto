@@ -45,6 +45,7 @@ export default function CraneGallery({ habits, index, today, celebrate, onClose 
   const width = compact ? window.width : 438;
   const top = compact ? insets.top : 0;
   const bottom = compact ? insets.bottom : 0;
+  const right = compact ? insets.right : 0;
   const height = compact ? window.height : Math.min(790, window.height - 40);
   const [month, setMonth] = useState(today.slice(0, 7));
   const [selection, setSelection] = useState(today);
@@ -155,7 +156,7 @@ export default function CraneGallery({ habits, index, today, celebrate, onClose 
             </>
           ) : (
             <>
-              <View style={[styles.month, { marginTop: top + 12 }]}>
+              <View style={[styles.month, { marginTop: top + 12, marginRight: 12 + right }]}>
                 {button('Previous month', () => setMonth(adjacentMonth(month, -1)),
                   <IconChevronLeft color={ink} size={15} />, month <= earliest.slice(0, 7))}
                 <Text style={styles.monthText}>{MONTH.format(fromISODate(month + '-01'))}</Text>

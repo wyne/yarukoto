@@ -26,7 +26,17 @@ export default function NativeDateTimePickerScreen({ navigation, route }: Props)
   if (!request) return <View style={styles.screen} />;
 
   return (
-    <View style={[styles.screen, { paddingTop: Math.max(8, insets.top), paddingBottom: bottomPadding }]}>
+    <View
+      style={[
+        styles.screen,
+        {
+          paddingTop: Math.max(8, insets.top),
+          paddingBottom: bottomPadding,
+          paddingLeft: 16 + insets.left,
+          paddingRight: 16 + insets.right,
+        },
+      ]}
+    >
       <DateTimePickerPanel
         request={request}
         onCancel={() => {

@@ -773,8 +773,8 @@ const Sidebar = React.memo(function Sidebar({ state, navigation, onNavigate }: P
 
   const sidebarStyle = [
     styles.sidebar,
-    { width: collapsed ? SIDEBAR_COLLAPSED_WIDTH : fullWidth },
-    { paddingTop: insets.top + 14 },
+    { width: (collapsed ? SIDEBAR_COLLAPSED_WIDTH : fullWidth) + insets.left },
+    { paddingTop: insets.top + 14, paddingLeft: insets.left },
   ];
 
   return (
