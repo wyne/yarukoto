@@ -1,7 +1,12 @@
 import React, { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useReducer, useRef, useState } from 'react';
 import { type FlatList, type GestureResponderEvent, type ListRenderItemInfo, Platform, Pressable, type RefreshControlProps, type StyleProp, Text, View, type ViewStyle, type ViewToken } from 'react-native';
 import { Gesture } from 'react-native-gesture-handler';
-import { LinearTransition } from 'react-native-reanimated';
+import { LinearTransition, useSharedValue } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
+import { nativeTaskList } from '../../modules/task-list';
+import { taskMenuActions, type TaskMenuCommand } from './taskMenuActions';
+import { startOfDay } from '../data/dateUtils';
+import { previewTaskDrop, taskDropPosition, type TaskDrag } from './taskDropPosition';
 import ReorderableList, {
   type ReorderableListReorderEvent,
   useIsActive,
@@ -84,6 +89,8 @@ interface Props {
   /** Drawn in place of `emptyText` when there are no active rows. */
   emptyContent?: React.ReactElement | null;
   dragEnabled: boolean;
+  onTaskAction: (task: Task, action: TaskMenuCommand) => void;
+  onDragMove: () => void;
   /** Animate rows into place as the list changes. Off for a change of view. */
   animateLayout: boolean;
   /**
@@ -152,6 +159,8 @@ const VirtualTaskList = forwardRef<FlatList<Item>, Props>(function VirtualTaskLi
     emptyText,
     emptyContent,
     dragEnabled,
+    onTaskAction,
+    onDragMove,
     animateLayout,
     renderRow,
     renderDivider,
@@ -174,19 +183,32 @@ const VirtualTaskList = forwardRef<FlatList<Item>, Props>(function VirtualTaskLi
   const resizing = useWindowResizing();
   const fontScale = useFontScale();
 
-  // The list's own pan otherwise activates after 10pt of movement in any
-  // direction, which takes the touch from a row's swipe (15pt) and the
-  // drawer's swipe. With a touch it now gives up at 5pt, before its own 10pt
-  // activation can fire, and otherwise activates only once held — after
-  // TaskRow's 350 ms long press has lifted the row. The Mac's grip starts a
-  // drag on press, so there it keeps activating at once.
-  const panGesture = useMemo(
-    () =>
-      FINE_POINTER
-        ? Gesture.Pan()
-        : Gesture.Pan().activateAfterLongPress(400).failOffsetX([-5, 5]).failOffsetY([-5, 5]),
-    []
-  );
+  const [preview, setPreview] = useState<TaskDrag | null>(null);
+  const moved = useSharedValue(false);
+  const panGesture = useMemo(() => {
+    // UIKit owns the entire press on iOS. A second recognizer would steal
+    // the touch before the system could show the menu.
+    if (nativeTaskList) return Gesture.Pan().enabled(false);
+    if (FINE_POINTER) return Gesture.Pan();
+    // Yield to scrolling and swiping before the hold. On Android keep the
+    // menu until the finger moves deliberately, even after the pan activates.
+    const pan = Gesture.Pan().activateAfterLongPress(400).failOffsetX([-5, 5]).failOffsetY([-5, 5]);
+    if (Platform.OS === 'android') {
+      // This extends an existing gesture. Explicit worklets keep the library's
+      // layout measurements and gesture callbacks together on the UI thread.
+      pan.onStart(() => {
+        'worklet';
+        moved.value = false;
+      }).onChange(({ translationX, translationY }) => {
+        'worklet';
+        if (!moved.value && Math.hypot(translationX, translationY) > 10) {
+          moved.value = true;
+          scheduleOnRN(onDragMove);
+        }
+      });
+    }
+    return pan;
+  }, [moved, onDragMove]);
 
   const items = useMemo(() => {
     const out: Item[] = [];
@@ -201,8 +223,9 @@ const VirtualTaskList = forwardRef<FlatList<Item>, Props>(function VirtualTaskLi
           out.push({
             kind: 'task',
             // A task can sit in more than one group — two tags — so the group is
-            // part of its key.
-            key: `${group.key}\u0000${task.id}`,
+            // part of its key. JSON keeps both parts intact across UIKit's
+            // string bridge without embedding a NUL in the key.
+            key: JSON.stringify([group.key, task.id]),
             task,
             next: group.tasks[i + 1],
             groupKey: group.key,
@@ -224,7 +247,7 @@ const VirtualTaskList = forwardRef<FlatList<Item>, Props>(function VirtualTaskLi
         completed.forEach((task, i) =>
           out.push({
             kind: 'task',
-            key: `c\u0000${task.id}`,
+            key: JSON.stringify([null, task.id]),
             task,
             next: completed[i + 1],
             groupKey: null,
@@ -460,7 +483,7 @@ const VirtualTaskList = forwardRef<FlatList<Item>, Props>(function VirtualTaskLi
     [hasDragCount]
   );
 
-  const renderItem = ({ item }: ListRenderItemInfo<Item>) => {
+  const renderCell = (item: Item) => {
     switch (item.kind) {
       case 'empty':
         return emptyContent ?? <EmptyCell text={emptyText} />;
@@ -492,7 +515,7 @@ const VirtualTaskList = forwardRef<FlatList<Item>, Props>(function VirtualTaskLi
         return (
           <TaskCell
             item={item}
-            draggable={dragEnabled && item.groupKey !== null}
+            draggable={!nativeTaskList && dragEnabled && item.groupKey !== null}
             renderRow={renderRow}
             renderDivider={renderDivider}
             dragCount={stableDragCount}
@@ -503,19 +526,31 @@ const VirtualTaskList = forwardRef<FlatList<Item>, Props>(function VirtualTaskLi
     }
   };
 
-  return (
+  const data = useMemo(() => previewTaskDrop(items, preview), [items, preview]);
+  const today = startOfDay(new Date()).getTime();
+  const renderItem = ({ item }: ListRenderItemInfo<Item>) => {
+    const cell = renderCell(item);
+    if (!nativeTaskList || item.kind === 'empty') return cell;
+    return (
+      <NativeCell item={item} enabled={dragEnabled} lifted={preview?.source === item.key} today={today}>
+        {cell}
+      </NativeCell>
+    );
+  };
+
+  const list = (
     <ReorderableList
       // Rebuilt when the system text size changes. React Native re-measures the
       // text itself, but rows already laid out keep their old heights and spacing
       // until something rebuilds them, which until now was a relaunch.
       key={fontScale}
       ref={setRefs}
-      data={items}
+      data={data}
       keyExtractor={keyExtractor}
       renderItem={renderItem}
       onReorder={handleReorder}
       panGesture={panGesture}
-      dragEnabled={dragEnabled}
+      dragEnabled={!nativeTaskList && dragEnabled}
       shouldUpdateActiveItem={!!dragCount}
       // Not while the window is being resized: every row changes width on every
       // frame of the drag, and each change would start a layout animation of its own.
@@ -545,6 +580,25 @@ const VirtualTaskList = forwardRef<FlatList<Item>, Props>(function VirtualTaskLi
       initialNumToRender={16}
       windowSize={7}
     />
+  );
+
+  if (!nativeTaskList) return list;
+  return (
+    <nativeTaskList.List
+      style={{ flex: 1 }}
+      onTaskAction={({ nativeEvent: { source, action } }) => {
+        const item = items.find((row) => row.key === source);
+        if (dragEnabled && item?.kind === 'task') onTaskAction(item.task, action);
+      }}
+      onTaskDrag={({ nativeEvent: drag }) => {
+        setPreview(dragEnabled && drag.phase === 'hover' ? drag : null);
+        if (!dragEnabled || drag.phase !== 'drop') return;
+        const position = taskDropPosition(items, drag);
+        if (position && position.from !== position.to) handleReorder(position);
+      }}
+    >
+      {list}
+    </nativeTaskList.List>
   );
 });
 
@@ -613,6 +667,32 @@ const HeaderCell = memo(function HeaderCell({
     </View>
   );
 });
+
+/** Keep the menu definitions stable as the gap moves through mounted rows. */
+function NativeCell({ item, enabled, lifted, today, children }: {
+  item: Exclude<Item, { kind: 'empty' }>;
+  enabled: boolean;
+  lifted: boolean;
+  today: number;
+  children: React.ReactNode;
+}) {
+  const styles = useStyles();
+  const task = item.kind === 'task' ? item.task : null;
+  const actions = useMemo(() => enabled && task ? taskMenuActions(task, new Date(today)) : [], [enabled, task, today]);
+  const completed = item.kind === 'completedHeader' || (item.kind === 'task' && item.groupKey === null);
+  if (!nativeTaskList) return null;
+  return (
+    <nativeTaskList.Cell
+      rowKey={item.key}
+      actions={actions}
+      draggable={enabled && !!task && !completed}
+      completedSection={completed}
+      style={[task && styles.nativeRow, lifted && styles.lifted]}
+    >
+      {children}
+    </nativeTaskList.Cell>
+  );
+}
 
 /**
  * Memoized: the list re-renders on every move of the cursor, and a cell whose
@@ -709,6 +789,10 @@ const useStyles = makeStyles((c) => ({
   headerFirst: {
     paddingTop: 0,
   },
+  // The system rounds the preview at the bounds of the native view. Keep
+  // the page margins outside it so a middle row lifts with rounded ends too.
+  nativeRow: { marginHorizontal: 12 },
+  lifted: { opacity: 0 },
   /**
    * One slice of a card. A group's rows used to share a single bordered, rounded
    * view; each row now draws its own part of that outline, and the first and
@@ -716,7 +800,7 @@ const useStyles = makeStyles((c) => ({
    */
   cell: {
     position: 'relative',
-    marginHorizontal: FINE_POINTER ? 8 : 12,
+    marginHorizontal: nativeTaskList ? 0 : FINE_POINTER ? 8 : 12,
     backgroundColor: c.surface,
     borderLeftWidth: 1,
     borderRightWidth: 1,

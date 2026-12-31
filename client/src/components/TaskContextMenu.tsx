@@ -1,81 +1,50 @@
-import React from 'react';
-import { Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { BackHandler, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import Pressable from './HoverPressable';
 import { priorityColor } from '../theme/colors';
 import { makeStyles } from '../theme/styles';
 import { fonts } from '../theme/typography';
 import { useAccent, useColors } from '../theme/ThemeContext';
 import { hoverable } from '../theme/hover';
-import { Priority, Task } from '../data/types';
-import { addDays, toISODate } from '../data/dateUtils';
+import type { Task } from '../data/types';
+import { DATES, PRIORITIES, type TaskMenuCommand } from './taskMenuActions';
 import Popover, { PopoverAnchor } from './Popover';
 import { IconCheckBig, IconRepeat, IconStack, IconTag, IconTrash } from '../icons/Icons';
 
 interface Props {
   task: Task | null;
-  /** The pointer position the menu opened at. */
+  /** Where the press landed, in window coordinates. */
   at: PopoverAnchor | null;
   onClose: () => void;
-  onPatch: (patch: Partial<Task>) => void;
-  onPickDate: () => void;
-  onMove: () => void;
-  onTags: () => void;
-  onToggleComplete: () => void;
-  /** Present for an open repeating task: skips on to its next date. */
-  onSkip?: () => void;
-  onDelete: () => void;
+  onAction: (task: Task, action: TaskMenuCommand) => void;
 }
 
-/** Same wording as the due-date sheet, so one date means one thing everywhere. */
-const DATES: { label: string; get: (now: Date) => string | undefined }[] = [
-  { label: 'Today', get: (now) => toISODate(now) },
-  { label: 'Tomorrow', get: (now) => toISODate(addDays(now, 1)) },
-  { label: 'Next week', get: (now) => toISODate(addDays(now, 7)) },
-  { label: 'No date', get: () => undefined },
-];
-
-const PRIORITIES: { value: Priority; label: string }[] = [
-  { value: 'high', label: 'High' },
-  { value: 'medium', label: 'Med' },
-  { value: 'low', label: 'Low' },
-  { value: 'none', label: 'None' },
-];
-
 /**
- * Right-click menu for a task: the edits worth making without opening it.
+ * Context menu for a task: the edits worth making without opening it.
  *
  * Date and priority lead, as the two fields changed often enough to be worth a
  * single click, and both show what the task currently holds. Anything needing a
  * choice of its own — a specific date, a list, tags — hands off to the sheet
  * that already owns it rather than reimplementing the picker in miniature.
  */
-export default function TaskContextMenu({
-  task,
-  at,
-  onClose,
-  onPatch,
-  onPickDate,
-  onMove,
-  onTags,
-  onToggleComplete,
-  onSkip,
-  onDelete,
-}: Props) {
+export default function TaskContextMenu({ task, at, onClose, onAction }: Props) {
   const colors = useColors();
   const styles = useStyles();
   const accent = useAccent();
-  if (!task) return null;
+  if (!task || !at) return null;
 
   const now = new Date();
   // Closing on every choice is deliberate: these are one-shot edits, and leaving
   // the menu up over a row that just moved under a sort would be disorienting.
-  const run = (fn: () => void) => () => {
-    fn();
+  const run = (action: TaskMenuCommand) => () => {
+    onAction(task, action);
     onClose();
   };
 
-  return (
-    <Popover visible={!!at} onClose={onClose} anchor={at} align="start" width={292}>
+  const content = (
+    <>
       <Text style={styles.label}>Date</Text>
       <View style={styles.chips}>
         {DATES.map((d) => {
@@ -84,7 +53,7 @@ export default function TaskContextMenu({
           return (
             <Pressable
               key={d.label}
-              onPress={run(() => onPatch({ dueDate: value }))}
+              onPress={run(d.id)}
               style={hoverable(
                 [styles.chip, active && { backgroundColor: accent, borderColor: accent }],
                 active ? null : styles.chipHovered
@@ -94,7 +63,7 @@ export default function TaskContextMenu({
             </Pressable>
           );
         })}
-        <Pressable onPress={run(onPickDate)} style={hoverable(styles.chip, styles.chipHovered)}>
+        <Pressable onPress={run('pickDate')} style={hoverable(styles.chip, styles.chipHovered)}>
           <Text style={styles.chipText}>Pick…</Text>
         </Pressable>
       </View>
@@ -107,7 +76,7 @@ export default function TaskContextMenu({
           return (
             <Pressable
               key={p.value}
-              onPress={run(() => onPatch({ priority: p.value }))}
+              onPress={run(p.value)}
               style={hoverable(
                 [styles.chip, active && { backgroundColor: tint, borderColor: tint }],
                 active ? null : styles.chipHovered
@@ -125,18 +94,63 @@ export default function TaskContextMenu({
       <Row
         icon={<IconCheckBig size={15} color={colors.textSecondary} />}
         label={task.completed ? 'Mark as not done' : 'Mark as done'}
-        onPress={run(onToggleComplete)}
+        onPress={run('complete')}
       />
-      {onSkip && !!task.repeat && !task.completed && (
-        <Row icon={<IconRepeat size={16} color={colors.textSecondary} />} label="Skip this occurrence" onPress={run(onSkip)} />
+      {!!task.repeat && !task.completed && (
+        <Row icon={<IconRepeat size={16} color={colors.textSecondary} />} label="Skip this occurrence" onPress={run('skip')} />
       )}
-      <Row icon={<IconStack size={16} />} label="Move to…" onPress={run(onMove)} />
-      <Row icon={<IconTag size={16} />} label="Tags…" onPress={run(onTags)} />
+      <Row icon={<IconStack size={16} />} label="Move to…" onPress={run('move')} />
+      <Row icon={<IconTag size={16} />} label="Tags…" onPress={run('tags')} />
 
       <View style={styles.divider} />
 
-      <Row icon={<IconTrash size={16} />} label="Delete" destructive onPress={run(onDelete)} />
+      <Row icon={<IconTrash size={16} />} label="Delete" destructive onPress={run('delete')} />
+    </>
+  );
+
+  if (Platform.OS === 'android') {
+    return <HoldMenu anchor={at} onClose={onClose}>{content}</HoldMenu>;
+  }
+  return (
+    <Popover visible onClose={onClose} anchor={at} align="start" width={292}>
+      {content}
     </Popover>
+  );
+}
+
+// An Android Modal opens a new window, cancelling the touch that the list
+// needs to continue the drag. Keep this menu inside the screen instead.
+function HoldMenu({ anchor, onClose, children }: {
+  anchor: PopoverAnchor;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  const { top } = useSafeAreaInsets();
+  const [frame, setFrame] = useState<PopoverAnchor | null>(null);
+  useEffect(() => {
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      onClose();
+      return true;
+    });
+    return () => back.remove();
+  }, [onClose]);
+
+  return (
+    <View
+      style={[StyleSheet.absoluteFill, { top }]}
+      onLayout={(event) => event.currentTarget.measureInWindow((x, y, width, height) => setFrame({ x, y, width, height }))}
+    >
+      {frame && (
+        <Animated.View entering={FadeIn.duration(120)} style={StyleSheet.absoluteFill}>
+          <Popover
+            inline visible align="start" width={324} bounds={frame} onClose={onClose}
+            anchor={{ ...anchor, x: anchor.x - frame.x, y: anchor.y - frame.y }}
+          >
+            <ScrollView style={{ maxHeight: frame.height - 48 }}>{children}</ScrollView>
+          </Popover>
+        </Animated.View>
+      )}
+    </View>
   );
 }
 
@@ -185,6 +199,8 @@ const useStyles = makeStyles((c) => ({
     borderRadius: 7,
     paddingHorizontal: 9,
     paddingVertical: 5,
+    minHeight: Platform.OS === 'android' ? 40 : undefined,
+    justifyContent: 'center',
   },
   chipHovered: {
     backgroundColor: c.hoverBg,
@@ -215,6 +231,7 @@ const useStyles = makeStyles((c) => ({
     borderRadius: 7,
     paddingHorizontal: 6,
     paddingVertical: 8,
+    minHeight: Platform.OS === 'android' ? 48 : undefined,
   },
   rowHovered: {
     backgroundColor: c.hoverBg,
