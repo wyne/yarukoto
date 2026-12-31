@@ -67,6 +67,7 @@ import ArchiveScreen from '../screens/ArchiveScreen';
 import TabMenus, { TabMenusHandle } from './TabMenus';
 import NativeListNavigator, { NativeListStackParamList } from './NativeListNavigator';
 import { IconCalendar, IconClock, IconHabit, IconSearch, IconStack } from '../icons/Icons';
+import { androidMenuTabButton } from './AndroidMenuTabButton';
 import { ANDROID_TAB_BAR_HEIGHT } from './nativeTabBarLayout';
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
@@ -616,6 +617,7 @@ function AndroidTabs() {
         options={{
           title: 'Lists',
           tabBarLabel: 'Lists',
+          tabBarButton: (props) => androidMenuTabButton('ListsTab', props),
           tabBarIcon: ({ color, size }) => <IconStack size={size} color={color} strokeWidth={1.8} />,
         }}
       />
@@ -625,6 +627,7 @@ function AndroidTabs() {
         options={{
           title: 'Agenda',
           tabBarLabel: 'Agenda',
+          tabBarButton: (props) => androidMenuTabButton('TodayTab', props),
           tabBarIcon: ({ color, size }) => <IconClock size={size} color={color} strokeWidth={1.8} />,
         }}
       />
