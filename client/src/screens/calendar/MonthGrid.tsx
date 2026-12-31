@@ -1,13 +1,13 @@
 import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, SharedValue, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { alpha, priorityColor } from '../../theme/colors';
 import { makeStyles } from '../../theme/styles';
 import { fonts } from '../../theme/typography';
 import { useAccent, useColors } from '../../theme/ThemeContext';
-import { addDays, addMonths, buildMonthGrid, isSameDay, pageCalendar, startOfDay, startOfWeek, toISODate } from '../../data/dateUtils';
+import { addDays, addMonths, buildMonthGrid, dayNumber, isSameDay, pageCalendar, startOfWeek, toISODate } from '../../data/dateUtils';
 import { Task } from '../../data/types';
 import Card from '../../components/Card';
 import { dayTargetId } from '../../drag/hitTest';
@@ -68,6 +68,11 @@ interface Props {
   /** Shades the span the day-column views are showing, so the grid doubles as a locator. */
   rangeStart?: Date;
   rangeEnd?: Date;
+  /**
+   * The day the span starts on right now, as a day number with a fraction while the
+   * columns are being swiped. The shading is drawn from this, so it slides with them.
+   */
+  leadDay?: SharedValue<number>;
   /** Open on one week rather than the whole month. Restored between sessions. */
   weekView?: boolean;
   onWeekViewChange?: (weekView: boolean) => void;
@@ -115,6 +120,7 @@ export default function MonthGrid({
   onDropTask,
   rangeStart,
   rangeEnd,
+  leadDay,
   weekView = false,
   onWeekViewChange,
 }: Props) {
@@ -343,6 +349,8 @@ export default function MonthGrid({
                     onDropTask={i === 1 ? onDropTask : undefined}
                     rangeStart={rangeStart}
                     rangeEnd={rangeEnd}
+                    leadDay={leadDay}
+                    pageWidth={pageWidth}
                   />
                 );
                 // Nothing has been measured yet, so there is nowhere to put the
@@ -412,7 +420,14 @@ const CalendarPage = memo(function CalendarPage({
   onDropTask,
   rangeStart,
   rangeEnd,
-}: Omit<Props, 'anchor' | 'weekView' | 'onWeekViewChange'> & { start: Date; weeks: boolean }) {
+  leadDay,
+  pageWidth,
+}: Omit<Props, 'anchor' | 'weekView' | 'onWeekViewChange'> & {
+  start: Date;
+  weeks: boolean;
+  /** Shared rather than a number, so a resize moves the band without a render. */
+  pageWidth: SharedValue<number>;
+}) {
   const colors = useColors();
   const styles = useStyles();
 
@@ -430,13 +445,10 @@ const CalendarPage = memo(function CalendarPage({
   }, [cells]);
 
   // Compared as day numbers so a partial-day time never shifts the band.
-  const rangeFrom = rangeStart ? startOfDay(rangeStart).getTime() : null;
-  const rangeTo = rangeEnd ? startOfDay(rangeEnd).getTime() : null;
-  const rangeFor = (date: Date) => {
-    if (rangeFrom === null || rangeTo === null) return { inRange: false, isFirst: false, isLast: false };
-    const t = startOfDay(date).getTime();
-    return { inRange: t >= rangeFrom && t <= rangeTo, isFirst: t === rangeFrom, isLast: t === rangeTo };
-  };
+  const rangeFrom = rangeStart ? dayNumber(rangeStart) : null;
+  const rangeTo = rangeEnd ? dayNumber(rangeEnd) : null;
+  const inRange = (date: Date) =>
+    rangeFrom !== null && rangeTo !== null && dayNumber(date) >= rangeFrom && dayNumber(date) <= rangeTo;
 
   const dotColorFor = (iso: string): string | null => {
     const dayTasks = byDate.get(iso);
@@ -449,6 +461,14 @@ const CalendarPage = memo(function CalendarPage({
     <View style={styles.grid}>
       {rows.map((row) => (
         <View key={toISODate(row[0].date)} style={styles.gridRow}>
+          {leadDay && rangeFrom !== null && rangeTo !== null && (
+            <RangeBand
+              rowDay={dayNumber(row[0].date)}
+              dayCount={rangeTo - rangeFrom + 1}
+              leadDay={leadDay}
+              pageWidth={pageWidth}
+            />
+          )}
           {row.map(({ date, inMonth }) => (
             <DayCell
               key={toISODate(date)}
@@ -460,7 +480,7 @@ const CalendarPage = memo(function CalendarPage({
               onSelectDate={onSelectDate}
               onChangeAnchor={onChangeAnchor}
               onDropTask={onDropTask}
-              {...rangeFor(date)}
+              inRange={inRange(date)}
             />
           ))}
         </View>
@@ -468,6 +488,40 @@ const CalendarPage = memo(function CalendarPage({
     </View>
   );
 });
+
+/**
+ * The shaded span as one week's row shows it. Every row draws the whole span and
+ * clips it, so one reaching across a weekend leaves one row as it enters the next,
+ * with its rounded ends only where it really starts and stops.
+ */
+function RangeBand({
+  rowDay,
+  dayCount,
+  leadDay,
+  pageWidth,
+}: {
+  /** The day number of the row's Sunday. */
+  rowDay: number;
+  dayCount: number;
+  leadDay: SharedValue<number>;
+  pageWidth: SharedValue<number>;
+}) {
+  const styles = useStyles();
+  const accent = useAccent();
+  const sliding = useAnimatedStyle(() => {
+    const offset = leadDay.value - rowDay;
+    const shown = pageWidth.value > 0 && offset > -dayCount && offset < 7;
+    // Rows it is nowhere near get an unchanging style, and so no updates.
+    return { opacity: shown ? 1 : 0, transform: [{ translateX: shown ? (offset * pageWidth.value) / 7 : 0 }] };
+  }, [rowDay, dayCount]);
+  return (
+    <Animated.View
+      testID="range-band"
+      pointerEvents="none"
+      style={[styles.band, { width: `${(dayCount / 7) * 100}%`, backgroundColor: alpha(accent, 0.16) }, sliding]}
+    />
+  );
+}
 
 interface CellProps {
   date: Date;
@@ -478,9 +532,8 @@ interface CellProps {
   onSelectDate: (d: Date) => void;
   onChangeAnchor: (d: Date) => void;
   onDropTask?: (taskIds: string[], iso: string) => void;
+  /** Already shaded by the band, so the selection adds nothing. */
   inRange: boolean;
-  isFirst: boolean;
-  isLast: boolean;
 }
 
 function DayCell({
@@ -493,8 +546,6 @@ function DayCell({
   onChangeAnchor,
   onDropTask,
   inRange,
-  isFirst,
-  isLast,
 }: CellProps) {
   const colors = useColors();
   const styles = useStyles();
@@ -512,13 +563,7 @@ function DayCell({
 
   return (
     <View
-      style={[
-        styles.cell,
-        // Banded on the outer cell, not the day badge, so consecutive days join up.
-        inRange && { backgroundColor: selectedBg },
-        inRange && isFirst && styles.cellRangeStart,
-        inRange && isLast && styles.cellRangeEnd,
-      ]}
+      style={styles.cell}
       // Only measured and registered when the grid is droppable.
       ref={onDropTask ? ref : undefined}
       onLayout={onDropTask ? onLayout : undefined}
@@ -606,19 +651,19 @@ const useStyles = makeStyles((c) => ({
   },
   gridRow: {
     flexDirection: 'row',
+    overflow: 'hidden',
   },
   cell: {
     flex: 1,
     alignItems: 'center',
     paddingVertical: 2,
   },
-  cellRangeStart: {
-    borderTopLeftRadius: 8,
-    borderBottomLeftRadius: 8,
-  },
-  cellRangeEnd: {
-    borderTopRightRadius: 8,
-    borderBottomRightRadius: 8,
+  band: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    borderRadius: 8,
   },
   cellInner: {
     width: 30,

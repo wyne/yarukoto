@@ -43,11 +43,28 @@ test('Plan columns follow a swipe and settle on whole days across a month bounda
   const friday = await left('FRI');
   const column = friday - thursday;
 
+  /** The calendar's shading, counted in days from the left of its row. */
+  const bandDay = () =>
+    page.getByTestId('range-band').evaluateAll((bands) => {
+      for (const band of bands) {
+        const row = band.parentElement!.getBoundingClientRect();
+        const showing = getComputedStyle(band).opacity === '1' && row.x >= 0 && row.x < innerWidth;
+        if (showing) return ((band.getBoundingClientRect().x - row.x) / row.width) * 7;
+      }
+      return null;
+    });
+  await expect.poll(bandDay).toBeCloseTo(4, 1);
+
   // Under the finger, before it lifts.
   await drag(310, -110);
   await expect.poll(() => left('FRI')).toBeLessThan(friday - 50);
   await expect(day('SUN')).toBeInViewport();
+  // The shading is part way too, by as much as the columns are.
+  const moved = (friday - (await left('FRI'))) / column;
+  expect(moved).toBeGreaterThan(0.3);
+  expect(await bandDay()).toBeCloseTo(4 + moved, 1);
   await release();
+  await expect.poll(bandDay).toBeCloseTo(5, 1);
   await expectDays(['FRI', 'SAT', 'SUN'], ['THU', 'MON']);
   await expect.poll(() => left('FRI')).toBeCloseTo(thursday, 0);
 

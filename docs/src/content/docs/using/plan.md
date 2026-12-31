@@ -36,7 +36,8 @@ Below the grid, the selected day and the days after it, in one of these views:
 
 The view button switches between them. To look over the next few days without planning, Agenda can
 show them too: see [A daily workflow](/using/workflow/). While a column view is showing, the days it
-covers are shaded on the month grid, so you can see where you are.
+covers are shaded on the month grid, so you can see where you are. The shading slides along as you
+swipe the columns.
 
 On a phone or tablet, swipe left across the columns to move forward one day or right to move
 back one day. The selected day moves with the columns. For example, swiping left on Monday

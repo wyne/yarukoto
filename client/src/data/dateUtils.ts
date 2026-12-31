@@ -43,6 +43,11 @@ export function fromISODate(iso: string): Date {
   return new Date(y, m - 1, d);
 }
 
+/** A day as a whole number, one more than the day before it whatever the clocks do. */
+export function dayNumber(d: Date): number {
+  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000;
+}
+
 export function isSameDay(a: Date, b: Date): boolean {
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 }

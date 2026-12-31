@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { LayoutChangeEvent, PanResponder, Pressable, ScrollView, Text, View } from 'react-native';
 import MenuView, { type MenuAction, type NativeActionEvent } from '../components/NativeMenu';
+import { useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { makeStyles } from '../theme/styles';
 import { fonts } from '../theme/typography';
@@ -12,7 +13,7 @@ import { useDetailActions, useOverlayDetailWhileFocused } from '../navigation/De
 import { useTasks } from '../data/TaskContext';
 import { PlanMode, PlanSort, loadPlanPrefs, savePlanPrefs } from '../data/storage';
 import { tasksByDate } from '../data/selectors';
-import { addDays, dayRangeLabel, isSameDay, monthDayLabel, pageCalendar, startOfWeek, toISODate } from '../data/dateUtils';
+import { addDays, dayNumber, dayRangeLabel, isSameDay, monthDayLabel, pageCalendar, startOfWeek, toISODate } from '../data/dateUtils';
 import { Task } from '../data/types';
 import AgendaDayGroup from './calendar/AgendaDayGroup';
 import AddExistingTaskSheet, { AddExistingTaskButton } from './calendar/AddExistingTaskSheet';
@@ -200,6 +201,8 @@ export default function CalendarScreen() {
   const effectiveMode: Mode = wide ? mode : mode === 'week' ? 'day' : mode;
 
   const [rangeStart, setRangeStart] = useState(() => (effectiveMode === 'multi' ? today : startOfWeek(today)));
+  /** Where the columns are right now, mid-swipe included, which the band on the calendar follows. */
+  const leadDay = useSharedValue(dayNumber(rangeStart));
   // Measured, not derived from the window: the plan pane and the task pane both
   // take from the same width.
   const [headerRoom, setHeaderRoom] = useState(false);
@@ -507,6 +510,7 @@ export default function CalendarScreen() {
                 onDropTask={scheduleTasks}
                 rangeStart={rangeStart}
                 rangeEnd={rangeEnd}
+                leadDay={leadDay}
                 weekView={weekView}
                 onWeekViewChange={(next) => updatePrefs({ weekView: next })}
               />
@@ -515,6 +519,7 @@ export default function CalendarScreen() {
             <WeekGrid
               startDate={rangeStart}
               onShiftDays={shiftColumns}
+              leadDay={leadDay}
               dayCount={effectiveMode === 'multi' ? rangeDays : 7}
               selectedDate={selectedDate}
               today={today}
