@@ -977,7 +977,7 @@ const TaskListBody = memo(
   // — doesn't shift the rows underneath the finger that started it. A narrow Mac
   // window has the floating tab bar but types into the pinned field, so there
   // it clears the bar alone.
-  const bottomChrome = nativeTabBarClearance(insets.bottom) + (DESKTOP_UI ? 0 : NATIVE_FAB_CLEARANCE);
+  const bottomChrome = nativeTabBarClearance(insets) + (DESKTOP_UI ? 0 : NATIVE_FAB_CLEARANCE);
   const quickAddLabel =
     filter?.type === 'folder' ? folderLists[0]?.name : filter ? filter.label : mode === 'today' ? 'Today' : undefined;
 

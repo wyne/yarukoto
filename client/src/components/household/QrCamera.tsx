@@ -69,7 +69,7 @@ export default function QrCamera({ visible, onClose, title, onScan }: QrScannerP
           </View>
         )}
 
-        <View style={[styles.top, { paddingTop: insets.top + 12 }]}>
+        <View style={[styles.top, { paddingTop: insets.top + 12, paddingLeft: 20 + insets.left, paddingRight: 20 + insets.right }]}>
           <Text style={styles.title}>{title}</Text>
           <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button">
             <Text style={styles.cancel}>Cancel</Text>

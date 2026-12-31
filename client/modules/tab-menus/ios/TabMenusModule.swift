@@ -9,6 +9,9 @@ public final class TabMenusModule: Module {
       Prop("menus") { (view: TabMenusView, menus: [[TabChoice]]) in
         view.menus = menus
       }
+      AsyncFunction("syncSelection") { (view: TabMenusView) in
+        view.syncSelection()
+      }
     }
   }
 }
@@ -59,6 +62,16 @@ final class TabMenusView: ExpoView, UIContextMenuInteractionDelegate {
       if let tabs = controller(in: child) { return tabs }
     }
     return nil
+  }
+
+  // The first tab tapped after the window changes size, as when a phone folds,
+  // can come to the front without the navigator hearing of it. Setting the
+  // selection to what it already is has the navigator compare the two and
+  // report the difference. When they agree, nothing happens.
+  func syncSelection() {
+    guard window != nil, let parent = superview, let tabs = controller(in: parent) else { return }
+    let index = tabs.selectedIndex
+    if index != NSNotFound { tabs.selectedIndex = index }
   }
 
   private func attach(retries: Int = 4) {

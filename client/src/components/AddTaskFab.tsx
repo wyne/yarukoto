@@ -51,7 +51,7 @@ export default function AddTaskFab({ defaults, contextLabel, hidden, onAdded }: 
         <View
           style={[
             styles.anchor,
-            { bottom: wide ? insets.bottom + 20 : nativeFloatingControlBottom(insets.bottom) },
+            { bottom: wide ? insets.bottom + 20 : nativeFloatingControlBottom(insets) },
           ]}
           pointerEvents="box-none"
         >

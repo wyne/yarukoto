@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Ref, RefAttributes } from 'react';
 import { requireNativeView } from 'expo';
 import { NativeSyntheticEvent, Platform, ViewProps } from 'react-native';
 import type { NativeBottomTabBarProps } from '@react-navigation/bottom-tabs/unstable';
@@ -7,14 +7,20 @@ import { TODAY_DAYS_LABEL, setTodayDays, useTodayDays } from '../data/todayDays'
 import { tabNavigation } from './destinations';
 
 type Choice = { id: string; title: string; selected: boolean };
-interface Props extends ViewProps {
+/** `syncSelection` has the navigator report the tab on screen if it missed the change. */
+export type TabMenusHandle = { syncSelection: () => Promise<void> };
+interface Props extends ViewProps, RefAttributes<TabMenusHandle> {
   menus: Choice[][];
   onSelect: (event: NativeSyntheticEvent<{ id: string }>) => void;
 }
 
 const NativeTabMenus = Platform.OS === 'ios' ? requireNativeView<Props>('TabMenus') : null;
 
-export default function TabMenus({ state, navigation }: Pick<NativeBottomTabBarProps, 'state' | 'navigation'>) {
+export default function TabMenus({
+  state,
+  navigation,
+  ref,
+}: Pick<NativeBottomTabBarProps, 'state' | 'navigation'> & { ref?: Ref<TabMenusHandle> }) {
   const days = useTodayDays();
   if (!NativeTabMenus) return null;
 
@@ -37,6 +43,7 @@ export default function TabMenus({ state, navigation }: Pick<NativeBottomTabBarP
 
   return (
     <NativeTabMenus
+      ref={ref}
       pointerEvents="none"
       style={{ position: 'absolute' }}
       menus={menus}

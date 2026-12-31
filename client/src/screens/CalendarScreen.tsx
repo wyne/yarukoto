@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { makeStyles } from '../theme/styles';
 import { fonts } from '../theme/typography';
 import { useAccent, useColors } from '../theme/ThemeContext';
-import { useSidebar } from '../navigation/SidebarContext';
+import { TOUCH_PLAN_MIN_WIDTH, useScreenWidthSelector, useSidebar } from '../navigation/SidebarContext';
 import { useClaimDrawerSwipe } from '../navigation/drawerSwipe';
 import { NATIVE_FAB_CLEARANCE, nativeTabBarClearance } from '../navigation/nativeTabBarLayout';
 import { useDetailActions, useOverlayDetailWhileFocused } from '../navigation/DetailContext';
@@ -116,6 +116,9 @@ export default function CalendarScreen() {
   const planFits = useWindowSelector(
     (window) => window.width >= PLAN_PANE_MIN_WIDTH + PANE_RESIZER_WIDTH + CALENDAR_MIN_WIDTH
   );
+  // A touch layout has no divider to drag, so the pane gives way to the calendar
+  // whenever the two don't both fit, as when a task is open beside them.
+  const touchPlanFits = useScreenWidthSelector((width) => width >= TOUCH_PLAN_MIN_WIDTH);
   // A wide desktop window can put the pane away too, for looking at the calendar
   // rather than filling it; that choice is kept, where a narrow window's is not.
   const canTogglePlan = DESKTOP_UI && planFits;
@@ -188,7 +191,7 @@ export default function CalendarScreen() {
     setPrefs(next);
     savePlanPrefs(next);
   };
-  const showPlan = wide ? !DESKTOP_UI || planPane : canTogglePlan && planOpen;
+  const showPlan = wide ? (DESKTOP_UI ? planPane : touchPlanFits) : canTogglePlan && planOpen;
   const togglePlan = () => (wide ? updatePrefs({ planPane: !planPane }) : setPlanOpen((open) => !open));
 
   // A phone-width window can't fit the week columns, so narrow offers Daily and
@@ -292,7 +295,7 @@ export default function CalendarScreen() {
   // bar doesn't float, and the desktop pins the QuickAddBar in place of the
   // button. They are separate because a narrow Mac window has the one without
   // the other.
-  const tabBarInset = !wide && FLOATING_TAB_BAR ? nativeTabBarClearance(insets.bottom) : 0;
+  const tabBarInset = !wide && FLOATING_TAB_BAR ? nativeTabBarClearance(insets) : 0;
   const fabClearance = !wide && !DESKTOP_UI ? NATIVE_FAB_CLEARANCE : 0;
   const viewLabel = effectiveMode === 'day' ? 'Daily' : effectiveMode === 'week' ? 'Week' : `${rangeDays} days`;
   const sortLabel = sort === 'priority' ? 'Priority' : 'Custom';

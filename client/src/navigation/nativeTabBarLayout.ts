@@ -1,17 +1,28 @@
 import { Platform } from 'react-native';
+import type { EdgeInsets } from 'react-native-safe-area-context';
 
 export const ANDROID_TAB_BAR_HEIGHT = 64;
 export const IOS_NATIVE_TAB_BAR_HEIGHT = 72;
 export const ANDROID_FLOATING_CONTROL_GAP = 12;
 
+type Insets = Pick<EdgeInsets, 'left' | 'right' | 'bottom'>;
+
+/**
+ * Whether iOS stands the tab bar in a strip down the side of the screen, as it
+ * does on a folded iPhone Duo. The strip arrives as a side inset, which the
+ * screens already stay out of, so nothing along the bottom has a bar to clear.
+ */
+const tabBarAtSide = (insets: Insets) => Platform.OS === 'ios' && (insets.left > 0 || insets.right > 0);
+
 /** Bottom edge for controls that sit above the system tab bar, such as the task FAB. */
-export function nativeTabBarClearance(safeAreaBottom: number): number {
-  return safeAreaBottom + (Platform.OS === 'android' ? ANDROID_TAB_BAR_HEIGHT : IOS_NATIVE_TAB_BAR_HEIGHT);
+export function nativeTabBarClearance(insets: Insets): number {
+  if (tabBarAtSide(insets)) return insets.bottom;
+  return insets.bottom + (Platform.OS === 'android' ? ANDROID_TAB_BAR_HEIGHT : IOS_NATIVE_TAB_BAR_HEIGHT);
 }
 
 /** Bottom offset for floating controls inside the current screen's visible frame. */
-export function nativeFloatingControlBottom(safeAreaBottom: number): number {
-  return Platform.OS === 'android' ? ANDROID_FLOATING_CONTROL_GAP : nativeTabBarClearance(safeAreaBottom);
+export function nativeFloatingControlBottom(insets: Insets): number {
+  return Platform.OS === 'android' ? ANDROID_FLOATING_CONTROL_GAP : nativeTabBarClearance(insets);
 }
 
 /** Leaves the final task fully scrollable above the translucent system bar. */

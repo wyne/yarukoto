@@ -11,9 +11,17 @@ jest.mock('@gorhom/bottom-sheet', () => {
     BottomSheetBackdrop: () => null,
     BottomSheetHandle: ({ children }: { children?: import('react').ReactNode }) =>
       React.createElement(View, null, children),
-    BottomSheetModal: React.forwardRef<unknown, { children?: import('react').ReactNode }>(
-      ({ children }, _ref) => React.createElement(View, { testID: 'bottom-sheet-modal' }, children)
-    ),
+    // Dismisses as it unmounts, as the real one does.
+    BottomSheetModal: React.forwardRef<
+      unknown,
+      { children?: import('react').ReactNode; onDismiss?: () => void }
+    >(({ children, onDismiss }, ref) => {
+      const latest = React.useRef(onDismiss);
+      latest.current = onDismiss;
+      React.useImperativeHandle(ref, () => ({ present: () => undefined, dismiss: () => latest.current?.() }));
+      React.useEffect(() => () => latest.current?.(), []);
+      return React.createElement(View, { testID: 'bottom-sheet-modal', onDismiss } as object, children);
+    }),
     BottomSheetScrollView: ({ children }: { children?: import('react').ReactNode }) =>
       React.createElement(View, null, children),
     BottomSheetView: ({ children }: { children?: import('react').ReactNode }) =>
@@ -21,6 +29,9 @@ jest.mock('@gorhom/bottom-sheet', () => {
   };
 });
 
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 84, bottom: 34, left: 0 }),
+}));
 jest.mock('../src/components/SheetHeader', () => () => null);
 jest.mock('../src/components/useSheetInsets', () => ({
   useSheetBottomPadding: () => 0,
@@ -57,5 +68,41 @@ describe('NativeSheet body layout', () => {
     const sheet = renderSheet();
 
     expect(sheet.root.findAllByProps({ testID: 'bottom-sheet-view' }).length).toBeGreaterThan(0);
+  });
+
+  it('keeps its body out of the side insets', () => {
+    const sheet = renderSheet(['92%']);
+
+    expect(
+      sheet.root.findAll((node) => StyleSheet.flatten(node.props.style)?.marginRight === 84).length
+    ).toBeGreaterThan(0);
+  });
+});
+
+describe('NativeSheet closing', () => {
+  function renderOpen(onClose: () => void) {
+    let renderer: ReactTestRenderer;
+    act(() => {
+      renderer = create(
+        <NativeSheet visible onClose={onClose} snapPoints={['92%']}>
+          <Text>Body</Text>
+        </NativeSheet>
+      );
+    });
+    return renderer!;
+  }
+
+  it('reports a dismissal', () => {
+    const onClose = jest.fn();
+    const sheet = renderOpen(onClose);
+    act(() => sheet.root.findAllByProps({ testID: 'bottom-sheet-modal' })[0].props.onDismiss());
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays quiet when the layout takes it down', () => {
+    const onClose = jest.fn();
+    const sheet = renderOpen(onClose);
+    act(() => sheet.unmount());
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

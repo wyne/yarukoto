@@ -99,7 +99,11 @@ export default function TaskDetailView({ taskId, onClose, variant, active = true
     endTaskEdit,
   });
   // The sheet supplies its own top chrome and safe-area padding.
-  const topPad = variant === 'pane' ? insets.top + 6 : 6;
+  // A touch screen with no top inset still keeps its first few points for the
+  // system, which takes the taps there, so the header starts below them, level
+  // with the list's.
+  const paneTop = FINE_POINTER ? insets.top : Math.max(insets.top, 8);
+  const topPad = variant === 'pane' ? paneTop + 6 : 6;
   // Both variants run to the bottom edge of the screen, so the scroll's own
   // tail is what has to clear the home indicator and the display's corners.
   const bottomPad = useSheetBottomPadding();

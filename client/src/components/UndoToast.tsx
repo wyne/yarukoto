@@ -55,7 +55,8 @@ export default function UndoToast() {
     <View
       style={[
         styles.wrap,
-        { bottom: wide || !FLOATING_TAB_BAR ? insets.bottom + 20 : nativeTabBarClearance(insets.bottom) },
+        { left: insets.left, right: insets.right },
+        { bottom: wide || !FLOATING_TAB_BAR ? insets.bottom + 20 : nativeTabBarClearance(insets) },
       ]}
       pointerEvents="box-none"
     >

@@ -1,6 +1,6 @@
 import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { LayoutChangeEvent, PanResponder, Platform, Pressable, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -19,6 +19,7 @@ import {
   DRAWER_OPEN_EASING,
   DRAWER_OPEN_MS,
   DESKTOP_LIST_MIN_WIDTH,
+  DETAIL_COLUMN_WIDTH,
   SIDEBAR_RESIZABLE,
   SidebarProvider,
   useSidebar,
@@ -62,7 +63,7 @@ import HabitsScreen from '../screens/HabitsScreen';
 import BrowseScreen from '../screens/BrowseScreen';
 import TrashScreen from '../screens/TrashScreen';
 import ArchiveScreen from '../screens/ArchiveScreen';
-import TabMenus from './TabMenus';
+import TabMenus, { TabMenusHandle } from './TabMenus';
 import NativeListNavigator, { NativeListStackParamList } from './NativeListNavigator';
 import { IconCalendar, IconClock, IconHabit, IconSearch, IconStack } from '../icons/Icons';
 import { ANDROID_TAB_BAR_HEIGHT } from './nativeTabBarLayout';
@@ -142,13 +143,14 @@ const SLIDE_OVER_FULL_BELOW = 560;
 
 export default function MainTabs() {
   return (
-    <SidebarProvider>
-      <DetailProvider>
+    <DetailProvider>
+      {/* Inside, because a task column is part of what the sidebar has to make room for. */}
+      <SidebarProvider>
         <SelectionProvider>
           <Layout />
         </SelectionProvider>
-      </DetailProvider>
-    </SidebarProvider>
+      </SidebarProvider>
+    </DetailProvider>
   );
 }
 
@@ -307,14 +309,23 @@ function Layout() {
     }
   }, []);
 
+  const insets = useSafeAreaInsets();
+  // Each side inset belongs to whichever pane is at that edge of the window.
+  const listInsets = useMemo(
+    () => ({ ...insets, left: wide ? 0 : insets.left, right: showPane ? 0 : insets.right }),
+    [insets, wide, showPane]
+  );
+
   return (
     <View style={styles.row} onLayout={handleRowLayout}>
       <DrawerSwipeArea>
         <View style={styles.flex}>
-          <Tabs />
-          <UndoToast />
-          {/* No column to give them, so the actions float over the list instead. */}
-          {bulk && (!wide || cramped) && <BulkActions variant="bar" />}
+          <SafeAreaInsetsContext.Provider value={listInsets}>
+            <Tabs />
+            <UndoToast />
+            {/* No column to give them, so the actions float over the list instead. */}
+            {bulk && (!wide || cramped) && <BulkActions variant="bar" />}
+          </SafeAreaInsetsContext.Provider>
         </View>
       </DrawerSwipeArea>
       {showPane && (
@@ -333,6 +344,8 @@ function Layout() {
             style={[
               styles.detailColumn,
               !DESKTOP_UI && styles.detailColumnBorder,
+              // Wider by the inset rather than squeezed by it.
+              !DESKTOP_UI && { width: DETAIL_COLUMN_WIDTH + insets.right, paddingRight: insets.right },
               // Clamped here as well as on resize: the sidebar widening takes from
               // the same row without the row's own width changing.
               DESKTOP_UI && { width: clampDetailColumnWidth(detailColumnWidth) },
@@ -567,6 +580,7 @@ function AndroidTabs() {
     <AndroidTab.Navigator
       initialRouteName="ListsTab"
       backBehavior="firstRoute"
+      screenLayout={insetTabLayout}
       tabBar={(props) => {
         if (wide) return <Sidebar {...props} />;
         return (
@@ -647,6 +661,7 @@ function NativeTabs() {
   const { selectedIds } = useSelectedIds();
   const accent = useAccent();
   const Tabs = NativeTab;
+  const menus = useRef<TabMenusHandle>(null);
 
   if (!Tabs) return null;
 
@@ -655,11 +670,18 @@ function NativeTabs() {
       initialRouteName="ListsTab"
       backBehavior="firstRoute"
       layout={({ children, state, navigation }) => (
-        <NativeTabsLayout state={state} navigation={navigation}>
+        <NativeTabsLayout state={state} navigation={navigation} menus={menus}>
           {children}
         </NativeTabsLayout>
       )}
-      screenLayout={MAC ? macTabLayout : undefined}
+      screenLayout={MAC ? macTabLayout : insetTabLayout}
+      screenListeners={({ route, navigation }) => ({
+        // A tab on screen that the app doesn't think is selected: see TabMenus.
+        transitionEnd: ({ data }: { data: { closing: boolean } }) => {
+          const { routes, index } = navigation.getState();
+          if (!data.closing && routes[index].key !== route.key) void menus.current?.syncSelection();
+        },
+      })}
       screenOptions={{
         headerShown: false,
         // Mac only: a tab is built the first time it's chosen. See `macTabLayout`.
@@ -734,6 +756,22 @@ function NativeTabs() {
 }
 
 /**
+ * Keeps every tab clear of the system's side insets, in the one place all of
+ * them pass through.
+ *
+ * The two sides are not alike: an iPhone Duo keeps its clock, camera and, when
+ * folded, the tab bar in a strip down the right edge. The padding goes inside
+ * the navigator so the bar itself stays in that strip.
+ */
+const insetTabLayout = ({ children }: { children: React.ReactElement }) => <InsetTab>{children}</InsetTab>;
+
+function InsetTab({ children }: { children: React.ReactNode }) {
+  const styles = useStyles();
+  const { left, right } = useSafeAreaInsets();
+  return <View style={[styles.insetTab, { paddingLeft: left, paddingRight: right }]}>{children}</View>;
+}
+
+/**
  * Mac only: a tab that isn't in front is `display: 'none'`.
  *
  * UIKit's tab controller keeps every tab mounted, and React lays every one of
@@ -759,7 +797,11 @@ function NativeTabsLayout({
   children,
   state,
   navigation,
-}: Pick<NativeBottomTabBarProps, 'state' | 'navigation'> & { children: React.ReactNode }) {
+  menus,
+}: Pick<NativeBottomTabBarProps, 'state' | 'navigation'> & {
+  children: React.ReactNode;
+  menus: React.Ref<TabMenusHandle>;
+}) {
   const styles = useStyles();
   const { wide, railOnly } = useSidebar();
   // A second, hidden copy of the whole sidebar: built or torn down once a resize is over, not during it.
@@ -769,13 +811,11 @@ function NativeTabsLayout({
     <View style={styles.nativeNavRow}>
       {wide && <Sidebar state={state} navigation={navigation} />}
       <View style={styles.flex}>{children}</View>
-      {!wide && !MAC && <TabMenus state={state} navigation={navigation} />}
+      {!wide && !MAC && <TabMenus ref={menus} state={state} navigation={navigation} />}
       {drawer && <SidebarDrawer state={state} navigation={navigation} />}
     </View>
   );
 }
-
-export const DETAIL_COLUMN_WIDTH = 380;
 
 const useStyles = makeStyles((c) => ({
   row: {
@@ -785,6 +825,10 @@ const useStyles = makeStyles((c) => ({
   flex: {
     flex: 1,
     minWidth: 0,
+  },
+  insetTab: {
+    flex: 1,
+    backgroundColor: c.screenBg,
   },
   nativeNavRow: {
     flex: 1,

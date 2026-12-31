@@ -2,8 +2,10 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { Platform } from 'react-native';
 import { Easing, useSharedValue, withTiming } from 'react-native-reanimated';
 import type { SharedValue } from 'react-native-reanimated';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { useWindowSelector } from '../components/useWindowSelector';
-import { FINE_POINTER } from '../data/platform';
+import { DESKTOP_UI, FINE_POINTER } from '../data/platform';
+import { useDetail, useDetailPlacement } from './DetailContext';
 import { loadSidebarRail, loadSidebarWidth, saveSidebarRail, saveSidebarWidth } from '../data/storage';
 
 /** Narrower on the desktop, where the rows are denser and a window has less to give. */
@@ -45,6 +47,12 @@ export const DESKTOP_LIST_MIN_WIDTH = 440;
  */
 export const WIDE_BREAKPOINT = FINE_POINTER ? SIDEBAR_WIDTH + DESKTOP_LIST_MIN_WIDTH : 900;
 
+/** The task column's width where it can't be resized, and what it starts at where it can. */
+export const DETAIL_COLUMN_WIDTH = 380;
+/** The narrowest list a touch layout keeps between the full sidebar and a task column. */
+export const TOUCH_LIST_MIN_WIDTH = 360;
+/** What Plan needs on a touch layout to show its task pane beside a readable calendar. */
+export const TOUCH_PLAN_MIN_WIDTH = 600;
 
 /**
  * The drawer's motion, up here because two places drive it.
@@ -93,7 +101,8 @@ interface SidebarValue {
   wide: boolean;
   /**
    * Pinned, but only as a rail: a desktop window narrower than
-   * `WIDE_BREAKPOINT`. Expanding it opens the full sidebar as the drawer, over
+   * `WIDE_BREAKPOINT`, or a touch layout whose list or calendar would be
+   * squeezed by the full sidebar. Expanding it opens the full sidebar as the drawer, over
    * the content, since there is no room to push the content aside for it.
    */
   railOnly: boolean;
@@ -186,6 +195,13 @@ export const roomForSidebar = (windowWidth: number) =>
     ? Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_WIDTH, windowWidth - DESKTOP_LIST_MIN_WIDTH))
     : SIDEBAR_WIDTH;
 
+/**
+ * What a screen loses from the window besides the sidebar: the system's side
+ * insets, and the task column on a touch layout, where its width is fixed. Off
+ * the desktop only, whose column is measured and clamped by the layout instead.
+ */
+const ReservedWidthContext = createContext(0);
+
 const clampWidth = (width: number) => Math.min(Math.max(width, SIDEBAR_MIN_WIDTH), SIDEBAR_MAX_WIDTH);
 
 export function SidebarProvider({ children }: { children: React.ReactNode }) {
@@ -197,7 +213,18 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
     window.width >= WIDE_BREAKPOINT ? 'full' : FINE_POINTER ? 'rail' : 'narrow'
   );
   const wide = layout !== 'narrow';
-  const railOnly = layout === 'rail';
+  const insets = useContext(SafeAreaInsetsContext);
+  const sideInsets = insets ? insets.left + insets.right : 0;
+  const placement = useDetailPlacement();
+  const taskBeside = useDetail().openTaskId !== null && placement !== 'none';
+  const reserved = sideInsets + (wide && !DESKTOP_UI && taskBeside ? DETAIL_COLUMN_WIDTH : 0);
+  const listMin = placement === 'over' ? TOUCH_PLAN_MIN_WIDTH : TOUCH_LIST_MIN_WIDTH;
+  // Without a pointer the task column can't be narrowed or slid over the list,
+  // so the sidebar is what gives way.
+  const squeezed = useWindowSelector(
+    (window) => !DESKTOP_UI && window.width - reserved - SIDEBAR_WIDTH < listMin
+  );
+  const railOnly = layout === 'rail' || (wide && squeezed);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(loadSidebarRail);
   const [chosenWidth, setChosenWidth] = useState(() => {
@@ -213,8 +240,8 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
 
   // The drawer is a narrow-layout affordance; room for the full sidebar pins it instead.
   useEffect(() => {
-    if (layout === 'full') setDrawerOpen(false);
-  }, [layout]);
+    if (wide && !railOnly) setDrawerOpen(false);
+  }, [wide, railOnly]);
 
   /**
    * Both of these move the panel before telling React anything.
@@ -328,7 +355,9 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
       <DrawerStateContext.Provider value={drawerState}>
         {/* A rail-only window shows the rail whatever the preference, which is kept for when it widens. */}
         <CollapsedContext.Provider value={collapsed || railOnly}>
-          <SidebarWidthContext.Provider value={widthValue}>{children}</SidebarWidthContext.Provider>
+          <SidebarWidthContext.Provider value={widthValue}>
+            <ReservedWidthContext.Provider value={reserved}>{children}</ReservedWidthContext.Provider>
+          </SidebarWidthContext.Provider>
         </CollapsedContext.Provider>
       </DrawerStateContext.Provider>
     </SidebarContext.Provider>
@@ -354,7 +383,8 @@ export function useSidebarCollapsed(): boolean {
 }
 
 /**
- * Something derived from the width a screen has beside the pinned sidebar.
+ * Something derived from the width a screen has beside the pinned sidebar, clear
+ * of the side insets and of a touch layout's task column.
  *
  * Worked out from the window rather than read back from `onLayout`, which
  * answers only after the frame it measured is already on screen. The sidebar
@@ -368,8 +398,9 @@ export function useScreenWidthSelector<T>(select: (width: number) => T): T {
   const { wide } = useSidebar();
   const collapsed = useSidebarCollapsed();
   const { width } = useSidebarWidth();
+  const reserved = useContext(ReservedWidthContext);
   const sidebar = !wide ? 0 : collapsed ? SIDEBAR_COLLAPSED_WIDTH : width;
-  return useWindowSelector((window) => select(window.width - sidebar));
+  return useWindowSelector((window) => select(window.width - sidebar - reserved));
 }
 
 /** The pinned sidebar's width, and the means to drag it. See `SidebarWidthValue`. */

@@ -129,10 +129,10 @@ function Viewer({ photo, visible, onClose }: { photo: ViewedPhoto; visible: bool
               />
             </Animated.View>
           </GestureDetector>
-          <View style={[styles.bar, { top: insets.top, justifyContent: 'flex-end' }]} pointerEvents="box-none">
+          <View style={[styles.bar, { top: insets.top, left: insets.left, right: insets.right, justifyContent: 'flex-end' }]} pointerEvents="box-none">
             <Button label="Close" onPress={onClose} />
           </View>
-          <View style={[styles.bar, { bottom: insets.bottom }]} pointerEvents="box-none">
+          <View style={[styles.bar, { bottom: insets.bottom, left: insets.left, right: insets.right }]} pointerEvents="box-none">
             <Text style={styles.details} numberOfLines={1} accessibilityLiveRegion="polite">
               {failed ? 'Couldn’t save the photo. Try again.' : details ? describePhoto(details) : 'JPEG'}
             </Text>
