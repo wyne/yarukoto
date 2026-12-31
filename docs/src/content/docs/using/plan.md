@@ -37,7 +37,8 @@ covers are shaded on the month grid, so you can see where you are.
 
 On a phone or tablet, swipe left across the columns to move forward one day or right to move
 back one day. The selected day moves with the columns. For example, swiping left on Monday
-through Wednesday shows Tuesday through Thursday.
+through Wednesday shows Tuesday through Thursday. The columns follow your finger, so drag further or
+swipe harder to cross several days at once.
 
 The sort button chooses between **Custom**, where you arrange each day's tasks yourself, and
 **Priority**, highest first. **Completed** shows finished tasks too; they're hidden by default.
