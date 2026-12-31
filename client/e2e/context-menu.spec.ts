@@ -70,3 +70,31 @@ test('the task context menu stays inside the window wherever it opens', async ({
     await expect(page.getByText('Delete', { exact: true })).toHaveCount(0);
   }
 });
+
+test('unchecking a tag from the context menu removes it from the task', async ({ page }) => {
+  const stamp = Date.now();
+  const title = `Untag ${stamp}`;
+  await connect(page);
+  const quickAdd = page.getByPlaceholder(/Add a task/);
+  await quickAdd.fill(`${title} #drop${stamp} #keep${stamp}`);
+  await quickAdd.press('Enter');
+  await expect(page.getByText(title, { exact: true }).first()).toBeVisible();
+
+  // At this width the new task opens over the list.
+  await page.getByLabel('Close task', { exact: true }).click({ position: { x: 5, y: 5 } });
+
+  const openTags = async () => {
+    await page.getByText(title, { exact: true }).first().click({ button: 'right' });
+    await page.getByText('Tags…', { exact: true }).click();
+    await expect(page.getByLabel('Save tags', { exact: true })).toBeVisible();
+  };
+  await openTags();
+  await page.getByText(`#drop${stamp}`, { exact: true }).last().click();
+  await page.getByLabel('Save tags', { exact: true }).click();
+  await expect(page.getByLabel('Save tags', { exact: true })).toBeHidden();
+
+  // No task carries the tag any more, so the sheet no longer lists it.
+  await openTags();
+  await expect(page.getByText(`#keep${stamp}`, { exact: true }).last()).toBeVisible();
+  await expect(page.getByText(`#drop${stamp}`, { exact: true })).toHaveCount(0);
+});
