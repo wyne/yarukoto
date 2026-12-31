@@ -12,6 +12,7 @@ import {
   isBeforeDay,
   isOverdue,
   isSameDay,
+  pageCalendar,
   lastSyncedLabel,
   monthShort,
   startOfDay,
@@ -62,6 +63,21 @@ describe('date utilities', () => {
     expect(isBeforeDay(new Date(2026, 8, 29, 23), date)).toBe(true);
     expect(weekdayShort(date)).toBe('Wed');
     expect(monthShort(date)).toBe('Sep');
+  });
+
+  test('paging the calendar lands on the selected day, then today, then the first day', () => {
+    const today = new Date(2026, 11, 30, 9);
+    const selected = new Date(2026, 11, 17);
+    const page = (anchor: Date, delta: number, unit: 'week' | 'month', preferred = [selected, today]) =>
+      toISODate(pageCalendar(anchor, delta, unit, preferred));
+
+    expect(page(today, 1, 'month')).toBe('2027-01-01');
+    expect(page(new Date(2027, 0, 1), -1, 'month')).toBe('2026-12-17');
+    expect(page(new Date(2027, 0, 1), -1, 'month', [new Date(2026, 9, 5), today])).toBe('2026-12-30');
+    expect(page(new Date(2026, 11, 20), 1, 'week')).toBe('2026-12-30');
+    expect(page(new Date(2026, 11, 30), -1, 'week')).toBe('2026-12-20');
+    // The week of Dec 27 runs into January, which is the month it should open into here.
+    expect(page(new Date(2027, 0, 3), -1, 'week', [new Date(2027, 0, 1)])).toBe('2027-01-01');
   });
 
   test('formats times, full due dates, and ranges', () => {

@@ -21,6 +21,23 @@ export function addWeeks(d: Date, n: number): Date {
   return addDays(d, n * 7);
 }
 
+/**
+ * Where paging the calendar by `delta` weeks or months lands. The page arrived at
+ * is all that shows, but the date is also the week a month collapses onto and the
+ * month a week opens into, so it is the first of `preferred` found on that page,
+ * and the page's first day only when none is.
+ */
+export function pageCalendar(anchor: Date, delta: number, unit: 'week' | 'month', preferred: Date[]): Date {
+  if (unit === 'month') {
+    const start = addMonths(anchor, delta);
+    return (
+      preferred.find((d) => d.getFullYear() === start.getFullYear() && d.getMonth() === start.getMonth()) ?? start
+    );
+  }
+  const start = addWeeks(startOfWeek(anchor), delta);
+  return preferred.find((d) => isSameDay(startOfWeek(d), start)) ?? start;
+}
+
 export function fromISODate(iso: string): Date {
   const [y, m, d] = iso.split('-').map(Number);
   return new Date(y, m - 1, d);
