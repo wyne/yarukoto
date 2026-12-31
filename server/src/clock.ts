@@ -24,6 +24,20 @@ export function wallClockNow(timeZone: string, now: Date = new Date()): Date {
   return new Date(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'));
 }
 
+/**
+ * Reads timestamps as calendar days in `timeZone`. Returns a function because
+ * building the formatter is the slow part, and a caller bucketing history by day
+ * has thousands of timestamps to read.
+ */
+export function isoDayIn(timeZone: string): (at: Date) => string {
+  const format = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
+  return (at) => {
+    const parts = format.formatToParts(at);
+    const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value;
+    return `${get('year')}-${get('month')}-${get('day')}`;
+  };
+}
+
 export function isValidTimeZone(timeZone: string): boolean {
   try {
     new Intl.DateTimeFormat('en-US', { timeZone });

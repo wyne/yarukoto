@@ -5,6 +5,10 @@
   "main": "dist/types.js",
   "types": "dist/types.d.ts",
   "exports": {
+    "./activity": {
+      "types": "./dist/activity.d.ts",
+      "default": "./dist/activity.js"
+    },
     "./dates": {
       "types": "./dist/dates.d.ts",
       "default": "./dist/dates.js"

@@ -19,6 +19,9 @@ test('activity picks up an edit from another device and filters by action', asyn
   await expect(page.getByText('Created task').first()).toBeVisible();
   await expect(page.getByText('Edited notes')).toHaveCount(0);
 
+  const graph = page.getByTestId('activity-graph');
+  await expect(graph).toHaveAccessibleName(/Last 30 days: .*\d+ created/);
+
   // Another device edits the notes while this screen stays open; the next
   // sync tick should bring the edit in without a reload or pull-to-refresh.
   const edited = await request.patch(`/api/v1/tasks/${task.id}`, { headers: auth, data: { notes: 'from elsewhere' } });
@@ -29,9 +32,13 @@ test('activity picks up an edit from another device and filters by action', asyn
   await page.getByRole('button', { name: 'Deleted' }).click();
   await expect(page.getByText('Edited notes')).toHaveCount(0);
   await expect(page.getByText('Created task')).toHaveCount(0);
+  await expect(graph).not.toHaveAccessibleName(/created|edited/);
   await page.getByRole('button', { name: 'Edited' }).click();
   await expect(page.getByText('Edited notes')).toBeVisible();
   await page.getByRole('button', { name: 'All' }).click();
   await expect(page.getByText('Created task').first()).toBeVisible();
+  const box = (await graph.boundingBox())!;
+  await page.mouse.move(box.x + box.width - 2, box.y + box.height / 2);
+  await expect(graph).toHaveAccessibleName(/Today: .*created/);
   await page.screenshot({ path: 'test-results/activity-filters.png' });
 });
