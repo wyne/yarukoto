@@ -62,6 +62,7 @@ import HabitsScreen from '../screens/HabitsScreen';
 import BrowseScreen from '../screens/BrowseScreen';
 import TrashScreen from '../screens/TrashScreen';
 import ArchiveScreen from '../screens/ArchiveScreen';
+import TabMenus from './TabMenus';
 import NativeListNavigator, { NativeListStackParamList } from './NativeListNavigator';
 import { IconCalendar, IconClock, IconHabit, IconSearch, IconStack } from '../icons/Icons';
 import { ANDROID_TAB_BAR_HEIGHT } from './nativeTabBarLayout';
@@ -768,6 +769,7 @@ function NativeTabsLayout({
     <View style={styles.nativeNavRow}>
       {wide && <Sidebar state={state} navigation={navigation} />}
       <View style={styles.flex}>{children}</View>
+      {!wide && !MAC && <TabMenus state={state} navigation={navigation} />}
       {drawer && <SidebarDrawer state={state} navigation={navigation} />}
     </View>
   );
