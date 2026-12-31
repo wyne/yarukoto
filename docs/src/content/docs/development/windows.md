@@ -90,6 +90,27 @@ the local network is usually plain HTTP too, and an HTTPS page couldn't reach it
 content problem that limits [the web demo](/development/web-demo/)). The server already accepts
 cross-origin requests from any origin.
 
+## In-place updates
+
+Generate a dedicated key pair once with `npx tauri signer generate -w ~/.tauri/yarukoto.key`.
+Keep a secure backup outside the repository. In GitHub Actions, set the repository variable
+`TAURI_SIGNING_PUBLIC_KEY` to the contents of the `.pub` file and the secret
+`TAURI_SIGNING_PRIVATE_KEY` to the private key file contents. Put the password in the secret
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if you set one. Keep the same keys for future releases.
+These signatures authenticate downloads to Yarukoto. Windows SmartScreen still checks Authenticode
+separately.
+
+The desktop release workflow uses `windows/release-config.cjs` to embed the public key and enable
+Tauri update signatures. It publishes `windows.json` with version-specific URLs and signatures for
+both x64 installers. Tauri selects the installed format and verifies the signed version and file
+before starting the installer. A missing signature stops publication. With neither key configured,
+or on a standalone Windows workflow run, the app offers the manual release page instead.
+
+To test an upgrade, install a release built with the keys, then publish a higher version with the
+same keys. Check **Settings → General → Check for updates**, cancel once, then accept. Confirm the
+new version opens with the same account and tasks. Repeat for both installer formats on separate
+installations.
+
 ## Not done yet
 
 - **Reminders.** Notifications are off in every web build, so the Windows app has none either.
@@ -97,5 +118,3 @@ cross-origin requests from any origin.
 - **A menu bar.** Windows apps often go without one, and every command is in the command menu
   (Ctrl+K). If it's wanted, it would be built from `client/src/navigation/commands.ts` the way the
   Mac's is.
-- **Signing and automatic updates.** The installer is unsigned and the app doesn't replace itself.
-  Settings and the command menu can check the latest complete GitHub release and open its installer.

@@ -1,3 +1,4 @@
+import { invoke } from '@tauri-apps/api/core';
 import { useSyncExternalStore } from 'react';
 import Constants from 'expo-constants';
 import MacUpdater from '../../modules/mac-updater/src/MacUpdater';
@@ -148,27 +149,67 @@ async function offerUpdate(manifest: UpdateManifest): Promise<void> {
 
 let interactiveCheck: Promise<void> | null = null;
 
-/**
- * Whether this copy can install an update itself. A Mac release build carries
- * Sparkle, which checks on its own schedule as well as when asked, and installs
- * in place. Every other desktop build is updated from the release page.
- */
+/** Builds without update signing keys still offer the release page. */
 export function updatesInPlace(): boolean {
+  if (WINDOWS_APP) return typeof window !== 'undefined' && window.__YARUKOTO_UPDATER__ === true;
   return MAC && (MacUpdater?.isAvailable() ?? false);
 }
 
-/**
- * The version a scheduled check found and this copy hasn't installed, or null.
- * Only the Mac's in-place updater finds one on its own; it shows it here,
- * as an Update button in the sidebar and a card in Settings, rather than
- * opening a window over whatever the person is doing.
- */
+let windowsVersion: string | null = null;
+let windowsCheck: Promise<string | null> | null = null;
+const listeners = new Set<() => void>();
+let timer: ReturnType<typeof setInterval> | undefined;
+
+function checkWindows(): Promise<string | null> {
+  if (!windowsCheck) {
+    windowsCheck = invoke<string | null>('windows_update')
+      .then((version) => {
+        windowsVersion = version;
+        listeners.forEach((listener) => listener());
+        return version;
+      })
+      .finally(() => {
+        windowsCheck = null;
+      });
+  }
+  return windowsCheck;
+}
+
+async function offerWindowsUpdate(): Promise<void> {
+  const version = await checkWindows();
+  if (!version) {
+    notify('Yarukoto is up to date', 'You have the latest version.');
+    return;
+  }
+  const message = `Download and install Yarukoto ${version}? Yarukoto will close and restart.`;
+  if (!(await confirmAsync('Update available', message, 'Install update'))) return;
+  try {
+    await invoke('windows_update', { installVersion: version });
+  } catch {
+    notify('Couldn’t install the update', 'Check for updates again to retry.');
+  }
+}
+
 export function pendingUpdateVersion(): string | null {
-  return updatesInPlace() ? (MacUpdater?.getPendingVersion() ?? null) : null;
+  if (!updatesInPlace()) return null;
+  return WINDOWS_APP ? windowsVersion : MacUpdater!.getPendingVersion() ?? null;
 }
 
 function subscribePendingUpdate(onChange: () => void): () => void {
   if (!updatesInPlace()) return () => {};
+  if (WINDOWS_APP) {
+    listeners.add(onChange);
+    if (listeners.size === 1) {
+      // Background failures are silent. An interactive check reports errors.
+      const refresh = () => void checkWindows().catch(() => {});
+      refresh();
+      timer = setInterval(refresh, 24 * 60 * 60 * 1000);
+    }
+    return () => {
+      listeners.delete(onChange);
+      if (!listeners.size) clearInterval(timer);
+    };
+  }
   const subscription = MacUpdater!.addListener('onPendingUpdate', onChange);
   return () => subscription.remove();
 }
@@ -190,6 +231,10 @@ export function checkForAppUpdatesInteractively(): Promise<void> {
       return;
     }
     try {
+      if (platform === 'windows' && updatesInPlace()) {
+        await offerWindowsUpdate();
+        return;
+      }
       const result = await checkForAppUpdate(platform);
       if (result.status === 'available') await offerUpdate(result.manifest);
       else notify('Yarukoto is up to date', `You have the latest version, ${result.currentVersion}.`);

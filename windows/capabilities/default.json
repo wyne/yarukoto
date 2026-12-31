@@ -1,12 +1,13 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The app is a web page that talks to its own server over fetch. Its only calls into the shell are the notification area icon's (tray.rs): its settings, Today's tasks for its menu, the taskbar badge, and the menu's choices coming back as events.",
+  "description": "The app is a web page that talks to its own server over fetch. The main window controls the tray, receives menu events and requests signed updates.",
   "windows": ["main"],
   "permissions": [
     "core:event:allow-listen",
     "core:event:allow-unlisten",
     "allow-tray-settings",
+    "allow-windows-update",
     "allow-set-show-in-tray",
     "allow-set-open-at-login",
     "allow-set-tray-tasks",

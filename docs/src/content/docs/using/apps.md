@@ -27,10 +27,13 @@ The Mac app also checks once a day on its own. When it finds a release, an **Upd
 appears beside the settings gear, and at the top of Settings. Choosing it shows what's new, and
 **Install Update** downloads the release, replaces the app and relaunches it.
 
-On Windows, when a release is available, Yarukoto opens its release page in your browser. Choose
-the same installer format (`.exe` or `.msi`) that you originally installed. The Windows installer
-is not signed yet, so choose **More info → Run anyway** if SmartScreen appears. Installing the
-matching package replaces the old version without touching your tasks or sign-in.
+On Windows, builds with in-place updates check at startup and daily while the app is running.
+Choose **Update** beside the settings gear or in Settings and confirm to download the update.
+Yarukoto verifies it, closes, runs the matching installer and restarts.
+
+If Windows opens the release page instead, run the same installer format (`.exe` or `.msi`) you
+originally installed. Older copies need this manual step to get the built-in updater. Your tasks
+and sign-in stay in place.
 
 On a computer, everything can be done from the keyboard: see [Keyboard shortcuts](/using/keyboard/).
 
