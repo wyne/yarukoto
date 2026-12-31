@@ -12,7 +12,7 @@ import { useDetailActions, useOverlayDetailWhileFocused } from '../navigation/De
 import { useTasks } from '../data/TaskContext';
 import { PlanMode, PlanSort, loadPlanPrefs, savePlanPrefs } from '../data/storage';
 import { tasksByDate } from '../data/selectors';
-import { addDays, addMonths, addWeeks, dayRangeLabel, isSameDay, monthDayLabel, startOfWeek, toISODate } from '../data/dateUtils';
+import { addDays, dayRangeLabel, isSameDay, monthDayLabel, pageCalendar, startOfWeek, toISODate } from '../data/dateUtils';
 import { Task } from '../data/types';
 import AgendaDayGroup from './calendar/AgendaDayGroup';
 import AddExistingTaskSheet, { AddExistingTaskButton } from './calendar/AddExistingTaskSheet';
@@ -256,7 +256,7 @@ export default function CalendarScreen() {
   // below: scrolling the calendar ahead is how a day out of their reach becomes a
   // drop target for a task that is on screen right now.
   const step = (n: number) => {
-    setAnchor((a) => (weekView ? addWeeks(startOfWeek(a), n) : addMonths(a, n)));
+    setAnchor((a) => pageCalendar(a, n, weekView ? 'week' : 'month', [selectedDate, today]));
   };
 
   // In the day-column views the month grid is a navigator: picking a day jumps the

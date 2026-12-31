@@ -7,13 +7,13 @@ import { alpha, priorityColor } from '../../theme/colors';
 import { makeStyles } from '../../theme/styles';
 import { fonts } from '../../theme/typography';
 import { useAccent, useColors } from '../../theme/ThemeContext';
-import { addDays, addMonths, buildMonthGrid, isSameDay, startOfDay, startOfWeek, toISODate } from '../../data/dateUtils';
+import { addDays, addMonths, buildMonthGrid, isSameDay, pageCalendar, startOfDay, startOfWeek, toISODate } from '../../data/dateUtils';
 import { Task } from '../../data/types';
 import Card from '../../components/Card';
 import { dayTargetId } from '../../drag/hitTest';
 import { taskIdsFromDrag } from '../../drag/DragContext';
 import { useDropTarget } from '../../drag/useDropTarget';
-import { DESKTOP_UI } from '../../data/platform';
+import { FINE_POINTER } from '../../data/platform';
 import { IconChevronDown } from '../../icons/Icons';
 
 const WEEKDAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -37,6 +37,8 @@ const SWIPE_FLING = 350;
 const SWIPE_COMMIT = 0.25;
 const COLLAPSE_ACTIVATE_Y = 12;
 const COLLAPSE_FLING = 400;
+/** A click on the handle this soon after a drag is the end of that drag, not a tap. */
+const CLICK_AFTER_DRAG_MS = 100;
 const PAGE_MS = 220;
 const PAGE_EASING = Easing.out(Easing.cubic);
 
@@ -73,8 +75,9 @@ interface Props {
 
 /**
  * The month, swipeable sideways to change month and draggable upwards to shrink
- * to the week the selected day is in — which hands the height back to whatever
- * the screen puts below the calendar.
+ * to the anchor's week — which hands the height back to whatever the screen puts
+ * below the calendar. The handle along the bottom says so, and a tap on it does
+ * the same. The whole card takes the drag, so the handle is never a small target.
  *
  * Three pages sit side by side on a track so the one being swiped towards moves
  * with the finger rather than appearing when it lifts. A page is a month, or a
@@ -137,6 +140,8 @@ export default function MonthGrid({
   /** Cleared once a committed page has landed, so a second swipe can't outrun it. */
   const paging = useSharedValue(false);
   const swiping = useSharedValue(false);
+  /** When the last drag let go. The browser follows one with a click of its own. */
+  const releasedAt = useSharedValue(0);
 
   /**
    * Whether the pages are weeks. Follows the prop, but leads it while opening:
@@ -211,9 +216,9 @@ export default function MonthGrid({
   const commitPage = useCallback(
     (delta: number) => {
       setPage((n) => n + delta);
-      onChangeAnchor(weeks ? addDays(pageAnchor, delta * 7) : addMonths(pageAnchor, delta));
+      onChangeAnchor(pageCalendar(pageAnchor, delta, weeks ? 'week' : 'month', [selectedDate, today]));
     },
-    [weeks, pageAnchor, onChangeAnchor]
+    [weeks, pageAnchor, selectedDate, today, onChangeAnchor]
   );
 
   // Only the height changes hands. The anchor already names the week the strip
@@ -242,6 +247,7 @@ export default function MonthGrid({
       if (swiping.value) scrollX.value = grabbedX.value + e.translationX;
     })
     .onEnd((e) => {
+      releasedAt.value = Date.now();
       if (!swiping.value) return;
       const w = pageWidth.value;
       // No layout yet, so there is no page width to commit against.
@@ -276,6 +282,7 @@ export default function MonthGrid({
       expand.value = Math.min(1, Math.max(0, grabbed.value + e.translationY / COLLAPSE_TRAVEL));
     })
     .onEnd((e) => {
+      releasedAt.value = Date.now();
       // A flick decides on its own; a slow drag goes wherever it is nearer.
       const open =
         e.velocityY > COLLAPSE_FLING
@@ -304,74 +311,82 @@ export default function MonthGrid({
   }));
 
   return (
-    <Card style={styles.gridCard}>
-      <View style={styles.weekdayRow}>
-        {WEEKDAY_LETTERS.map((l, i) => (
-          <Text key={i} style={styles.weekdayLetter}>
-            {l}
-          </Text>
-        ))}
-      </View>
+    <Card>
       <GestureDetector gesture={gesture}>
-        <Animated.View
-          style={[styles.viewport, viewport]}
-          onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
-        >
-          <Animated.View style={[styles.track, track]}>
-            {pages.map((start, i) => {
-              // Only the page on screen registers drop targets. Neighbouring pages
-              // overlap at the edges — the 1st of a month appears in two month
-              // grids — and ids are registry keys, so all three registering would
-              // leave a day owned by a page that is off screen.
-              const body = (
-                <CalendarPage
-                  start={start}
-                  weeks={weeks}
-                  selectedDate={selectedDate}
-                  today={today}
-                  byDate={byDate}
-                  onSelectDate={onSelectDate}
-                  onChangeAnchor={onChangeAnchor}
-                  onDropTask={i === 1 ? onDropTask : undefined}
-                  rangeStart={rangeStart}
-                  rangeEnd={rangeEnd}
-                />
-              );
-              // Nothing has been measured yet, so there is nowhere to put the
-              // neighbours. The one being looked at fills the viewport, which is
-              // where absolute placement puts it on the next frame anyway.
-              if (width === 0) {
-                return i === 1 ? (
-                  <View key={toISODate(start)} style={styles.solePage}>
+        <View style={styles.gridCard} collapsable={false}>
+          <View style={styles.weekdayRow}>
+            {WEEKDAY_LETTERS.map((l, i) => (
+              <Text key={i} style={styles.weekdayLetter}>
+                {l}
+              </Text>
+            ))}
+          </View>
+          <Animated.View
+            style={[styles.viewport, viewport]}
+            onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+          >
+            <Animated.View style={[styles.track, track]}>
+              {pages.map((start, i) => {
+                // Only the page on screen registers drop targets. Neighbouring pages
+                // overlap at the edges — the 1st of a month appears in two month
+                // grids — and ids are registry keys, so all three registering would
+                // leave a day owned by a page that is off screen.
+                const body = (
+                  <CalendarPage
+                    start={start}
+                    weeks={weeks}
+                    selectedDate={selectedDate}
+                    today={today}
+                    byDate={byDate}
+                    onSelectDate={onSelectDate}
+                    onChangeAnchor={onChangeAnchor}
+                    onDropTask={i === 1 ? onDropTask : undefined}
+                    rangeStart={rangeStart}
+                    rangeEnd={rangeEnd}
+                  />
+                );
+                // Nothing has been measured yet, so there is nowhere to put the
+                // neighbours. The one being looked at fills the viewport, which is
+                // where absolute placement puts it on the next frame anyway.
+                if (width === 0) {
+                  return i === 1 ? (
+                    <View key={toISODate(start)} style={styles.solePage}>
+                      {body}
+                    </View>
+                  ) : null;
+                }
+                return (
+                  <View
+                    key={toISODate(start)}
+                    style={[styles.page, { left: (page + i - 1) * width, width }]}
+                  >
                     {body}
                   </View>
-                ) : null;
-              }
-              return (
-                <View
-                  key={toISODate(start)}
-                  style={[styles.page, { left: (page + i - 1) * width, width }]}
-                >
-                  {body}
-                </View>
-              );
-            })}
+                );
+              })}
+            </Animated.View>
           </Animated.View>
-        </Animated.View>
+          {onWeekViewChange && (
+            <Pressable
+              onPress={() => {
+                if (Date.now() - releasedAt.value > CLICK_AFTER_DRAG_MS) onWeekViewChange(!weekView);
+              }}
+              style={styles.handle}
+              accessibilityRole="button"
+              accessibilityLabel={weekView ? 'Show month' : 'Show week'}
+            >
+              {/* A pointer clicks where a thumb pulls, so it gets an arrow in place of the grabber. */}
+              {FINE_POINTER ? (
+                <View style={!weekView && styles.expandIconOpen}>
+                  <IconChevronDown size={12} color={colors.textTertiary} />
+                </View>
+              ) : (
+                <View style={styles.grabber} />
+              )}
+            </Pressable>
+          )}
+        </View>
       </GestureDetector>
-      {/* A pointer has no thumb to pull the month down with, so it gets a button. */}
-      {DESKTOP_UI && onWeekViewChange && (
-        <Pressable
-          onPress={() => onWeekViewChange(!weekView)}
-          style={styles.expandBtn}
-          accessibilityRole="button"
-          accessibilityLabel={weekView ? 'Show month' : 'Show week'}
-        >
-          <View style={!weekView && styles.expandIconOpen}>
-            <IconChevronDown size={12} color={colors.textTertiary} />
-          </View>
-        </Pressable>
-      )}
     </Card>
   );
 }
@@ -512,7 +527,7 @@ function DayCell({
       <Pressable
         onPress={() => {
           onSelectDate(date);
-          if (!inMonth) onChangeAnchor(startOfMonth(date));
+          if (!inMonth) onChangeAnchor(date);
         }}
       >
         <View
@@ -542,11 +557,19 @@ function DayCell({
 const useStyles = makeStyles((c) => ({
   gridCard: {
     padding: 8,
+    paddingBottom: 0,
   },
-  expandBtn: {
-    alignSelf: 'center',
-    paddingHorizontal: 16,
-    marginBottom: -4,
+  /** The width of the card, so the pull can start anywhere along its bottom edge. */
+  handle: {
+    height: FINE_POINTER ? 18 : 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  grabber: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: c.textFaint,
   },
   expandIconOpen: {
     transform: [{ rotate: '180deg' }],

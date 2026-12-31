@@ -37,6 +37,8 @@ test('Plan columns follow a swipe and settle on whole days across a month bounda
     for (const name of hidden) await expect(day(name)).not.toBeInViewport();
   };
   await expectDays(['THU', 'FRI', 'SAT'], ['WED', 'SUN']);
+  // Every column starts at the left edge for a moment before it is placed along the track.
+  await expect.poll(async () => (await left('FRI')) - (await left('THU'))).toBeGreaterThan(100);
   const thursday = await left('THU');
   const friday = await left('FRI');
   const column = friday - thursday;
