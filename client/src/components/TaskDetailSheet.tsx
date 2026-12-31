@@ -1,40 +1,16 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Keyboard, Platform, StyleSheet } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Platform, StyleSheet } from 'react-native';
 import { BottomSheetFooter, BottomSheetFooterProps } from '@gorhom/bottom-sheet';
-import Animated, { Extrapolation, interpolate, useAnimatedKeyboard, useAnimatedStyle } from 'react-native-reanimated';
 import { useDetail } from '../navigation/DetailContext';
 import { useColors } from '../theme/ThemeContext';
-import KeyboardDismissButton from './KeyboardDismissButton';
+import FloatingKeyboardDismiss from './FloatingKeyboardDismiss';
 import NativeSheet from './NativeSheet';
 import TaskDetailView from './TaskDetailView';
 
 function KeyboardDismissFooter({ animatedFooterPosition }: BottomSheetFooterProps) {
-  const keyboard = useAnimatedKeyboard();
-  const [visible, setVisible] = useState(false);
-  const keyboardStyle = useAnimatedStyle(() => {
-    const exitOffset = interpolate(keyboard.height.value, [0, 48], [80, 0], Extrapolation.CLAMP);
-    return {
-      transform: [{ translateY: -keyboard.height.value + exitOffset }],
-    };
-  });
-
-  useEffect(() => {
-    const show = Keyboard.addListener('keyboardWillShow', () => setVisible(true));
-    const hide = Keyboard.addListener('keyboardDidHide', () => setVisible(false));
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, []);
-
   return (
     <BottomSheetFooter animatedFooterPosition={animatedFooterPosition} bottomInset={0} style={styles.keyboardFooter}>
-      <Animated.View
-        pointerEvents="box-none"
-        style={[styles.keyboardFooterInner, keyboardStyle]}
-      >
-        {visible ? <KeyboardDismissButton /> : null}
-      </Animated.View>
+      <FloatingKeyboardDismiss />
     </BottomSheetFooter>
   );
 }
@@ -49,6 +25,16 @@ export default function TaskDetailSheet() {
     if (openTaskId) lastTaskId.current = openTaskId;
   }, [openTaskId]);
 
+  /**
+   * A task already open as this mounts was beside the list until the window
+   * narrowed, such as a phone folding. It hasn't just been opened, so it takes its
+   * place without sliding up; the next one slides as usual.
+   */
+  const carriedOver = useRef(!!openTaskId);
+  useEffect(() => {
+    if (!openTaskId) carriedOver.current = false;
+  }, [openTaskId]);
+
   const taskId = openTaskId ?? lastTaskId.current;
 
   return (
@@ -56,6 +42,7 @@ export default function TaskDetailSheet() {
       visible={!!openTaskId}
       onClose={closeTask}
       keyboard
+      animateOpen={!carriedOver.current}
       // Leaves the top of the list peeking through, so the sheet reads as a layer.
       snapPoints={['92%']}
       background={colors.screenBg}
@@ -86,11 +73,5 @@ const styles = StyleSheet.create({
   },
   keyboardFooter: {
     backgroundColor: 'transparent',
-  },
-  keyboardFooterInner: {
-    height: 56,
-    alignItems: 'flex-end',
-    justifyContent: 'center',
-    paddingRight: 8,
   },
 });

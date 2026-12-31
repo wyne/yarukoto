@@ -3,6 +3,8 @@ import { act, create, ReactTestRenderer } from 'react-test-renderer';
 import { StyleSheet, Text } from 'react-native';
 import NativeSheet from '../src/components/NativeSheet';
 
+const mockDismiss = jest.fn();
+
 jest.mock('@gorhom/bottom-sheet', () => {
   const React = require('react') as typeof import('react');
   const { View } = require('react-native') as typeof import('react-native');
@@ -18,7 +20,13 @@ jest.mock('@gorhom/bottom-sheet', () => {
     >(({ children, onDismiss }, ref) => {
       const latest = React.useRef(onDismiss);
       latest.current = onDismiss;
-      React.useImperativeHandle(ref, () => ({ present: () => undefined, dismiss: () => latest.current?.() }));
+      React.useImperativeHandle(ref, () => ({
+        present: () => undefined,
+        dismiss: (config?: object) => {
+          mockDismiss(config);
+          latest.current?.();
+        },
+      }));
       React.useEffect(() => () => latest.current?.(), []);
       return React.createElement(View, { testID: 'bottom-sheet-modal', onDismiss } as object, children);
     }),
@@ -104,5 +112,19 @@ describe('NativeSheet closing', () => {
     const sheet = renderOpen(onClose);
     act(() => sheet.unmount());
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('is gone at once when the layout takes it down, with no animation to interrupt', () => {
+    const sheet = renderOpen(() => undefined);
+    mockDismiss.mockClear();
+    act(() => sheet.unmount());
+    expect(mockDismiss).toHaveBeenCalledWith({ duration: 0 });
+  });
+
+  it('leaves a sheet that was never opened alone', () => {
+    const sheet = renderSheet(['92%']);
+    mockDismiss.mockClear();
+    act(() => sheet.unmount());
+    expect(mockDismiss).not.toHaveBeenCalled();
   });
 });

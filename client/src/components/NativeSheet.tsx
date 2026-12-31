@@ -60,6 +60,8 @@ interface Props {
   background?: string;
   /** Optional bottom-sheet footer, useful for keyboard-adjacent floating controls. */
   footerComponent?: React.FC<BottomSheetFooterProps>;
+  /** False puts the sheet straight in place as it opens, for one carried over from another layout. */
+  animateOpen?: boolean;
   /** How this sheet should be presented when another modal sheet is already open. */
   stackBehavior?: 'push' | 'switch' | 'replace';
   /** A back button at the leading edge of the title row, for a sheet that pages within itself. */
@@ -98,6 +100,7 @@ export default function NativeSheet({
   contentStyle,
   background,
   footerComponent,
+  animateOpen = true,
   stackBehavior,
   onBack,
   onDone,
@@ -158,12 +161,18 @@ export default function NativeSheet({
    * it. That is a layout changing shape, such as a phone unfolding, not someone
    * closing the sheet, so it must not be reported as a close: the same task or
    * picker may be about to appear in the new layout.
+   *
+   * Dismissed here, at once, rather than left to the library: it animates the
+   * sheet closed, the resize that comes with the new layout interrupts that, and
+   * the sheet is then never removed. It came back underneath the next one when
+   * the phone folded again.
    */
   const unmountingRef = useRef(false);
   useLayoutEffect(() => {
     unmountingRef.current = false;
     return () => {
       unmountingRef.current = true;
+      if (presentedRef.current) ref.current?.dismiss({ duration: 0 });
     };
   }, []);
 
@@ -293,6 +302,7 @@ export default function NativeSheet({
       keyboardBlurBehavior={keyboard ? 'restore' : undefined}
       backdropComponent={renderBackdrop}
       footerComponent={footerComponent}
+      animateOnMount={animateOpen}
       handleComponent={scroll ? renderHandle : grabber ? BottomSheetHandle : null}
       handleIndicatorStyle={styles.indicator}
       style={styles.sheet}
