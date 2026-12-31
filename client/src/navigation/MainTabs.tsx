@@ -38,6 +38,7 @@ import TaskDetailView from '../components/TaskDetailView';
 import TaskDetailSheet from '../components/TaskDetailSheet';
 import BulkActions from '../components/BulkActions';
 import { DESKTOP_APP, DESKTOP_UI, FINE_POINTER, MAC, WINDOWS_APP } from '../data/platform';
+import { SideGutterProvider } from '../components/SideGutter';
 import UndoToast from '../components/UndoToast';
 import DragOverlay from '../drag/DragOverlay';
 import { useDragActive } from '../drag/DragContext';
@@ -318,55 +319,57 @@ function Layout() {
 
   return (
     <View style={styles.row} onLayout={handleRowLayout}>
-      <DrawerSwipeArea>
-        <View style={styles.flex}>
-          <SafeAreaInsetsContext.Provider value={listInsets}>
-            <Tabs />
-            <UndoToast />
-            {/* No column to give them, so the actions float over the list instead. */}
-            {bulk && (!wide || cramped) && <BulkActions variant="bar" />}
-          </SafeAreaInsetsContext.Provider>
-        </View>
-      </DrawerSwipeArea>
-      {showPane && (
-        <>
-          {DESKTOP_UI && (
-            <ResizeCursorView
-              style={styles.detailResizer}
-              accessibilityRole="adjustable"
-              accessibilityLabel="Resize task pane"
-              {...detailResizePan.panHandlers}
-            >
-              <View style={styles.detailResizerLine} />
-            </ResizeCursorView>
-          )}
-          <View
-            style={[
-              styles.detailColumn,
-              !DESKTOP_UI && styles.detailColumnBorder,
-              // Wider by the inset rather than squeezed by it.
-              !DESKTOP_UI && { width: DETAIL_COLUMN_WIDTH + insets.right, paddingRight: insets.right },
-              // Clamped here as well as on resize: the sidebar widening takes from
-              // the same row without the row's own width changing.
-              DESKTOP_UI && { width: clampDetailColumnWidth(detailColumnWidth) },
-            ]}
-          >
-            <PaneEscape onClose={closeTask}>
-              {bulk || !openTaskId ? (
-                <BulkActions variant="pane" />
-              ) : (
-                // Opening from nothing has no earlier pane to keep showing.
-                <TaskDetailView
-                  key={paneTaskId ?? openTaskId}
-                  taskId={paneTaskId ?? openTaskId}
-                  onClose={closeTask}
-                  variant="pane"
-                />
-              )}
-            </PaneEscape>
+      <SideGutterProvider wide={wide}>
+        <DrawerSwipeArea>
+          <View style={styles.flex}>
+            <SafeAreaInsetsContext.Provider value={listInsets}>
+              <Tabs />
+              <UndoToast />
+              {/* No column to give them, so the actions float over the list instead. */}
+              {bulk && (!wide || cramped) && <BulkActions variant="bar" />}
+            </SafeAreaInsetsContext.Provider>
           </View>
-        </>
-      )}
+        </DrawerSwipeArea>
+        {showPane && (
+          <>
+            {DESKTOP_UI && (
+              <ResizeCursorView
+                style={styles.detailResizer}
+                accessibilityRole="adjustable"
+                accessibilityLabel="Resize task pane"
+                {...detailResizePan.panHandlers}
+              >
+                <View style={styles.detailResizerLine} />
+              </ResizeCursorView>
+            )}
+            <View
+              style={[
+                styles.detailColumn,
+                !DESKTOP_UI && styles.detailColumnBorder,
+                // Wider by the inset rather than squeezed by it.
+                !DESKTOP_UI && { width: DETAIL_COLUMN_WIDTH + insets.right, paddingRight: insets.right },
+                // Clamped here as well as on resize: the sidebar widening takes from
+                // the same row without the row's own width changing.
+                DESKTOP_UI && { width: clampDetailColumnWidth(detailColumnWidth) },
+              ]}
+            >
+              <PaneEscape onClose={closeTask}>
+                {bulk || !openTaskId ? (
+                  <BulkActions variant="pane" />
+                ) : (
+                  // Opening from nothing has no earlier pane to keep showing.
+                  <TaskDetailView
+                    key={paneTaskId ?? openTaskId}
+                    taskId={paneTaskId ?? openTaskId}
+                    onClose={closeTask}
+                    variant="pane"
+                  />
+                )}
+              </PaneEscape>
+            </View>
+          </>
+        )}
+      </SideGutterProvider>
       {slideOver && (
         <View style={styles.slideOverRoot}>
           <Pressable

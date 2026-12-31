@@ -25,6 +25,20 @@ export function nativeFloatingControlBottom(insets: Insets): number {
   return Platform.OS === 'android' ? ANDROID_FLOATING_CONTROL_GAP : nativeTabBarClearance(insets);
 }
 
+/** From the bottom of the window to the top of the tab bar standing in a folded iPhone Duo's strip. */
+const IOS_SIDE_TAB_BAR_TOP = 286;
+
+/**
+ * Whether the window keeps a strip clear down its right side that is wide enough
+ * for a floating button. An iPhone Duo does, folded or open in landscape. A
+ * phone on its side has an inset too, but the same one on both sides.
+ */
+export const hasSideGutter = (insets: Pick<EdgeInsets, 'left' | 'right'>) =>
+  Platform.OS === 'ios' && insets.right - insets.left >= 76;
+
+/** Bottom offset for a control in the side gutter: above the tab bar, or in its place where there is none. */
+export const sideGutterControlBottom = (wide: boolean) => (wide ? 24 : IOS_SIDE_TAB_BAR_TOP + 12);
+
 /** Leaves the final task fully scrollable above the translucent system bar. */
 export const NATIVE_TAB_CONTENT_PADDING = 120;
 
