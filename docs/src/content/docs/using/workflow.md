@@ -60,6 +60,11 @@ a task to the left for three buttons:
 - **Next week:** a week from today. Use it for anything that can wait, so it comes back on its
   own instead of sitting in front of you.
 
+In list view, press and hold a task to see more actions. Lift your finger and tap a choice to
+change the priority, pick a date, or move the task to a list. To reorder an open task, keep
+your finger down, drag the row away from the menu, and release it in the gap between tasks.
+On iPhone, sliding directly into the menu can select an action.
+
 On a computer, right-click a task for the same three dates, or press **⌘T** for today and **⌥⌘T**
 for tomorrow with the task selected. Select several tasks first (⇧↑ ⇧↓, or ⇧-click) to schedule
 them all at once.

@@ -18,7 +18,7 @@ import { TODAY_DAYS_OPTIONS, TodayDays, loadTodayDays, saveTodayDays } from '../
 import { formatDueShort, isSameDay, toISODate } from '../data/dateUtils';
 import ClearSky from '../components/clearSky/ClearSky';
 import { QuickAddDefaults } from '../data/TaskContext';
-import { hapticSelect } from '../data/haptics';
+import { hapticPickup, hapticSelect } from '../data/haptics';
 import { useSyncRefresh } from '../data/useSyncRefresh';
 import { DESKTOP_UI, FINE_POINTER, FLOATING_TAB_BAR, MAC_KEYS } from '../data/platform';
 import {
@@ -86,6 +86,7 @@ import AddTaskFab from '../components/AddTaskFab';
 import ViewOptionsSheet from '../components/ViewOptionsSheet';
 import ContextMenuTarget from '../components/ContextMenuTarget';
 import TaskContextMenu from '../components/TaskContextMenu';
+import { taskMenuPatch, type TaskMenuCommand } from '../components/taskMenuActions';
 import Popover, { type PopoverAnchor } from '../components/Popover';
 import Tooltip from '../components/Tooltip';
 import { closeOpenSwipeRow } from '../components/SwipeableRow';
@@ -229,15 +230,18 @@ const TaskListBody = memo(
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
   const [tagOpen, setTagOpen] = useState(false);
-  // The task the right-click menu is open on. A context menu never implies a
+  // The task the context menu is open on. A context menu never implies a
   // selection, so this is deliberately separate from `selectedIds`.
   const [menuTask, setMenuTask] = useState<string | null>(null);
   const [menuAt, setMenuAt] = useState<PopoverAnchor | null>(null);
   const contextTask = state.tasks.find((t) => t.id === menuTask) ?? null;
-  const closeMenu = () => {
+  const closeMenu = useCallback(() => {
     setMenuAt(null);
     setMenuTask(null);
-  };
+  }, []);
+  useEffect(() => {
+    if (!focused) closeMenu();
+  }, [focused, closeMenu]);
 
   /**
    * The task a picker was opened for, captured when the menu handed off.
@@ -297,10 +301,22 @@ const TaskListBody = memo(
   const contextTaskId = menuTask ?? pickerTask;
   const targetIds = pickerTask ? [pickerTask] : selectedIds;
   const pickerFor = state.tasks.find((t) => t.id === pickerTask) ?? null;
-  const openPicker = (open: (v: boolean) => void) => {
-    setPickerTask(menuTask);
+  const openPicker = (open: (v: boolean) => void, taskId: string) => {
+    setPickerTask(taskId);
     setPickerAt(menuAt);
     open(true);
+  };
+  const onTaskAction = (task: Task, action: TaskMenuCommand) => {
+    const patch = taskMenuPatch(action, new Date());
+    if (patch) return updateTask(task.id, patch);
+    switch (action) {
+      case 'complete': return toggleComplete(task.id);
+      case 'skip': return skipOccurrence(task.id);
+      case 'pickDate': return openPicker(setScheduleOpen, task.id);
+      case 'move': return openPicker(setMoveOpen, task.id);
+      case 'tags': return openPicker(setTagOpen, task.id);
+      case 'delete': return deleteTasks([task.id]);
+    }
   };
   /**
    * A picker reached from the menu can step back to it, rather than leaving
@@ -308,7 +324,7 @@ const TaskListBody = memo(
    * at the same point puts the menu back exactly where it was.
    */
   const backToMenu = (open: (v: boolean) => void) =>
-    pickerTask
+    pickerTask && pickerAt && DESKTOP_UI
       ? () => {
           setMenuTask(pickerTask);
           setMenuAt(pickerAt);
@@ -1112,6 +1128,17 @@ const TaskListBody = memo(
     (task: Task, { groupKey, drag, mark, board: asCard }: RowRenderInfo) => {
       const selected = (mark & ROW_SELECTED) !== 0;
       const active = (mark & ROW_HIGHLIGHTED) !== 0 && !selected;
+      const hold: RowRenderInfo['drag'] = Platform.OS === 'android' && !asCard && !selectionMode
+        ? (event) => {
+            const { pageX, pageY } = event.nativeEvent;
+            closeOpenSwipeRow();
+            hapticPickup();
+            drag?.(event);
+            setMenuTask(task.id);
+            // Leave the lifted row visible between the finger and menu.
+            setMenuAt({ x: pageX, y: pageY - 22, width: 0, height: 44 });
+          }
+        : drag;
       if (groupKey === null) {
         return (
           <TaskRow
@@ -1126,7 +1153,7 @@ const TaskListBody = memo(
             onPress={() =>
               live.current.selectionMode ? live.current.toggleSelected(task.id) : live.current.openTask(task.id)
             }
-            onLongPress={drag}
+            onLongPress={hold}
             onToggleComplete={() => live.current.toggleComplete(task.id)}
             onToday={() => live.current.scheduleToday(task.id)}
             onLater={() => live.current.snoozeTask(task.id)}
@@ -1159,7 +1186,7 @@ const TaskListBody = memo(
             }
             selected={selected}
             onPress={() => live.current.pressRow(task.id, asCard ? groupKey : undefined)}
-            onLongPress={drag}
+            onLongPress={hold}
             onToggleComplete={() => live.current.toggleComplete(task.id)}
             onToday={() => live.current.scheduleToday(task.id)}
             onLater={() => live.current.snoozeTask(task.id)}
@@ -1379,6 +1406,8 @@ const TaskListBody = memo(
             emptyText="Nothing here. Nice work."
             emptyContent={clearSky}
             dragEnabled={canReorder}
+            onTaskAction={onTaskAction}
+            onDragMove={closeMenu}
             animateLayout={!switchingView}
             renderRow={renderVirtualRow}
             renderDivider={renderVirtualDivider}
@@ -1455,18 +1484,7 @@ const TaskListBody = memo(
       )}
 
       {contextMenuMounted && (
-      <TaskContextMenu
-        task={contextTask}
-        at={menuAt}
-        onClose={closeMenu}
-        onPatch={(patch) => contextTask && updateTask(contextTask.id, patch)}
-        onPickDate={() => openPicker(setScheduleOpen)}
-        onMove={() => openPicker(setMoveOpen)}
-        onTags={() => openPicker(setTagOpen)}
-        onToggleComplete={() => contextTask && toggleComplete(contextTask.id)}
-        onSkip={() => contextTask && skipOccurrence(contextTask.id)}
-        onDelete={() => contextTask && deleteTasks([contextTask.id])}
-      />
+        <TaskContextMenu task={contextTask} at={menuAt} onClose={closeMenu} onAction={onTaskAction} />
       )}
 
       {scheduleMounted && (
@@ -1475,6 +1493,8 @@ const TaskListBody = memo(
         onClose={closePicker(setScheduleOpen)}
         anchor={pickerAt}
         onBack={backToMenu(setScheduleOpen)}
+        initialDate={pickerFor?.dueDate}
+        initialTime={pickerFor?.dueTime}
         onApply={(dueDate, dueTime) => {
           bulkUpdate(targetIds, { dueDate, dueTime });
           finishPickers();
