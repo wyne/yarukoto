@@ -7,12 +7,17 @@ export const ANDROID_FLOATING_CONTROL_GAP = 12;
 
 type Insets = Pick<EdgeInsets, 'left' | 'right' | 'bottom'>;
 
+/** Room for a floating button and its margin, which the Duo's strip has and no other inset does. */
+const SIDE_STRIP_MIN_WIDTH = 76;
+
 /**
  * Whether iOS stands the tab bar in a strip down the side of the screen, as it
- * does on a folded iPhone Duo. The strip arrives as a side inset, which the
- * screens already stay out of, so nothing along the bottom has a bar to clear.
+ * does on a folded iPhone Duo. The strip arrives as an inset on that side alone.
+ * Any other iPhone in landscape is inset equally on both, for its camera and
+ * corners, and keeps its tab bar along the bottom.
  */
-const tabBarAtSide = (insets: Insets) => Platform.OS === 'ios' && (insets.left > 0 || insets.right > 0);
+const tabBarAtSide = (insets: Insets) =>
+  Platform.OS === 'ios' && Math.abs(insets.right - insets.left) >= SIDE_STRIP_MIN_WIDTH;
 
 /** Bottom edge for controls that sit above the system tab bar, such as the task FAB. */
 export function nativeTabBarClearance(insets: Insets): number {
@@ -34,7 +39,7 @@ const IOS_SIDE_TAB_BAR_TOP = 286;
  * phone on its side has an inset too, but the same one on both sides.
  */
 export const hasSideGutter = (insets: Pick<EdgeInsets, 'left' | 'right'>) =>
-  Platform.OS === 'ios' && insets.right - insets.left >= 76;
+  Platform.OS === 'ios' && insets.right - insets.left >= SIDE_STRIP_MIN_WIDTH;
 
 /** Bottom offset for a control in the side gutter: above the tab bar, or in its place where there is none. */
 export const sideGutterControlBottom = (wide: boolean) => (wide ? 24 : IOS_SIDE_TAB_BAR_TOP + 12);
