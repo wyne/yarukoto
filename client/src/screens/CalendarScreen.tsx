@@ -268,8 +268,12 @@ export default function CalendarScreen() {
   };
 
   // Keep the selected day in the same column, even in the seven-day view.
+  // Read from a ref because two quick swipes can both land before a render.
+  const selectedRef = useRef(selectedDate);
+  selectedRef.current = selectedDate;
   const shiftColumns = (delta: number) => {
-    const next = addDays(selectedDate, delta);
+    const next = addDays(selectedRef.current, delta);
+    selectedRef.current = next;
     setRangeStart((start) => addDays(start, delta));
     setSelectedDate(next);
     setAnchor(next);
