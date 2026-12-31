@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.16.0](https://github.com/wyne/yarukoto/compare/v1.15.0...v1.16.0) (2026-12-31)
+
+
+### Features
+
+* add a drag handle to the Plan calendar and keep its week when paging back ([#355](https://github.com/wyne/yarukoto/issues/355)) ([831d7ad](https://github.com/wyne/yarukoto/commit/831d7adc3a261f1230bd65350b84921e2e1b4a54))
+* add long-press menus to Lists and Agenda on Android ([#361](https://github.com/wyne/yarukoto/issues/361)) ([804f026](https://github.com/wyne/yarukoto/commit/804f0260895133ea9397a600bdbc8e5b80b2d902))
+* add long-press menus to Lists and Agenda on iPhone ([#360](https://github.com/wyne/yarukoto/issues/360)) ([fad6054](https://github.com/wyne/yarukoto/commit/fad6054ad111ca416ab341a6ef1217c95bdfd040))
+* graph the last 30 days of activity and drop the Archive sand garden ([#358](https://github.com/wyne/yarukoto/issues/358)) ([f03df78](https://github.com/wyne/yarukoto/commit/f03df78ab2c8da080a54b2b5c5b2ee9bd5bd0c60))
+* install signed Yarukoto updates in place on Windows ([#359](https://github.com/wyne/yarukoto/issues/359)) ([27bcc91](https://github.com/wyne/yarukoto/commit/27bcc91f7826ac5b89efec70b582db7f5041df78))
+* make Plan columns follow the finger and swipe across several days ([#356](https://github.com/wyne/yarukoto/issues/356)) ([9b1d594](https://github.com/wyne/yarukoto/commit/9b1d594504160d495378ae9577592c4b08a3c707))
+
+
+### Bug Fixes
+
+* fit the app to the iPhone Duo folded and unfolded ([#362](https://github.com/wyne/yarukoto/issues/362)) ([b956a00](https://github.com/wyne/yarukoto/commit/b956a009f1e17cf08529ea8494b13478dd79c276))
+
 ## [1.15.0](https://github.com/wyne/yarukoto/compare/v1.14.0...v1.15.0) (2026-12-31)
 
 
