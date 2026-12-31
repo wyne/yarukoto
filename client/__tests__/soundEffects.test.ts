@@ -1,31 +1,47 @@
-import { setAudioModeAsync } from 'expo-audio';
-import { playSoundEffect } from '../src/data/soundEffects';
+const mockSetAudioMode = jest.fn();
+jest.mock('expo-audio', () => ({ setAudioModeAsync: mockSetAudioMode }));
 
-jest.mock('expo-audio', () => ({ setAudioModeAsync: jest.fn() }));
+let playSoundEffect: typeof import('../src/data/soundEffects').playSoundEffect;
 
-test('effects wait for mixing and respect silent mode on every play', async () => {
-  const player = { seekTo: jest.fn(), play: jest.fn() };
-  for (let i = 0; i < 2; i++) {
-    let ready!: () => void;
-    jest.mocked(setAudioModeAsync).mockReturnValueOnce(new Promise<void>(resolve => { ready = resolve; }));
-    const pending = playSoundEffect(player);
-    expect(setAudioModeAsync).toHaveBeenNthCalledWith(i + 1, {
-      interruptionMode: 'mixWithOthers',
-      playsInSilentMode: false,
-    });
-    await Promise.resolve();
-    expect(player.play).toHaveBeenCalledTimes(i);
-    ready();
-    await pending;
-    expect(player.play).toHaveBeenCalledTimes(i + 1);
-  }
+// The configured mode is module state, so each test starts with a fresh module.
+beforeEach(() => {
+  jest.resetModules();
+  mockSetAudioMode.mockReset().mockResolvedValue(undefined);
+  ({ playSoundEffect } = require('../src/data/soundEffects'));
 });
 
-test('a failed audio setup skips the effect', async () => {
-  const player = { seekTo: jest.fn(), play: jest.fn() };
-  jest.mocked(setAudioModeAsync).mockRejectedValueOnce(new Error('Session unavailable'));
+const makePlayer = () => ({ seekTo: jest.fn(async () => {}), play: jest.fn() });
+
+test('sounds wait for one shared mixing setup that respects silent mode', async () => {
+  let ready!: () => void;
+  mockSetAudioMode.mockReturnValueOnce(new Promise<void>((resolve) => { ready = resolve; }));
+  const first = makePlayer();
+  const second = makePlayer();
+  const pending = [playSoundEffect(first), playSoundEffect(second)];
+  await Promise.resolve();
+  expect(first.play).not.toHaveBeenCalled();
+  expect(second.play).not.toHaveBeenCalled();
+
+  ready();
+  await Promise.all(pending);
+  await playSoundEffect(first);
+  expect(first.play).toHaveBeenCalledTimes(2);
+  expect(second.play).toHaveBeenCalledTimes(1);
+  expect(mockSetAudioMode).toHaveBeenCalledTimes(1);
+  expect(mockSetAudioMode).toHaveBeenCalledWith({
+    interruptionMode: 'mixWithOthers',
+    playsInSilentMode: false,
+  });
+});
+
+test('a failed audio setup skips the sound and is retried by the next one', async () => {
+  const player = makePlayer();
+  mockSetAudioMode.mockRejectedValueOnce(new Error('Session unavailable'));
   await playSoundEffect(player);
   expect(player.play).not.toHaveBeenCalled();
+  await playSoundEffect(player);
+  expect(player.play).toHaveBeenCalledTimes(1);
+  expect(mockSetAudioMode).toHaveBeenCalledTimes(2);
 });
 
 test('closing the gallery during a seek cancels the crane sound', async () => {
