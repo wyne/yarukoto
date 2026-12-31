@@ -43,6 +43,39 @@ fn open_outside<R: tauri::Runtime>(app: &tauri::AppHandle<R>, url: &Url) {
     }
 }
 
+/// The webview can ask for a check or approve a specific version. Only the
+/// native updater chooses a URL and verifies the installer before running it.
+#[tauri::command]
+async fn windows_update(
+    app: tauri::AppHandle,
+    install_version: Option<String>,
+) -> Result<Option<String>, String> {
+    use std::time::Duration;
+    use tauri_plugin_updater::UpdaterExt;
+
+    if !app.config().plugins.0.contains_key("updater") {
+        return Err("Updates are not configured".into());
+    }
+    let updater = app
+        .updater_builder()
+        .timeout(Duration::from_secs(15))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let update = updater.check().await.map_err(|e| e.to_string())?;
+    if let Some(version) = install_version {
+        let mut update = update
+            .filter(|u| u.version == version)
+            .ok_or("Release changed. Check again.")?;
+        update.timeout = Some(Duration::from_secs(300));
+        update
+            .download_and_install(|_, _| {}, || {})
+            .await
+            .map_err(|e| e.to_string())?;
+        return Ok(None);
+    }
+    Ok(update.map(|u| u.version))
+}
+
 fn main() {
     tauri::Builder::default()
         // Must be registered first, so a second launch hands over and exits
@@ -65,6 +98,7 @@ fn main() {
             Some(vec![tray::HIDDEN_ARG]),
         ))
         .invoke_handler(tauri::generate_handler![
+            windows_update,
             tray::tray_settings,
             tray::set_show_in_tray,
             tray::set_open_at_login,
@@ -82,6 +116,10 @@ fn main() {
             }
         })
         .setup(|app| {
+            let updates = app.config().plugins.0.contains_key("updater");
+            if updates {
+                app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
+            }
             tray::install(app.handle())?;
             // A login launch starts in the notification area, unless the icon
             // is off and there would be nothing on screen to open it from.
@@ -115,6 +153,7 @@ fn main() {
                     open_outside(&on_nav, url);
                     false
                 })
+                .initialization_script(format!("window.__YARUKOTO_UPDATER__ = {updates};"))
                 .initialization_script(include_str!("init.js"))
                 .build()?;
 

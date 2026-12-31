@@ -5,6 +5,7 @@ declare global {
   interface Window {
     /** Set by windows/src/init.js before the exported web client starts. */
     __YARUKOTO_WINDOWS_APP__?: boolean;
+    __YARUKOTO_UPDATER__?: boolean;
   }
 }
 

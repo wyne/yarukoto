@@ -5,6 +5,7 @@ fn main() {
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
             "tray_settings",
+            "windows_update",
             "set_show_in_tray",
             "set_open_at_login",
             "set_tray_tasks",

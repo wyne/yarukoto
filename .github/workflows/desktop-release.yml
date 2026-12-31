@@ -183,6 +183,9 @@ jobs:
     name: Windows
     needs: version
     uses: ./.github/workflows/windows.yml
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
     with:
       version: ${{ needs.version.outputs.version }}
       ref: ${{ inputs.ref || github.ref }}
@@ -197,6 +200,9 @@ jobs:
           path: artifacts
 
       - name: Name the files
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          PUBLIC_KEY: ${{ vars.TAURI_SIGNING_PUBLIC_KEY }}
         run: |
           mkdir out
           cp artifacts/mac-release/Yarukoto-mac.dmg out/
@@ -212,6 +218,16 @@ jobs:
           test -n "$EXE" && test -n "$MSI"
           cp "$EXE" out/Yarukoto-windows-setup.exe
           cp "$MSI" out/Yarukoto-windows.msi
+          if [ -n "$PUBLIC_KEY" ]; then
+            test -s "$EXE.sig" && test -s "$MSI.sig" || exit 1
+            jq -n --arg version "$VERSION" \
+              --arg base "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION" \
+              --arg exe "$(cat "$EXE.sig")" --arg msi "$(cat "$MSI.sig")" \
+              '{version: $version, platforms: {
+                "windows-x86_64-nsis": {url: ($base + "/Yarukoto-windows-setup.exe"), signature: $exe},
+                "windows-x86_64-msi": {url: ($base + "/Yarukoto-windows.msi"), signature: $msi}
+              }}' > out/windows.json
+          fi
           (cd out && sha256sum * > SHA256SUMS.txt)
           cat out/SHA256SUMS.txt
 

@@ -8,11 +8,7 @@ import { useAccent, useColors } from '../theme/ThemeContext';
 
 const install = () => void checkForAppUpdatesInteractively();
 
-/**
- * Update, beside the settings gear at the foot of the sidebar, while the Mac has
- * an update waiting. Pressing it opens the updater's window, which shows what's
- * new and installs it. Nothing at all when no update is waiting.
- */
+/** Show the desktop update beside the settings gear until it is installed. */
 export function SidebarUpdateButton() {
   const version = usePendingUpdate();
   const styles = useStyles();

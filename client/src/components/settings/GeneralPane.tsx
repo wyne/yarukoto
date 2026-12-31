@@ -287,11 +287,7 @@ export function HelpGroup() {
   );
 }
 
-/**
- * An update the Mac found on its own and hasn't installed, at the top of
- * Settings. Update opens the updater's window, which shows what's new and
- * installs it. Nothing at all while there's no update waiting.
- */
+/** Show a pending desktop update at the top of Settings. */
 export function UpdateAvailableGroup() {
   const version = usePendingUpdate();
   const styles = useStyles();
