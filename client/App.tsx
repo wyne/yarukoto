@@ -4,6 +4,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { StatusBar } from 'expo-status-bar';
 import { DarkTheme, DefaultTheme, LinkingOptions, NavigationContainer } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import LayoutGate from './src/components/LayoutGate';
 import SteadyInsets from './src/components/SteadyInsets';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { useFonts } from 'expo-font';
@@ -124,13 +125,15 @@ export default function App() {
             <TaskProvider>
               <TaskReminderNotificationScheduler />
               <AppBadge />
-              <DateTimePickerProvider>
-                <DragProvider>
-                  <BottomSheetModalProvider>
-                    <Chrome />
-                  </BottomSheetModalProvider>
-                </DragProvider>
-              </DateTimePickerProvider>
+              <LayoutGate>
+                <DateTimePickerProvider>
+                  <DragProvider>
+                    <BottomSheetModalProvider>
+                      <Chrome />
+                    </BottomSheetModalProvider>
+                  </DragProvider>
+                </DateTimePickerProvider>
+              </LayoutGate>
             </TaskProvider>
           </ThemeProvider>
         </SteadyInsets>
