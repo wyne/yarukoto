@@ -599,7 +599,7 @@ function AndroidTabs() {
         options={{
           title: 'Lists',
           tabBarLabel: 'Lists',
-          tabBarButton: androidMenuTabButton,
+          tabBarButton: (props) => androidMenuTabButton('ListsTab', props),
           tabBarIcon: ({ color, size }) => <IconStack size={size} color={color} strokeWidth={1.8} />,
         }}
       />
@@ -609,7 +609,7 @@ function AndroidTabs() {
         options={{
           title: 'Agenda',
           tabBarLabel: 'Agenda',
-          tabBarButton: androidMenuTabButton,
+          tabBarButton: (props) => androidMenuTabButton('TodayTab', props),
           tabBarIcon: ({ color, size }) => <IconClock size={size} color={color} strokeWidth={1.8} />,
         }}
       />

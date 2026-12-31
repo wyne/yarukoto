@@ -5,12 +5,10 @@ import { setTodayDays } from '../src/data/todayDays';
 
 const mockNavigate = jest.fn();
 const mockShow = jest.fn();
-let mockRoute = 'ListsTab';
 let mockDays = 3;
 
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({ navigate: mockNavigate }),
-  useRoute: () => ({ name: mockRoute }),
 }));
 jest.mock('@react-navigation/elements', () => ({ PlatformPressable: 'TabButton' }));
 jest.mock('../src/components/NativeMenu', () => {
@@ -26,13 +24,12 @@ jest.mock('../src/data/storage', () => ({
   saveTodayDays: (days: number) => { mockDays = days; },
 }));
 
-function renderTab(name: string) {
-  mockRoute = name;
+function renderTab(name: 'ListsTab' | 'TodayTab') {
   const onPress = jest.fn();
   const onLongPress = jest.fn();
   let tree!: ReactTestRenderer;
   act(() => {
-    tree = create(androidMenuTabButton({ children: null, onPress, onLongPress }));
+    tree = create(androidMenuTabButton(name, { children: null, onPress, onLongPress }));
   });
   const button = tree.root.findByType('TabButton' as never).props;
   const menu = () => tree.root.findByType('Menu' as never).props;
