@@ -1,21 +1,36 @@
 import React from 'react';
-import { LayoutChangeEvent, Pressable, ScrollView, Text, View } from 'react-native';
+import { LayoutChangeEvent, Pressable, ScrollView, StyleProp, Text, View, ViewStyle } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, { cancelAnimation, SharedValue, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import { FINE_POINTER } from '../../data/platform';
 import { alpha, priorityColor } from '../../theme/colors';
 import { makeStyles } from '../../theme/styles';
 import { fonts } from '../../theme/typography';
 import { useAccent, useColors } from '../../theme/ThemeContext';
-import { addDays, formatTime24to12, isSameDay, toISODate, weekdayShort } from '../../data/dateUtils';
+import { addDays, formatTime24to12, fromISODate, isSameDay, toISODate, weekdayShort } from '../../data/dateUtils';
 import { ListDef, Task } from '../../data/types';
 import { dayTargetId } from '../../drag/hitTest';
 import { useDropTarget } from '../../drag/useDropTarget';
 import { useDraggable } from '../../drag/useDraggable';
 import { DragPayload, taskIdsFromDrag, useDragActive, useDragOverDay } from '../../drag/DragContext';
 import { useDragSource } from '../../drag/dragSource';
+import { settleSlot } from './columnPaging';
 
 const INSERT_GAP = 6;
 const INSERT_LINE_HEIGHT = 2;
+
+const COLUMN_GAP = 4;
+const EDGE_PADDING = 12;
+/** Days kept drawn past each edge, so a fast swipe has columns to bring in. */
+const SPARE_DAYS = 2;
+/** How far the columns move before the ones past the edge are fully drawn. */
+const REVEAL_TRAVEL = 16;
+/** A finger that has held still this long has stopped, whatever speed it last had. */
+const STOPPED_MS = 100;
+/** Critically damped: carries the finger's speed on and stops without a bounce. */
+const SETTLE = { mass: 1, damping: 30, stiffness: 225, overshootClamping: true };
+const NO_TASKS: Task[] = [];
 
 interface Props {
   startDate: Date;
@@ -50,6 +65,12 @@ interface Props {
  * Adjacent day columns for the Plan view — seven for a week, or a shorter run for
  * the multi-day view. Same `day:<iso>` drop targets as MonthGrid, so this needed no
  * new drag code — and its columns-per-day shape is what Phase 3's time slots subdivide.
+ *
+ * On a touchscreen the columns are a track that follows the finger and settles on
+ * whole days. Each is placed by a slot number that only counts days along the track,
+ * so days coming into reach mount at one end and drop off the other while every
+ * column on screen keeps its coordinates. A date changed from outside — a day picked
+ * in the month, Today — moves no slot: the same ones simply hold different dates.
  */
 export default function WeekGrid({
   startDate,
@@ -68,53 +89,180 @@ export default function WeekGrid({
   bottomClearance = 0,
 }: Props) {
   const styles = useStyles();
-  const days = Array.from({ length: dayCount }, (_, i) => addDays(startDate, i));
   const listColors = React.useMemo(
     () => new Map(lists.filter((list) => !list.deletedAt).map((list) => [list.id, list.color])),
     [lists]
   );
 
   const dragging = useDragActive();
+  const [width, setWidth] = React.useState(0);
+  // A pointer doesn't swipe, so there the columns are laid out as a plain row.
+  const swipeable = !FINE_POINTER && width > 0;
+  const columnWidth = (width - EDGE_PADDING * 2 - COLUMN_GAP * (dayCount - 1)) / dayCount;
+  const stride = swipeable ? columnWidth + COLUMN_GAP : 0;
+
+  /** The slot `startDate` is in: where the track rests. */
+  const [page, setPage] = React.useState(0);
+  /** The slot at the left edge right now, which mid-swipe is ahead of `page`. */
+  const [viewSlot, setViewSlot] = React.useState(0);
+
+  const scrollX = useSharedValue(0);
+  const strideX = useSharedValue(0);
+  /** `page` as the gesture knows it, so a second swipe needn't wait for a render. */
+  const restSlot = useSharedValue(0);
+  const grabbedX = useSharedValue(0);
+  const movedAt = useSharedValue(0);
+
+  // Only for a rotation, a resize or another number of columns. A swipe leaves the
+  // track where it landed, and writing its position again would race the render.
+  React.useLayoutEffect(() => {
+    strideX.value = stride;
+    scrollX.value = -restSlot.value * stride;
+  }, [stride, strideX, scrollX, restSlot]);
+
+  useAnimatedReaction(
+    () => (strideX.value > 0 ? Math.round((0 - scrollX.value) / strideX.value) : null),
+    (slot, previous) => {
+      if (slot !== null && previous !== null && slot !== previous) scheduleOnRN(setViewSlot, slot);
+    }
+  );
+
+  const shiftDays = (delta: number) => {
+    setPage((slot) => slot + delta);
+    onShiftDays(delta);
+  };
+
   const swipe = Gesture.Pan()
     .enabled(!FINE_POINTER && !dragging)
     .maxPointers(1)
     .activeOffsetX([-20, 20])
     .failOffsetY([-15, 15])
-    .runOnJS(true)
-    .onEnd(({ translationX, velocityX }, success) => {
-      if (!success || !translationX) return;
-      if (Math.abs(translationX) >= 48 || Math.abs(velocityX) >= 350) {
-        onShiftDays(translationX < 0 ? 1 : -1);
-      }
+    .onStart((e) => {
+      // Takes hold wherever the columns are, still settling or not, and without
+      // jumping by the distance it took to recognize the swipe.
+      cancelAnimation(scrollX);
+      grabbedX.value = scrollX.value - e.translationX;
+      movedAt.value = performance.now();
+    })
+    .onUpdate((e) => {
+      scrollX.value = grabbedX.value + e.translationX;
+      movedAt.value = performance.now();
+    })
+    .onEnd((e, success) => {
+      const from = restSlot.value;
+      // The browser reports the speed of the last movement, however long ago it was.
+      const velocity = success && performance.now() - movedAt.value < STOPPED_MS ? e.velocityX : 0;
+      const to = success
+        ? settleSlot({
+            scrollX: scrollX.value,
+            velocityX: velocity,
+            stride: strideX.value,
+            restSlot: from,
+            maxThrow: dayCount,
+          })
+        : from;
+      restSlot.value = to;
+      scrollX.value = withSpring(-to * strideX.value, { ...SETTLE, velocity });
+      // The dates change hands now rather than on landing, so the month's band and
+      // a swipe that interrupts this one both start from the day it is headed to.
+      if (to !== from) scheduleOnRN(shiftDays, to - from);
     });
+
+  const spare = swipeable ? SPARE_DAYS : 0;
+  const firstSlot = (swipeable ? viewSlot : page) - spare;
+  const slots = Array.from({ length: dayCount + spare * 2 }, (_, i) => firstSlot + i);
 
   return (
     <GestureDetector gesture={swipe} touchAction="pan-y">
-      <View style={[styles.week, !!bottomInset && { paddingBottom: bottomInset }]}>
-        {days.map((date) => (
-          <DayColumn
-            key={toISODate(date)}
-            date={date}
-            today={today}
-            selectedDate={selectedDate}
-            tasks={byDate.get(toISODate(date)) ?? []}
-            listColors={listColors}
-            onSelectDate={onSelectDate}
-            onDropTask={onDropTask}
-            onOpenTask={onOpenTask}
-            reorderable={reorderable}
-            draggingCompleted={draggingCompleted}
-            bottomClearance={bottomClearance}
-            showSelectedBadge={dayCount === 1}
-          />
-        ))}
+      <View
+        style={[styles.week, !!bottomInset && { paddingBottom: bottomInset }]}
+        onLayout={FINE_POINTER ? undefined : (event) => setWidth(event.nativeEvent.layout.width)}
+      >
+        <View style={styles.track}>
+          {slots.map((slot) => {
+            const iso = toISODate(addDays(startDate, slot - page));
+            const settled = slot >= page && slot < page + dayCount;
+            return (
+              <ColumnFrame
+                // Both: a swipe changes neither, and a date changed from outside
+                // starts the column afresh rather than carrying it across.
+                key={`${slot}:${iso}`}
+                settled={settled}
+                scrollX={scrollX}
+                slotX={slot * stride}
+                restX={-page * stride}
+                style={swipeable ? [styles.placed, { width: columnWidth }] : styles.shared}
+              >
+                <DayColumn
+                  iso={iso}
+                  today={today}
+                  selectedDate={selectedDate}
+                  tasks={byDate.get(iso) ?? NO_TASKS}
+                  listColors={listColors}
+                  onSelectDate={onSelectDate}
+                  onDropTask={onDropTask}
+                  onOpenTask={onOpenTask}
+                  // Off screen, a column can still sit under whatever is beside the
+                  // grid, and would take a drop meant for that.
+                  droppable={settled}
+                  reorderable={reorderable}
+                  draggingCompleted={draggingCompleted}
+                  bottomClearance={bottomClearance}
+                  showSelectedBadge={dayCount === 1}
+                />
+              </ColumnFrame>
+            );
+          })}
+        </View>
       </View>
     </GestureDetector>
   );
 }
 
+/**
+ * Places one day on the track. Each column moves itself rather than riding on one
+ * long moving view: that view would soon be scrolled clear of its own bounds, and
+ * Android doesn't pass a touch through a parent it falls outside, so the lists in
+ * the columns would stop scrolling.
+ *
+ * At rest the days past the edge are hidden, or a sliver of each would show in the
+ * padding at the screen's edge.
+ */
+function ColumnFrame({
+  settled,
+  scrollX,
+  slotX,
+  restX,
+  style,
+  children,
+}: {
+  settled: boolean;
+  scrollX: SharedValue<number>;
+  /** The column's place along the track. */
+  slotX: number;
+  /** Where the track is when it is at rest. */
+  restX: number;
+  style: StyleProp<ViewStyle>;
+  children: React.ReactNode;
+}) {
+  // One animated style whichever the column is, so becoming visible can't leave the
+  // opacity it was hidden with behind.
+  const moving = useAnimatedStyle(
+    () => ({
+      opacity: settled ? 1 : Math.min(1, Math.abs(scrollX.value - restX) / REVEAL_TRAVEL),
+      transform: [{ translateX: slotX + scrollX.value }],
+    }),
+    [settled, slotX, restX]
+  );
+  return (
+    <Animated.View aria-hidden={!settled} pointerEvents={settled ? 'auto' : 'none'} style={[style, moving]}>
+      {children}
+    </Animated.View>
+  );
+}
+
 interface ColProps {
-  date: Date;
+  iso: string;
   today: Date;
   selectedDate: Date;
   tasks: Task[];
@@ -122,14 +270,16 @@ interface ColProps {
   onSelectDate: (d: Date) => void;
   onDropTask: (taskIds: string[], iso: string, beforeId?: string | null) => void;
   onOpenTask: (taskId: string) => void;
+  droppable: boolean;
   reorderable: boolean;
   draggingCompleted: boolean;
   bottomClearance: number;
   showSelectedBadge: boolean;
 }
 
-function DayColumn({
-  date,
+/** Memoized so that a day coming into reach mid-swipe draws only itself. */
+const DayColumn = React.memo(function DayColumn({
+  iso,
   today,
   selectedDate,
   tasks,
@@ -137,6 +287,7 @@ function DayColumn({
   onSelectDate,
   onDropTask,
   onOpenTask,
+  droppable,
   reorderable,
   draggingCompleted,
   bottomClearance,
@@ -146,7 +297,7 @@ function DayColumn({
   const styles = useStyles();
   const accent = useAccent();
   const selectedBg = alpha(accent, 0.16);
-  const iso = toISODate(date);
+  const date = fromISODate(iso);
   const isToday = isSameDay(date, today);
   const isSelected = showSelectedBadge && isSameDay(date, selectedDate) && !isToday;
   // The column, not the slot, is what says *where* a task is headed: with granular
@@ -174,7 +325,7 @@ function DayColumn({
   const columnTarget = useDropTarget(
     dayTargetId(iso, 'cols'),
     (payload) => onDropTask(taskIdsFromDrag(payload), iso, null),
-    !reorderable
+    droppable && !reorderable
   );
 
   const dropIntoSlot = (payload: DragPayload, beforeId: string | null) => {
@@ -248,7 +399,8 @@ function DayColumn({
               onPress={() => onOpenTask(task.id)}
             />
           ))}
-          {reorderable &&
+          {droppable &&
+            reorderable &&
             insertStops.map((stop, index) => {
               const bounds = insertBounds(insertStops, index);
               return (
@@ -267,7 +419,7 @@ function DayColumn({
       </ScrollView>
     </View>
   );
-}
+});
 
 interface ChipLayout {
   y: number;
@@ -429,10 +581,27 @@ function InsertBoundary({
 const useStyles = makeStyles((c) => ({
   week: {
     flex: 1,
-    flexDirection: 'row',
-    gap: 4,
-    paddingHorizontal: 12,
     paddingBottom: 12,
+    // Holds the days past the edge inside the grid, clear of a pane beside it.
+    overflow: 'hidden',
+  },
+  track: {
+    flex: 1,
+    flexDirection: 'row',
+    gap: COLUMN_GAP,
+    paddingHorizontal: EDGE_PADDING,
+  },
+  /** A column in the plain row, taking its share of the width. */
+  shared: {
+    flex: 1,
+    minWidth: 0,
+  },
+  /** A column on the swipeable track, moved to its slot from the first one. */
+  placed: {
+    position: 'absolute',
+    left: EDGE_PADDING,
+    top: 0,
+    bottom: 0,
   },
   col: {
     flex: 1,
