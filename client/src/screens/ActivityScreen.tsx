@@ -17,14 +17,17 @@ import { getListById } from '../data/selectors';
 import { ListDef, Task } from '../data/types';
 import {
   ACTIVITY_FILTERS,
+  ActivityDay,
   ActivityFilter,
   matchesActivityFilter,
   toggleActivityFilter,
 } from '../data/activityFilter';
+import { ACTIVITY_GRAPH_DAYS } from '../data/activityGraph';
 import { ActivityItem, dayKey, dayLabel, summarize, timeLabel } from '../data/activityItems';
 import Card from '../components/Card';
 import Divider from '../components/Divider';
 import GlassIconButton from '../components/GlassIconButton';
+import ActivityGraph from '../components/ActivityGraph';
 import ActivityChanges, { eventColor } from '../components/ActivityChanges';
 import { IconMenu } from '../icons/Icons';
 
@@ -41,7 +44,7 @@ export default function ActivityScreen() {
   const { wide, openDrawer } = useSidebar();
   const hoverBg = useHoverBg();
   const { openTask } = useDetailActions();
-  const { state, syncNow, restoreTasks } = useTasks();
+  const { state, syncNow, restoreTasks, supportsFeature } = useTasks();
   const syncStatus = useSyncStatus();
   const focused = useIsFocused();
   // What each entry's task is now, which decides what the entry offers: a task
@@ -49,6 +52,7 @@ export default function ActivityScreen() {
   // shared with you is only history.
   const currentTasks = useMemo(() => new Map(state.tasks.map((t) => [t.id, t])), [state.tasks]);
   const [items, setItems] = useState<ActivityItem[]>([]);
+  const [days, setDays] = useState<ActivityDay[]>([]);
   const [nextBeforeId, setNextBeforeId] = useState<number | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [visibleDayCount, setVisibleDayCount] = useState(ACTIVITY_DAYS_PER_LOAD);
@@ -71,10 +75,24 @@ export default function ActivityScreen() {
     fetchedTasksRef.current = pendingRef.current > 0 ? null : tasksRef.current;
   }, []);
 
+  const graphSupported = state.mode === 'server' && supportsFeature('activityGraph');
+  const loadDays = useCallback(async () => {
+    if (!graphSupported) {
+      setDays([]);
+      return;
+    }
+    try {
+      setDays(await createApi(state.serverUrl, state.token).activityDays(ACTIVITY_GRAPH_DAYS));
+    } catch {
+      // The list reports a server that can't be reached; the graph keeps what it had.
+    }
+  }, [graphSupported, state.serverUrl, state.token]);
+
   const loadInitial = useCallback(async () => {
     setVisibleDayCount(ACTIVITY_DAYS_PER_LOAD);
     if (state.mode !== 'server') {
       setItems([]);
+      setDays([]);
       setNextBeforeId(null);
       setHasMore(false);
       setLoaded(true);
@@ -85,6 +103,7 @@ export default function ActivityScreen() {
     try {
       const api = createApi(state.serverUrl, state.token);
       markFetched();
+      loadDays();
       const revisions = await api.activity(ACTIVITY_PAGE_SIZE);
       setItems(revisions.flatMap((revision) => summarize(revision, now, state.lists)));
       setNextBeforeId(revisions.at(-1)?.id ?? null);
@@ -95,7 +114,7 @@ export default function ActivityScreen() {
     } finally {
       setLoaded(true);
     }
-  }, [state.mode, state.serverUrl, state.token, state.lists, now, markFetched]);
+  }, [state.mode, state.serverUrl, state.token, state.lists, now, markFetched, loadDays]);
 
   useEffect(() => {
     loadInitial();
@@ -111,6 +130,7 @@ export default function ActivityScreen() {
     if (state.mode !== 'server') return;
     try {
       markFetched();
+      loadDays();
       const api = createApi(state.serverUrl, state.token);
       const revisions = await api.activity(ACTIVITY_PAGE_SIZE);
       const fresh = revisions.flatMap((revision) => summarize(revision, now, state.lists));
@@ -126,7 +146,7 @@ export default function ActivityScreen() {
       // A missed background refresh is retried on the next sync; the list on
       // screen is still accurate up to when it was fetched.
     }
-  }, [state.mode, state.serverUrl, state.token, state.lists, now, markFetched]);
+  }, [state.mode, state.serverUrl, state.token, state.lists, now, markFetched, loadDays]);
 
   // The feed is the server's history, so it can only move after a sync: a
   // local edit appears once it has been pushed, and an edit from another
@@ -226,6 +246,8 @@ export default function ActivityScreen() {
     [loadOlder]
   );
 
+  const hasGraph = days.some((day) => ACTIVITY_FILTERS.some(({ id }) => day[id] > 0));
+
   const empty =
     state.mode !== 'server'
       ? 'Activity is available when connected to a server.'
@@ -292,6 +314,7 @@ export default function ActivityScreen() {
           wide && styles.paneWide,
         ]}
       >
+        {hasGraph && <ActivityGraph days={days} filters={filters} />}
         {visibleGroups.length === 0 ? (
           <Text style={styles.empty}>{empty}</Text>
         ) : (

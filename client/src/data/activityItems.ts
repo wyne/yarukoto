@@ -1,6 +1,7 @@
 import { ListDef, Subtask, Task } from './types';
 import { markdownToPlainText } from './markdown';
 import { diffNotes } from './notesDiff';
+import { activityKinds } from '@yarukoto/domain/activity';
 import { ActivityKind } from './activityFilter';
 import { addDays, formatDueFull, formatDueShort, fromISODate, toISODate } from './dateUtils';
 import type { ActivityRevision } from './api';
@@ -199,62 +200,37 @@ export function summarize(revision: ActivityRevision, now: Date, lists: ListDef[
 }
 
 function summarizeRevision(revision: ActivityRevision, now: Date, lists: ListDef[]): Omit<ActivityItem, 'listId'>[] {
-  const { task, previousTask, op } = revision;
+  const { task, previousTask, op, recordedAt } = revision;
+  const id = String(revision.id);
   const taskTitle = task.title.trim() || previousTask?.title.trim() || 'Untitled task';
-  const changes = changesFor(task, previousTask, lists);
-  const due = formatDueShort(now, task.dueDate, task.dueTime);
+  const kinds = activityKinds(op, task, previousTask);
 
-  if (op === 'create') {
-    const items: Omit<ActivityItem, 'listId'>[] = [];
-    // Older servers recorded only the final snapshot when a task was created
-    // and changed again before its first sync. Expand those combined revisions
-    // so existing history is useful too; newer servers emit separate rows.
-    if (task.deletedAt) {
-      items.push({ id: `${revision.id}-deleted`, kind: 'delete', title: 'Deleted task', taskId: task.id, taskTitle, recordedAt: revision.recordedAt });
+  return kinds.map((kind) => {
+    const entry = { kind, taskId: task.id, taskTitle, recordedAt };
+    switch (kind) {
+      case 'create': {
+        const due = formatDueShort(now, task.dueDate, task.dueTime);
+        return { ...entry, id, title: 'Created task', detail: due ? `Due ${due}` : undefined };
+      }
+      case 'delete':
+        return { ...entry, id: op === 'create' ? `${id}-deleted` : id, title: 'Deleted task' };
+      case 'restore':
+        return { ...entry, id, title: 'Restored task' };
+      case 'complete':
+        return { ...entry, id: `${id}-completed`, title: 'Completed task' };
+      case 'reopen':
+        return { ...entry, id: `${id}-reopened`, title: 'Reopened task' };
+      case 'edit': {
+        const changes = changesFor(task, previousTask, lists);
+        if (changes.length === 0) return { ...entry, id, title: 'Edited task' };
+        return {
+          ...entry,
+          id: `${id}-edited`,
+          title: editTitle(changes),
+          detail: changes.length === 1 ? changes[0].detail : undefined,
+          changes,
+        };
+      }
     }
-    if (task.completed) {
-      items.push({ id: `${revision.id}-completed`, kind: 'complete', title: 'Completed task', taskId: task.id, taskTitle, recordedAt: revision.recordedAt });
-    }
-    items.push({
-      id: String(revision.id),
-      kind: 'create',
-      title: 'Created task',
-      taskId: task.id,
-      taskTitle,
-      detail: due ? `Due ${due}` : undefined,
-      recordedAt: revision.recordedAt,
-    });
-    return items;
-  }
-  if (op === 'delete' || task.deletedAt) {
-    return [{ id: String(revision.id), kind: 'delete', title: 'Deleted task', taskId: task.id, taskTitle, recordedAt: revision.recordedAt }];
-  }
-  if (op === 'restore') {
-    return [{ id: String(revision.id), kind: 'restore', title: 'Restored task', taskId: task.id, taskTitle, recordedAt: revision.recordedAt }];
-  }
-
-  const items: Omit<ActivityItem, 'listId'>[] = [];
-  if (previousTask && !previousTask.completed && task.completed) {
-    items.push({ id: `${revision.id}-completed`, kind: 'complete', title: 'Completed task', taskId: task.id, taskTitle, recordedAt: revision.recordedAt });
-  }
-  if (previousTask && previousTask.completed && !task.completed) {
-    items.push({ id: `${revision.id}-reopened`, kind: 'reopen', title: 'Reopened task', taskId: task.id, taskTitle, recordedAt: revision.recordedAt });
-  }
-
-  if (changes.length > 0) {
-    items.push({
-      id: `${revision.id}-edited`,
-      kind: 'edit',
-      title: editTitle(changes),
-      detail: changes.length === 1 ? changes[0].detail : undefined,
-      taskId: task.id,
-      taskTitle,
-      changes,
-      recordedAt: revision.recordedAt,
-    });
-  }
-  if (items.length === 0) {
-    items.push({ id: String(revision.id), kind: 'edit', title: 'Edited task', taskId: task.id, taskTitle, recordedAt: revision.recordedAt });
-  }
-  return items;
+  });
 }

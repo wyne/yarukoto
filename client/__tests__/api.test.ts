@@ -143,17 +143,23 @@ describe('authenticated API requests', () => {
     const fetcher = jest.fn()
       .mockResolvedValueOnce(response({ revisions: [{ id: 1 }] }))
       .mockResolvedValueOnce(response({}))
-      .mockResolvedValueOnce(response({ revisions: 'invalid' }));
+      .mockResolvedValueOnce(response({ revisions: 'invalid' }))
+      .mockResolvedValueOnce(response({ days: [{ date: '2026-12-01' }] }))
+      .mockResolvedValueOnce(response({}));
     global.fetch = fetcher as unknown as typeof fetch;
     const api = createApi('https://tasks.test', 'secret');
 
     await expect(api.activity(25, 90)).resolves.toEqual([{ id: 1 }]);
     await expect(api.taskHistory('task/a')).resolves.toEqual([]);
     await expect(api.activity()).resolves.toEqual([]);
+    await expect(api.activityDays(30)).resolves.toEqual([{ date: '2026-12-01' }]);
+    await expect(api.activityDays(30)).resolves.toEqual([]);
     expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
       'https://tasks.test/api/v1/activity?limit=25&beforeId=90',
       'https://tasks.test/api/v1/tasks/task%2Fa/history',
       'https://tasks.test/api/v1/activity?limit=80',
+      'https://tasks.test/api/v1/activity/daily?days=30&timeZone=America%2FNew_York',
+      'https://tasks.test/api/v1/activity/daily?days=30&timeZone=America%2FNew_York',
     ]);
   });
 

@@ -1,11 +1,8 @@
-/** What an activity entry records; a revision can expand into more than one. */
-export type ActivityKind = 'create' | 'edit' | 'complete' | 'delete' | 'restore' | 'reopen';
+import { ActivityFilter, ActivityKind, activityFilterOf } from '@yarukoto/domain/activity';
 
-/**
- * The quick filters above the activity list. Each undo-shaped kind rides with
- * the action it reverses, so "Deleted" still shows a delete that was restored.
- */
-export type ActivityFilter = 'create' | 'edit' | 'complete' | 'delete';
+// Lives in the domain package so the server counts a day the way the list shows it.
+export { activityFilterOf };
+export type { ActivityCounts, ActivityDay, ActivityFilter, ActivityKind } from '@yarukoto/domain/activity';
 
 export const ACTIVITY_FILTERS: { id: ActivityFilter; label: string }[] = [
   { id: 'create', label: 'Created' },
@@ -13,17 +10,6 @@ export const ACTIVITY_FILTERS: { id: ActivityFilter; label: string }[] = [
   { id: 'complete', label: 'Completed' },
   { id: 'delete', label: 'Deleted' },
 ];
-
-export function activityFilterOf(kind: ActivityKind): ActivityFilter {
-  switch (kind) {
-    case 'reopen':
-      return 'complete';
-    case 'restore':
-      return 'delete';
-    default:
-      return kind;
-  }
-}
 
 /** An empty selection means no filter, so the list is never blank by accident. */
 export function matchesActivityFilter(kind: ActivityKind, selected: ReadonlySet<ActivityFilter>): boolean {

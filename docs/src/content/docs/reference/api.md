@@ -11,6 +11,7 @@ All endpoints are under `/api/v1` and require `Authorization: Bearer <token>`, e
 | `GET /sync?since=<iso>` | Changes since a cursor, including trashed rows. Omit `since` for a full hydrate. |
 | `POST /sync` | Upsert tasks/lists/folders/view prefs. Rejects any record older than the stored copy and returns the authoritative version. |
 | `GET /tasks/:id/history` | Revisions for one task, newest first, each with the one before it as `previousTask`. |
+| `GET /activity/daily` | How many tasks were created, edited, completed and deleted on each of the last `days` (30 by default, up to 90), ending today in `timeZone` (an IANA name; the server's own when omitted). |
 | `GET /tasks` | Search tasks: `status` (`open`, `completed`, `all`, `trash`), `listId` (or `inbox`), `tag`, `dueFrom`, `dueTo`, `q`, `limit`. |
 | `GET /tasks/:id` | One task. |
 | `POST /tasks` | Create a task from fields, or from quick-add `text` (`"pay rent fri 6pm #home !high ~Admin"`). |

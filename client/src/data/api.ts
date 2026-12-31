@@ -11,6 +11,7 @@ import {
   Task,
   ViewPref,
 } from './types';
+import type { ActivityDay } from './activityFilter';
 
 export class ApiError extends Error {
   status: number;
@@ -111,6 +112,8 @@ export interface Api {
   downloadPhoto: (taskId: string, id: string) => Promise<{ jpeg: string }>;
   push: (batch: SyncPush) => Promise<SyncBatch>;
   activity: (limit?: number, beforeId?: number) => Promise<ActivityRevision[]>;
+  /** Entries per day, oldest first and ending today on this device's calendar. Gated on `activityGraph`. */
+  activityDays: (days: number) => Promise<ActivityDay[]>;
   /** One task's revisions, newest first. Gated on the `taskHistory` feature. */
   taskHistory: (taskId: string) => Promise<ActivityRevision[]>;
   me: () => Promise<WhoAmI>;
@@ -243,6 +246,13 @@ export function createApi(serverUrl: string, token: string): Api {
       if (beforeId !== undefined) params.set('beforeId', String(beforeId));
       const body = await request(`/api/v1/activity?${params.toString()}`);
       return Array.isArray(body?.revisions) ? body.revisions : [];
+    },
+    activityDays: async (days) => {
+      const params = new URLSearchParams({ days: String(days) });
+      const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+      if (timeZone) params.set('timeZone', timeZone);
+      const body = await request(`/api/v1/activity/daily?${params.toString()}`);
+      return Array.isArray(body?.days) ? body.days : [];
     },
     taskHistory: async (taskId) => {
       const body = await request(`/api/v1/tasks/${encodeURIComponent(taskId)}/history`);
