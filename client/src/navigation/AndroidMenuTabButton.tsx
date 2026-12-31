@@ -2,22 +2,21 @@ import React, { useRef } from 'react';
 import { View } from 'react-native';
 import type { BottomTabBarButtonProps } from '@react-navigation/bottom-tabs';
 import { PlatformPressable } from '@react-navigation/elements';
-import { useNavigation, useRoute, type NavigationProp, type ParamListBase } from '@react-navigation/native';
+import { useNavigation, type NavigationProp, type ParamListBase } from '@react-navigation/native';
 import NativeMenu, { type MenuAction, type MenuComponentRef } from '../components/NativeMenu';
 import { TODAY_DAYS_OPTIONS } from '../data/storage';
 import { TODAY_DAYS_LABEL, setTodayDays, useTodayDays } from '../data/todayDays';
 import { tabNavigation } from './destinations';
 
-export function androidMenuTabButton(props: BottomTabBarButtonProps) {
-  return <AndroidMenuTabButton {...props} />;
+export function androidMenuTabButton(name: 'ListsTab' | 'TodayTab', props: BottomTabBarButtonProps) {
+  return <AndroidMenuTabButton {...props} tabName={name} />;
 }
 
-function AndroidMenuTabButton({ onLongPress, ...props }: BottomTabBarButtonProps) {
+function AndroidMenuTabButton({ tabName, onLongPress, ...props }: BottomTabBarButtonProps & { tabName: 'ListsTab' | 'TodayTab' }) {
   const menu = useRef<MenuComponentRef>(null);
   const navigation = useNavigation<NavigationProp<ParamListBase>>();
-  const { name } = useRoute();
   const days = useTodayDays();
-  const actions: MenuAction[] = name === 'ListsTab'
+  const actions: MenuAction[] = tabName === 'ListsTab'
     ? [{ id: 'AllTab', title: 'All' }, { id: 'InboxTab', title: 'Inbox' }]
     : TODAY_DAYS_OPTIONS.map((day) => ({
         id: String(day),
