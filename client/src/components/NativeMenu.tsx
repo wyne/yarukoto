@@ -2,13 +2,14 @@ import React from 'react';
 import CommunityMenuView, {
   type MenuAction,
   type MenuComponentProps,
+  type MenuComponentRef,
   type NativeActionEvent,
 } from '@expo/ui/community/menu';
 import { Button, Host, Menu, RNHostView, Section, Toggle } from '@expo/ui/swift-ui';
 import { buttonStyle, disabled, menuIndicator, menuStyle, tint } from '@expo/ui/swift-ui/modifiers';
 import { MAC } from '../data/platform';
 
-export type { MenuAction, NativeActionEvent };
+export type { MenuAction, MenuComponentRef, NativeActionEvent };
 
 /**
  * `@expo/ui`'s MenuView, with a trigger the Mac can draw.
@@ -23,7 +24,7 @@ export type { MenuAction, NativeActionEvent };
  * MenuView takes no modifiers, so on the Mac this builds the same menu from the
  * same SwiftUI pieces; everywhere else it is MenuView itself.
  */
-export default function NativeMenu(props: MenuComponentProps) {
+export default function NativeMenu(props: MenuComponentProps & { ref?: React.Ref<MenuComponentRef> }) {
   if (!MAC) return <CommunityMenuView {...props} />;
   return <MacMenu {...props} />;
 }

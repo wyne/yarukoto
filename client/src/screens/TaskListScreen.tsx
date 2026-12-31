@@ -14,7 +14,8 @@ import {
   listsInFolder,
   tasksDueWithin,
 } from '../data/selectors';
-import { TODAY_DAYS_OPTIONS, TodayDays, loadTodayDays, saveTodayDays } from '../data/storage';
+import { TODAY_DAYS_LABEL, setTodayDays, useTodayDays } from '../data/todayDays';
+import { TODAY_DAYS_OPTIONS, TodayDays } from '../data/storage';
 import { formatDueShort, isSameDay, toISODate } from '../data/dateUtils';
 import ClearSky from '../components/clearSky/ClearSky';
 import { QuickAddDefaults } from '../data/TaskContext';
@@ -99,8 +100,6 @@ import TagPickerSheet from '../components/pickers/TagPickerSheet';
 import { IconCheckBig, IconChevronDown, IconDotsHorizontal, IconMenu, IconViewOptions } from '../icons/Icons';
 
 const TITLES = { all: 'All', inbox: 'Inbox', today: 'Agenda' } as const;
-/** The Agenda's title is the stretch it covers, so it always says what is on screen. */
-const TODAY_DAYS_LABEL: Record<TodayDays, string> = { 1: 'Today', 2: 'Next 2 days', 3: 'Next 3 days', 7: 'Week' };
 
 interface Props {
   mode: 'all' | 'inbox' | 'today';
@@ -196,11 +195,7 @@ const TaskListBody = memo(
    * sections stand in for Group by, which is set aside rather than changed so
    * it comes back with a one-day Today.
    */
-  const [todayDays, setTodayDaysState] = useState<TodayDays>(loadTodayDays);
-  const setTodayDays = (days: TodayDays) => {
-    setTodayDaysState(days);
-    saveTodayDays(days);
-  };
+  const todayDays = useTodayDays();
   const days = mode === 'today' && !filter ? todayDays : 1;
   const byDay = days > 1;
   const [daysMenuOpen, setDaysMenuOpen] = useState(false);
