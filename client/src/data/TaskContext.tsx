@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
+import { useAudioPlayer } from 'expo-audio';
+import { playSoundEffect } from './soundEffects';
 import { forgetTaskPhotos } from './notePhotos';
 import { buildSampleData } from './sampleData';
 import {
@@ -881,11 +882,6 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
   }, [household]);
   const ding = useAudioPlayer(require('../../assets/sounds/ding.wav'));
 
-  // Task, habit and crane sounds share the system silent-mode setting.
-  useEffect(() => {
-    setAudioModeAsync({ playsInSilentMode: false });
-  }, []);
-
   // Ids changed locally since the last successful push. A ref, not state: it's
   // mutated on every edit, and none of that should trigger a re-render.
   const outboxRef = useRef(new Outbox(loadDirtyIds()));
@@ -1020,7 +1016,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       }
       markDirty(dirty);
       ding.pause();
-      ding.seekTo(0).then(() => ding.play());
+      void playSoundEffect(ding);
       setPendingUndo({
         kind: 'complete',
         taskIds: tasks.map((t) => t.id),

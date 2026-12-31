@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Image, Modal, Platform, Text, View } from 'react-native';
 import { useAudioPlayer } from 'expo-audio';
+import { playSoundEffect } from '../../data/soundEffects';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
@@ -74,9 +75,7 @@ export default function CraneGallery({ habits, index, today, celebrate, onClose 
     if (!showing) return;
     let cancelled = false;
     const start = Math.min(2.61, progress.value * FOLD_MS / 1000);
-    player.seekTo(start).then(() => {
-      if (!cancelled) player.play();
-    }).catch(() => {});
+    void playSoundEffect(player, start, () => cancelled);
     return () => { cancelled = true; };
   }, [player, progress, showing, dip]);
 

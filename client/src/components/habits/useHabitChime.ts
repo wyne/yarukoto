@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import { useAudioPlayer } from 'expo-audio';
+import { playSoundEffect } from '../../data/soundEffects';
 
 /**
  * The sound of a habit's day being kept: a soft press and two rising wooden
@@ -10,13 +11,11 @@ import { useAudioPlayer } from 'expo-audio';
  * back tomorrow, and the sound is half of what makes the tap worth repeating.
  * It plays only when the day is made, not on each step toward a count, and
  * never on an undo.
- *
- * Silent mode is already handled where the task ding sets the audio mode.
  */
 export function useHabitChime(): () => void {
   const player = useAudioPlayer(require('../../../assets/sounds/habit.wav'));
   return useCallback(() => {
     player.pause();
-    player.seekTo(0).then(() => player.play());
+    void playSoundEffect(player);
   }, [player]);
 }
