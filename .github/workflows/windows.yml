@@ -80,6 +80,9 @@ jobs:
             npm run build
             exit
           fi
+          # A secret pasted from the key file keeps its final newline, which
+          # Tauri's base64 decoder rejects. The key itself has no whitespace.
+          TAURI_SIGNING_PRIVATE_KEY=$(printf '%s' "$TAURI_SIGNING_PRIVATE_KEY" | tr -d '[:space:]')
           if [ -n "$PUBLIC_KEY" ] && [ -z "$TAURI_SIGNING_PRIVATE_KEY" ] ||
              [ -z "$PUBLIC_KEY" ] && [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
             echo "Set both Tauri signing keys or neither."
