@@ -29,6 +29,15 @@ function sameSecret(a: string, b: string): boolean {
 }
 
 /**
+ * The token in an Authorization header, or '' when there isn't one. `Bearer` is
+ * optional: some MCP clients ask for the header's whole value, where a person
+ * pastes the token alone. Any other scheme has a space in it and is refused.
+ */
+function bearerToken(header = ''): string {
+  return /^(?:bearer +)?(\S+)$/i.exec(header.trim())?.[1] ?? '';
+}
+
+/**
  * Resolves a bearer token to who it acts as, or null.
  *
  * The env token is the household owner, exactly as it was the only credential
@@ -77,11 +86,10 @@ function rejection(db: Database.Database, token: string): 'signed_out' | 'unauth
 /** An `onRequest` hook that rejects anything without a valid bearer token. */
 export function requireAuth(db: Database.Database) {
   return (request: FastifyRequest, reply: FastifyReply, done: (err?: Error) => void): void => {
-    const header = request.headers.authorization ?? '';
-    const [scheme, token] = header.split(' ');
-    const viewer = scheme === 'Bearer' && token ? resolveToken(db, token) : null;
+    const token = bearerToken(request.headers.authorization);
+    const viewer = resolveToken(db, token);
     if (!viewer) {
-      reply.code(401).send({ error: rejection(db, scheme === 'Bearer' ? (token ?? '') : '') });
+      reply.code(401).send({ error: rejection(db, token) });
       return;
     }
     // An assistant's token sits in another program's config, so it is refused

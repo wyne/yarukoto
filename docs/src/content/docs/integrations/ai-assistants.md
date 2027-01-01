@@ -28,6 +28,9 @@ hermes mcp add yarukoto --url https://todo.example.com/mcp
 
 Then start a new session, or run `/reload mcp` in one that's open.
 
+If the Hermes app asks for `YARUKOTO_AUTHORIZATION` instead, paste the token there. On a server that
+answers `unauthorized`, put `Bearer` and a space in front of it: older servers need both.
+
 ### Claude Code
 
 ```bash
