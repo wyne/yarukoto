@@ -8,7 +8,7 @@ import { alpha, priorityColor } from '../../theme/colors';
 import { makeStyles } from '../../theme/styles';
 import { fonts } from '../../theme/typography';
 import { useAccent, useColors } from '../../theme/ThemeContext';
-import { addDays, formatTime24to12, fromISODate, isSameDay, toISODate, weekdayShort } from '../../data/dateUtils';
+import { addDays, dayNumber, formatTime24to12, fromISODate, isSameDay, toISODate, weekdayShort } from '../../data/dateUtils';
 import { ListDef, Task } from '../../data/types';
 import { dayTargetId } from '../../drag/hitTest';
 import { useDropTarget } from '../../drag/useDropTarget';
@@ -35,6 +35,8 @@ const NO_TASKS: Task[] = [];
 interface Props {
   startDate: Date;
   onShiftDays: (delta: number) => void;
+  /** Kept on the day at the left edge, with the fraction it is scrolled past, for the month's band. */
+  leadDay?: SharedValue<number>;
   selectedDate: Date;
   today: Date;
   byDate: Map<string, Task[]>;
@@ -75,6 +77,7 @@ interface Props {
 export default function WeekGrid({
   startDate,
   onShiftDays,
+  leadDay,
   selectedDate,
   today,
   byDate,
@@ -127,6 +130,17 @@ export default function WeekGrid({
     }
   );
 
+  // A swipe moves the start date and its slot together, so this stands still through
+  // one and the band can't jump when the new date is rendered.
+  const slotZeroDay = dayNumber(startDate) - page;
+  useAnimatedReaction(
+    () => slotZeroDay + (strideX.value > 0 ? (0 - scrollX.value) / strideX.value : restSlot.value),
+    (day) => {
+      if (leadDay) leadDay.value = day;
+    },
+    [slotZeroDay, leadDay]
+  );
+
   const shiftDays = (delta: number) => {
     setPage((slot) => slot + delta);
     onShiftDays(delta);
@@ -163,8 +177,8 @@ export default function WeekGrid({
         : from;
       restSlot.value = to;
       scrollX.value = withSpring(-to * strideX.value, { ...SETTLE, velocity });
-      // The dates change hands now rather than on landing, so the month's band and
-      // a swipe that interrupts this one both start from the day it is headed to.
+      // The dates change hands now rather than on landing, so a swipe that interrupts
+      // this one starts from the day it is headed to.
       if (to !== from) scheduleOnRN(shiftDays, to - from);
     });
 
@@ -189,9 +203,12 @@ export default function WeekGrid({
                 key={`${slot}:${iso}`}
                 settled={settled}
                 scrollX={scrollX}
-                slotX={slot * stride}
                 restX={-page * stride}
-                style={swipeable ? [styles.placed, { width: columnWidth }] : styles.shared}
+                style={
+                  swipeable
+                    ? [styles.placed, { left: EDGE_PADDING + slot * stride, width: columnWidth }]
+                    : styles.shared
+                }
               >
                 <DayColumn
                   iso={iso}
@@ -231,15 +248,12 @@ export default function WeekGrid({
 function ColumnFrame({
   settled,
   scrollX,
-  slotX,
   restX,
   style,
   children,
 }: {
   settled: boolean;
   scrollX: SharedValue<number>;
-  /** The column's place along the track. */
-  slotX: number;
   /** Where the track is when it is at rest. */
   restX: number;
   style: StyleProp<ViewStyle>;
@@ -250,9 +264,9 @@ function ColumnFrame({
   const moving = useAnimatedStyle(
     () => ({
       opacity: settled ? 1 : Math.min(1, Math.abs(scrollX.value - restX) / REVEAL_TRAVEL),
-      transform: [{ translateX: slotX + scrollX.value }],
+      transform: [{ translateX: scrollX.value }],
     }),
-    [settled, slotX, restX]
+    [settled, restX]
   );
   return (
     <Animated.View aria-hidden={!settled} pointerEvents={settled ? 'auto' : 'none'} style={[style, moving]}>
@@ -596,10 +610,9 @@ const useStyles = makeStyles((c) => ({
     flex: 1,
     minWidth: 0,
   },
-  /** A column on the swipeable track, moved to its slot from the first one. */
+  /** A column on the swipeable track. Its slot is laid out, so it is right from the first frame. */
   placed: {
     position: 'absolute',
-    left: EDGE_PADDING,
     top: 0,
     bottom: 0,
   },
