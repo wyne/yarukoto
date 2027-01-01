@@ -11,7 +11,7 @@ export type Priority = 'none' | 'low' | 'medium' | 'high';
  * the client hides the UI but keeps sending the field, since a wrongly stripped field
  * is unrecoverable and a wrongly hidden row is not. See AGENTS.md.
  */
-export const SERVER_FEATURES = ['taskReminders', 'savedFilters', 'household', 'taskRepeat', 'deleteAccount', 'eraseHousehold', 'taskHistory', 'boardLayout', 'habits', 'habitReminders', 'notePhotos', 'activityGraph'] as const;
+export const SERVER_FEATURES = ['taskReminders', 'savedFilters', 'household', 'taskRepeat', 'deleteAccount', 'eraseHousehold', 'taskHistory', 'boardLayout', 'habits', 'habitReminders', 'notePhotos', 'activityGraph', 'assistants'] as const;
 export type ServerFeature = (typeof SERVER_FEATURES)[number];
 
 export interface Subtask {
@@ -249,12 +249,15 @@ export interface HouseholdMember {
   deletedAt?: string;
 }
 
-/** A signed-in device. `userId` null is a household integration (Home Assistant). */
+/**
+ * A signed-in device. `userId` null is a household integration (Home Assistant).
+ * An `assistant` is an AI client holding a token that only opens `/mcp`.
+ */
 export interface HouseholdDevice {
   id: string;
   userId: string | null;
   name: string;
-  kind: 'app' | 'integration';
+  kind: 'app' | 'integration' | 'assistant';
   createdAt: string;
   lastSeenAt?: string;
   revokedAt?: string;

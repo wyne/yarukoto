@@ -12,6 +12,7 @@ import { useSyncStatus, useTasks } from '../../data/TaskContext';
 import { lastSyncedLabel } from '../../data/dateUtils';
 import { MAC } from '../../data/platform';
 import AccountPane from '../settings/AccountPane';
+import AssistantPane from '../settings/AssistantPane';
 import AddDevicePane, { ApproveFor } from '../settings/AddDevicePane';
 import {
   AppearanceGroup,
@@ -45,7 +46,7 @@ interface Props {
 
 type Tab = 'general' | 'account' | 'household' | 'server';
 /** A page pushed inside the phone sheet; `root` is the summary list it opens on. */
-type Page = 'root' | 'account' | 'people' | 'devices' | 'add' | 'server';
+type Page = 'root' | 'account' | 'people' | 'devices' | 'add' | 'assistant' | 'server';
 
 const PAGE_TITLES: Record<Page, string> = {
   root: 'Settings',
@@ -53,6 +54,7 @@ const PAGE_TITLES: Record<Page, string> = {
   people: 'People',
   devices: 'Devices',
   add: 'Add a device',
+  assistant: 'Connect an AI assistant',
   server: 'Server',
 };
 
@@ -83,8 +85,8 @@ export default function ServerSheet({ visible, onClose, pairCode }: Props) {
   const { height } = useWindowSizeWhile(visible);
   const [tab, setTab] = useState<Tab>('general');
   const [page, setPage] = useState<Page>('root');
-  /** Desktop only: Household is showing Add a device in place of its lists. */
-  const [adding, setAdding] = useState(false);
+  /** Desktop only: the page Household is showing in place of its lists. */
+  const [adding, setAdding] = useState<'add' | 'assistant' | null>(null);
   const [addFor, setAddFor] = useState<ApproveFor>('self');
 
   const server = state.mode === 'server';
@@ -97,19 +99,24 @@ export default function ServerSheet({ visible, onClose, pairCode }: Props) {
     if (pairCode && hasHousehold) {
       setAddFor('self');
       setTab('household');
-      setAdding(true);
+      setAdding('add');
       setPage('add');
     } else {
       setTab('general');
-      setAdding(false);
+      setAdding(null);
       setPage('root');
     }
   }, [visible, pairCode, hasHousehold]);
 
   const startAdding = (as: ApproveFor) => {
     setAddFor(as);
-    setAdding(true);
+    setAdding('add');
     setPage('add');
+  };
+
+  const startAssistant = () => {
+    setAdding('assistant');
+    setPage('assistant');
   };
 
   const leave = () => {
@@ -157,8 +164,8 @@ export default function ServerSheet({ visible, onClose, pairCode }: Props) {
       <Sheet
         visible={visible}
         onClose={onClose}
-        title={adding && tab === 'household' ? 'Add a device' : (tabs.find((t) => t.id === tab)?.label ?? 'Settings')}
-        onBack={adding && tab === 'household' ? () => setAdding(false) : undefined}
+        title={adding && tab === 'household' ? PAGE_TITLES[adding] : (tabs.find((t) => t.id === tab)?.label ?? 'Settings')}
+        onBack={adding && tab === 'household' ? () => setAdding(null) : undefined}
         dialogWidth={DIALOG_WIDTH}
         dialogMinHeight={DIALOG_MIN_HEIGHT}
         toolbar={
@@ -167,7 +174,7 @@ export default function ServerSheet({ visible, onClose, pairCode }: Props) {
             current={tab}
             onPick={(id) => {
               setTab(id);
-              setAdding(false);
+              setAdding(null);
             }}
           />
         }
@@ -187,12 +194,14 @@ export default function ServerSheet({ visible, onClose, pairCode }: Props) {
           )}
           {tab === 'account' && <AccountPane household={household} onLeft={onClose} />}
           {tab === 'household' &&
-            (adding ? (
+            (adding === 'add' ? (
               addPane
+            ) : adding === 'assistant' ? (
+              <AssistantPane household={household} />
             ) : (
               <>
                 <PeoplePane household={household} desktop onAdd={startAdding} />
-                <DevicesPane household={household} desktop onAdd={startAdding} />
+                <DevicesPane household={household} desktop onAdd={startAdding} onConnectAssistant={startAssistant} />
               </>
             ))}
           {tab === 'server' && <ServerPane onLeft={onClose} />}
@@ -216,8 +225,9 @@ export default function ServerSheet({ visible, onClose, pairCode }: Props) {
       {page === 'root' && <PhoneRoot household={household} hasHousehold={hasHousehold} onOpen={setPage} onAdd={startAdding} onLeft={onClose} />}
       {page === 'account' && <AccountPane household={household} onLeft={onClose} />}
       {page === 'people' && <PeoplePane household={household} desktop={false} onAdd={startAdding} />}
-      {page === 'devices' && <DevicesPane household={household} desktop={false} onAdd={startAdding} />}
+      {page === 'devices' && <DevicesPane household={household} desktop={false} onAdd={startAdding} onConnectAssistant={startAssistant} />}
       {page === 'add' && addPane}
+      {page === 'assistant' && <AssistantPane household={household} />}
       {page === 'server' && <ServerPane onLeft={onClose} />}
     </Sheet>
   );

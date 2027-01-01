@@ -47,7 +47,8 @@ To revoke one, tap it and confirm **Sign out** (on a computer, select it and cli
 the **−** under the list). It will need a new code to sign in again. You see your own devices; an
 admin sees everyone's.
 
-The [browser extension](/using/browser-extension/) appears here too, as **Browser extension**.
+The [browser extension](/using/browser-extension/) appears here too, as **Browser extension**,
+and so does every [AI assistant](/integrations/ai-assistants/) you've connected.
 
 ## Removing a person
 

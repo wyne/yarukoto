@@ -3,6 +3,7 @@ import { ActivityIndicator, Text, View } from 'react-native';
 import Pressable from '../HoverPressable';
 import { makeStyles } from '../../theme/styles';
 import { fonts } from '../../theme/typography';
+import { useTasks } from '../../data/TaskContext';
 import { useAccent } from '../../theme/ThemeContext';
 import { HouseholdDevice, HouseholdMember } from '../../data/types';
 import { Group, ListButtons, Note, PAGE_GAP, Row } from './parts';
@@ -20,6 +21,13 @@ interface Props {
   desktop: boolean;
   onAdd: (as: ApproveFor) => void;
 }
+
+interface DevicesProps extends Props {
+  onConnectAssistant: () => void;
+}
+
+/** What a device is, when its name alone might not say. */
+const kindLabel = (d: HouseholdDevice) => (d.kind === 'assistant' ? 'AI assistant' : null);
 
 /** A small bordered button on a selected desktop row. */
 function RowButton({ label, onPress, danger }: { label: string; onPress: () => void; danger?: boolean }) {
@@ -120,13 +128,20 @@ export function PeoplePane({ household, desktop, onAdd }: Props) {
   );
 }
 
-export function DevicesPane({ household, desktop, onAdd }: Props) {
+export function DevicesPane({ household, desktop, onAdd, onConnectAssistant }: DevicesProps) {
+  const { supportsFeature } = useTasks();
   const { me, admin, devices, deviceId } = household;
   const [selected, setSelected] = useState<string | null>(null);
   if (!me) return null;
   if (devices === null) {
     return household.error ? <Note tone="error">{household.error}</Note> : <ActivityIndicator style={{ alignSelf: 'flex-start' }} />;
   }
+
+  const connectAssistant = supportsFeature('assistants') ? (
+    <Group note="Lets an assistant such as Hermes Agent or Claude Code read and change your tasks.">
+      <Row title="Connect an AI assistant…" tone="action" onPress={onConnectAssistant} />
+    </Group>
+  ) : null;
 
   const isThis = (d: HouseholdDevice) => d.id === deviceId;
   // This device leaves through Sign out under Account, which also forgets the server here.
@@ -149,7 +164,7 @@ export function DevicesPane({ household, desktop, onAdd }: Props) {
               subtitle={
                 isThis(d)
                   ? 'This device'
-                  : [admin && d.userId !== me.id ? ownerName(household, d) : null, seenLabel(d)].filter(Boolean).join(' · ')
+                  : [admin && d.userId !== me.id ? ownerName(household, d) : null, kindLabel(d), seenLabel(d)].filter(Boolean).join(' · ')
               }
               selected={selected === d.id}
               onPress={() => setSelected(d.id)}
@@ -168,6 +183,7 @@ export function DevicesPane({ household, desktop, onAdd }: Props) {
           />
         </Group>
         <ConnectExtension household={household} />
+        {connectAssistant}
         {household.error ? <Note tone="error">{household.error}</Note> : null}
       </View>
     );
@@ -197,7 +213,7 @@ export function DevicesPane({ household, desktop, onAdd }: Props) {
               subtitle={
                 isThis(d)
                   ? 'This device'
-                  : [g.label === 'Household' ? ownerName(household, d) : null, seenLabel(d)].filter(Boolean).join(' · ')
+                  : [g.label === 'Household' ? ownerName(household, d) : null, kindLabel(d), seenLabel(d)].filter(Boolean).join(' · ')
               }
               onPress={canSignOut(d) ? () => household.signOutDevice(d) : undefined}
             />
@@ -207,6 +223,7 @@ export function DevicesPane({ household, desktop, onAdd }: Props) {
       <Group>
         <Row title="Add a device…" tone="action" onPress={() => onAdd('self')} />
       </Group>
+      {connectAssistant}
       {household.error ? <Note tone="error">{household.error}</Note> : null}
     </View>
   );

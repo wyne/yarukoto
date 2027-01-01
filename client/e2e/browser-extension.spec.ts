@@ -30,7 +30,12 @@ const test = base.extend<{ context: BrowserContext; worker: Worker }>({
     fs.rmSync(dir, { recursive: true, force: true });
   },
   worker: async ({ context }, use) => {
-    await use(context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker')));
+    const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+    // Installing opens the extension's page, in whichever blank tab is in front.
+    // Let it land before a test opens a tab, or it takes that one over.
+    const options = extensionPage(worker, 'options.html');
+    await expect.poll(() => context.pages().some((page) => page.url() === options)).toBe(true);
+    await use(worker);
   },
 });
 

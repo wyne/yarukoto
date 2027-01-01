@@ -12,6 +12,7 @@ import { registerHouseholdRoutes, registerPairingRoutes } from '../src/routes/ho
 import { registerHistoryRoutes } from '../src/routes/history';
 import { registerSyncRoutes } from '../src/routes/sync';
 import { registerTaskRoutes } from '../src/routes/tasks';
+import { registerMcpRoutes } from '../src/mcp';
 import { OWNER_VIEWER } from '../src/access';
 import { PAIRING_TTL_MS, approvePairing, describeHousehold, eraseHousehold, startPairing, pollPairing } from '../src/household';
 import { authedApp, OWNER_AUTH } from './helpers';
@@ -47,6 +48,7 @@ async function household() {
   registerTaskRoutes(app, db);
   registerHistoryRoutes(app, db);
   registerHouseholdRoutes(app, db);
+  registerMcpRoutes(app, db);
   // Pairing start and poll sit outside auth in index.ts; here they sit behind
   // it only in the sense that the hook rejects them, so give them their own app.
   const open = (await import('fastify')).default();
@@ -555,4 +557,62 @@ test('note photos require a winning edit, follow task visibility and are erased 
   await h.app.close();
   await h.open.close();
   h.db.close();
+});
+
+test('an assistant token opens /mcp as its person, and nothing else, until it is signed out', async () => {
+  const { app, db, pair } = await household();
+  const created = await app.inject({
+    headers: OWNER_AUTH,
+    method: 'POST',
+    url: '/api/v1/assistants',
+    payload: { name: ' Hermes ' },
+  });
+  assert.equal(created.statusCode, 200);
+  const { device, token } = created.json();
+  assert.equal(device.name, 'Hermes');
+  assert.equal(device.kind, 'assistant');
+  assert.equal(device.userId, 'u-owner');
+  const stored = db.prepare('SELECT token_hash FROM devices WHERE id = ?').get(device.id) as { token_hash: string };
+  assert.notEqual(stored.token_hash, token);
+
+  const auth = { authorization: `Bearer ${token}` };
+  const addTask = () =>
+    app.inject({
+      headers: { ...auth, accept: 'application/json, text/event-stream' },
+      method: 'POST',
+      url: '/mcp',
+      payload: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'create_task', arguments: { text: 'water plants' } } },
+    });
+  assert.equal((await addTask()).statusCode, 200);
+  const added = db.prepare("SELECT owner_id FROM tasks WHERE title = 'water plants'").get() as { owner_id: string };
+  assert.equal(added.owner_id, 'u-owner');
+
+  for (const [method, url] of [
+    ['GET', '/api/v1/sync'],
+    ['GET', '/api/v1/tasks'],
+    ['GET', '/api/v1/household'],
+    ['POST', '/api/v1/assistants'],
+    ['POST', '/api/v1/pair/approve'],
+    ['DELETE', '/api/v1/household'],
+    ['GET', '/api/v1/tasks?x=/mcp'],
+  ] as const) {
+    assert.equal((await app.inject({ headers: auth, method, url })).statusCode, 403, `${method} ${url}`);
+  }
+
+  assert.equal(
+    (await app.inject({ headers: OWNER_AUTH, method: 'DELETE', url: `/api/v1/devices/${device.id}` })).statusCode,
+    200
+  );
+  assert.equal((await addTask()).statusCode, 401);
+
+  const nameless = await app.inject({ headers: OWNER_AUTH, method: 'POST', url: '/api/v1/assistants', payload: {} });
+  assert.equal(nameless.statusCode, 400);
+  const integration = await pair(OWNER_AUTH, 'integration');
+  const refused = await app.inject({
+    headers: integration.auth,
+    method: 'POST',
+    url: '/api/v1/assistants',
+    payload: { name: 'X' },
+  });
+  assert.equal(refused.statusCode, 403);
 });

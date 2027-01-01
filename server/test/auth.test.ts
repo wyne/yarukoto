@@ -44,3 +44,16 @@ test('protected routes accept the configured bearer token', async () => {
   assert.deepEqual(response.json(), { ok: true });
   await app.close();
 });
+
+test('a token sent without its scheme is accepted, and other schemes are not', async () => {
+  const app = await buildApp();
+  const status = async (authorization: string) =>
+    (await app.inject({ method: 'GET', url: '/private', headers: { authorization } })).statusCode;
+
+  assert.equal(await status('test'), 200);
+  assert.equal(await status('bearer test'), 200);
+  for (const refused of ['wrong', 'Bearer', 'Basic test', 'Bearer Bearer test', '']) {
+    assert.equal(await status(refused), 401, refused);
+  }
+  await app.close();
+});
