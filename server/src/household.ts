@@ -46,7 +46,7 @@ interface DeviceRow {
   id: string;
   user_id: string | null;
   name: string;
-  kind: 'app' | 'integration';
+  kind: HouseholdDevice['kind'];
   created_at: string;
   last_seen_at: string | null;
   revoked_at: string | null;
@@ -101,6 +101,13 @@ export function normalizeCode(code: string): string {
 
 function newToken(): string {
   return `yk_${crypto.randomBytes(32).toString('base64url')}`;
+}
+
+function insertDevice(db: Database.Database, device: DeviceRow, token: string): void {
+  db.prepare(
+    `INSERT INTO devices (id, user_id, name, kind, token_hash, created_at)
+     VALUES (@id, @user_id, @name, @kind, @tokenHash, @created_at)`
+  ).run({ ...device, tokenHash: hashToken(token) });
 }
 
 function cleanName(name: unknown, fallback: string): string {
@@ -213,10 +220,7 @@ export function approvePairing(
       last_seen_at: null,
       revoked_at: null,
     };
-    db.prepare(
-      `INSERT INTO devices (id, user_id, name, kind, token_hash, created_at)
-       VALUES (@id, @user_id, @name, @kind, @tokenHash, @created_at)`
-    ).run({ ...device, tokenHash: hashToken(token) });
+    insertDevice(db, device, token);
     db.prepare("UPDATE pairings SET status = 'approved', user_id = ?, token = ? WHERE id = ?").run(
       userId,
       token,
@@ -255,6 +259,38 @@ export function pollPairing(db: Database.Database, pairingId: string, secret: st
     member: user ? memberFromRow(user) : null,
     integration: !pairing.user_id,
   };
+}
+
+// ---- Assistants ------------------------------------------------------------
+
+/**
+ * A token for an AI assistant to use `/mcp` as the person who made it. An MCP
+ * client is configured by pasting, and can't show a code or poll, so the token
+ * is handed straight to its maker, once: only the hash is stored. It is a
+ * device like any other, so it is listed, signed out and removed with its
+ * person the same way; the auth hook keeps it to `/mcp`.
+ */
+export function createAssistant(
+  db: Database.Database,
+  viewer: Viewer,
+  name: unknown,
+  now = Date.now()
+): { device: HouseholdDevice; token: string } {
+  if (viewer.kind !== 'user') throw new HouseholdError('forbidden', 'Only a person can connect an assistant');
+  const clean = cleanName(name, '');
+  if (!clean) throw new HouseholdError('bad_request', 'An assistant needs a name');
+  const token = newToken();
+  const device: DeviceRow = {
+    id: `d-${crypto.randomUUID()}`,
+    user_id: viewer.userId,
+    name: clean,
+    kind: 'assistant',
+    created_at: new Date(now).toISOString(),
+    last_seen_at: null,
+    revoked_at: null,
+  };
+  insertDevice(db, device, token);
+  return { device: deviceFromRow(device), token };
 }
 
 // ---- People and devices ----------------------------------------------------

@@ -6,6 +6,7 @@ import {
   ApproveAs,
   HouseholdError,
   approvePairing,
+  createAssistant,
   deleteOwnAccount,
   describeHousehold,
   eraseHousehold,
@@ -99,6 +100,12 @@ export function registerHouseholdRoutes(app: FastifyInstance, db: Database.Datab
 
   app.post<{ Params: { id: string } }>('/api/v1/users/:id/restore', async (request, reply) => {
     await respond(reply, () => ({ member: restoreMember(db, viewerOf(request), request.params.id) }));
+  });
+
+  // The answer is the only time the token is ever readable.
+  app.post<{ Body: { name?: string } }>('/api/v1/assistants', async (request, reply) => {
+    reply.header('cache-control', 'no-store');
+    await respond(reply, () => createAssistant(db, viewerOf(request), request.body?.name));
   });
 
   app.delete<{ Params: { id: string } }>('/api/v1/devices/:id', async (request, reply) => {

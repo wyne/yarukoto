@@ -68,7 +68,9 @@ export function useHouseholdAdmin(active: boolean) {
   const signOutDevice = (device: HouseholdDevice) =>
     confirmDestructive(
       `Sign out "${device.name}"?`,
-      'It will need a new code to sign in again.',
+      device.kind === 'assistant'
+        ? 'Its token stops working. To use it again, connect it with a new one.'
+        : 'It will need a new code to sign in again.',
       act(() => api.revokeDevice(device.id)),
       'Sign out'
     );

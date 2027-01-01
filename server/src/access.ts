@@ -9,8 +9,12 @@ import { HouseholdRole } from '@yarukoto/domain/types';
  * some route is how a private list ends up on someone else's phone.
  */
 export type Viewer =
-  /** A person, signed in on one of their devices or with the env token. */
-  | { kind: 'user'; userId: string; role: HouseholdRole; deviceId: string | null }
+  /**
+   * A person, signed in on one of their devices or with the env token.
+   * `mcpOnly` is an AI assistant they connected: it sees what they see, but the
+   * auth hook lets it reach `/mcp` and nothing else.
+   */
+  | { kind: 'user'; userId: string; role: HouseholdRole; deviceId: string | null; mcpOnly?: true }
   /** A household integration (Home Assistant): shared lists only, no Inbox. */
   | { kind: 'household'; deviceId: string };
 

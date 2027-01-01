@@ -123,6 +123,10 @@ write reads the stored row, merges only the fields it was given, and goes throug
 None of this is negotiated through `SERVER_FEATURES`: the app never calls these
 routes, so there is no UI to gate and no field to strip.
 
+The exception is making an assistant's token from Settings (`POST /api/v1/assistants`, behind
+`assistants`). That token is a device row of kind `assistant`, and `requireAuth` refuses it on
+every route but `/mcp`. Keep that check in the auth hook, so a new route is closed to it by default.
+
 Saved filters are the one synced record these routes read but never write:
 `GET /api/v1/filters/:id/tasks` evaluates the stored criteria with the shared
 `filterTasks` (`packages/domain/src/taskFilter.ts`), not with SQL, so a filter admits the same

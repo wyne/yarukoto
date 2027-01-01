@@ -123,6 +123,8 @@ export interface Api {
   removeMember: (id: string) => Promise<HouseholdMember>;
   restoreMember: (id: string) => Promise<HouseholdMember>;
   revokeDevice: (id: string) => Promise<HouseholdDevice>;
+  /** A token for an AI assistant, readable only in this answer. Gated on `assistants`. */
+  createAssistant: (name: string) => Promise<{ device: HouseholdDevice; token: string }>;
   /** Permanently erases the signed-in person. Gated on the `deleteAccount` feature. */
   deleteAccount: () => Promise<void>;
   /** The owner's counterpart: erases everything on the server. Gated on `eraseHousehold`. */
@@ -271,6 +273,8 @@ export function createApi(serverUrl: string, token: string): Api {
       (await request(`/api/v1/users/${encodeURIComponent(id)}/restore`, { method: 'POST' })).member,
     revokeDevice: async (id) =>
       (await request(`/api/v1/devices/${encodeURIComponent(id)}`, { method: 'DELETE' })).device,
+    createAssistant: (name) =>
+      request('/api/v1/assistants', { method: 'POST', body: JSON.stringify({ name }) }),
     deleteAccount: async () => {
       await request('/api/v1/me', { method: 'DELETE' });
     },

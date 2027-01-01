@@ -12,6 +12,9 @@ declare module 'fastify' {
   }
 }
 
+/** The MCP endpoint, the only route an assistant's token opens. */
+export const MCP_PATH = '/mcp';
+
 /** How stale `last_seen_at` may get before a request rewrites it. */
 const LAST_SEEN_RESOLUTION_MS = 60_000;
 
@@ -38,12 +41,12 @@ export function resolveToken(db: Database.Database, token: string): Viewer | nul
 
   const row = db
     .prepare(
-      `SELECT d.id, d.user_id, d.last_seen_at, u.role, u.deleted_at AS user_deleted_at
+      `SELECT d.id, d.user_id, d.kind, d.last_seen_at, u.role, u.deleted_at AS user_deleted_at
        FROM devices d LEFT JOIN users u ON u.id = d.user_id
        WHERE d.token_hash = ? AND d.revoked_at IS NULL`
     )
     .get(hashToken(token)) as
-    | { id: string; user_id: string | null; last_seen_at: string | null; role: HouseholdRole | null; user_deleted_at: string | null }
+    | { id: string; user_id: string | null; kind: string; last_seen_at: string | null; role: HouseholdRole | null; user_deleted_at: string | null }
     | undefined;
   if (!row) return null;
   if (row.user_id && (!row.role || row.user_deleted_at)) return null;
@@ -54,7 +57,7 @@ export function resolveToken(db: Database.Database, token: string): Viewer | nul
   }
 
   return row.user_id
-    ? { kind: 'user', userId: row.user_id, role: row.role!, deviceId: row.id }
+    ? { kind: 'user', userId: row.user_id, role: row.role!, deviceId: row.id, ...(row.kind === 'assistant' ? { mcpOnly: true as const } : {}) }
     : { kind: 'household', deviceId: row.id };
 }
 
@@ -79,6 +82,13 @@ export function requireAuth(db: Database.Database) {
     const viewer = scheme === 'Bearer' && token ? resolveToken(db, token) : null;
     if (!viewer) {
       reply.code(401).send({ error: rejection(db, scheme === 'Bearer' ? (token ?? '') : '') });
+      return;
+    }
+    // An assistant's token sits in another program's config, so it is refused
+    // everywhere but the tools: it can't read a backup, manage people or sign
+    // in more devices, whoever it belongs to.
+    if (viewer.kind === 'user' && viewer.mcpOnly && request.routeOptions.url !== MCP_PATH) {
+      reply.code(403).send({ error: 'forbidden', message: 'This token only works with the MCP endpoint, /mcp.' });
       return;
     }
     request.viewer = viewer;

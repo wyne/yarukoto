@@ -29,6 +29,7 @@ All endpoints are under `/api/v1` and require `Authorization: Bearer <token>`, e
 | `GET /household` | People and devices. An admin sees everyone's, including removed people. |
 | `PATCH /users/:id` | Rename yourself (or anyone, as an admin). |
 | `DELETE /users/:id` | Remove a person (admin). Soft: they are signed out and their things hidden. `POST /users/:id/restore` brings them back with everything. |
+| `POST /assistants` | Create a token for an AI assistant, with a `name`. Returns the `device` and its `token`, which is never readable again. The token works only at `/mcp`, as the person who made it. |
 | `DELETE /devices/:id` | Sign a device out. Your own, or anyone's as an admin. |
 
 ## Household

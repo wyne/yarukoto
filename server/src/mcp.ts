@@ -11,6 +11,7 @@ import { isValidTimeZone, wallClockNow } from './clock';
 import { env } from './env';
 import { buildInfo } from './version';
 import { OWNER_VIEWER, Viewer } from './access';
+import { MCP_PATH } from './auth';
 import { viewerOf } from './viewer';
 import {
   PRIORITIES,
@@ -39,7 +40,7 @@ import {
  * every tool is a single request/response and there is nothing to stream.
  */
 export function registerMcpRoutes(app: FastifyInstance, db: Database.Database): void {
-  app.post('/mcp', async (request, reply) => {
+  app.post(MCP_PATH, async (request, reply) => {
     const server = buildMcpServer(db, viewerOf(request));
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     reply.hijack();
@@ -53,8 +54,8 @@ export function registerMcpRoutes(app: FastifyInstance, db: Database.Database): 
 
   // No sessions means no server-initiated stream (GET) and nothing to end (DELETE).
   const notAllowed = { jsonrpc: '2.0', error: { code: -32000, message: 'Method not allowed.' }, id: null };
-  app.get('/mcp', async (_request, reply) => reply.code(405).header('allow', 'POST').send(notAllowed));
-  app.delete('/mcp', async (_request, reply) => reply.code(405).header('allow', 'POST').send(notAllowed));
+  app.get(MCP_PATH, async (_request, reply) => reply.code(405).header('allow', 'POST').send(notAllowed));
+  app.delete(MCP_PATH, async (_request, reply) => reply.code(405).header('allow', 'POST').send(notAllowed));
 }
 
 const timeZoneArg = z
