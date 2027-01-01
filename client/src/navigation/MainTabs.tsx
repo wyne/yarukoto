@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import React, { createContext, memo, useCallback, useContext, useDeferredValue, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { LayoutChangeEvent, PanResponder, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSharedValue, withTiming } from 'react-native-reanimated';
@@ -18,17 +18,19 @@ import {
   DRAWER_CLOSE_MS,
   DRAWER_OPEN_EASING,
   DRAWER_OPEN_MS,
+  DRAWER_PREMOUNTED,
   DESKTOP_LIST_MIN_WIDTH,
   DETAIL_COLUMN_WIDTH,
   SIDEBAR_RESIZABLE,
   SidebarProvider,
+  useDrawerState,
   useSidebar,
   useSidebarCollapsed,
   useSidebarWidth,
 } from './SidebarContext';
 import { DetailProvider, useDetail, useDetailPlacement } from './DetailContext';
 import { SelectionProvider, useSelectedIds } from './SelectionContext';
-import Sidebar, { SIDEBAR_COLLAPSED_WIDTH, SIDEBAR_WIDTH } from '../components/Sidebar';
+import Sidebar, { SIDEBAR_COLLAPSED_WIDTH, SIDEBAR_WIDTH, SidebarNavigationProps } from '../components/Sidebar';
 import SidebarResizer from '../components/sidebar/SidebarResizer';
 import { useSettled } from '../components/useWindowSelector';
 import { closeOpenSwipeRow, swipeRowOpen } from '../components/SwipeableRow';
@@ -125,17 +127,17 @@ const SWIPE_FAIL_Y = 15;
 const SWIPE_FLING = 350;
 
 /**
- * The phone only, because it is the only platform where there is anything to drag.
+ * Phones only, because they are where there is anything to drag.
  *
- * The drawer lives in a window that is always mounted there, so the panel is
- * already off screen waiting and follows the finger from the first pixel.
- * Elsewhere it is a Modal that is not presented until it opens — a swipe would
- * pull on nothing, then have a modal appear part-way through.
+ * The drawer is always mounted there, so the panel is already off screen waiting
+ * and follows the finger from the first pixel. On the web it is a Modal that is
+ * not presented until it opens — a swipe would pull on nothing, then have a modal
+ * appear part-way through.
  *
  * Not the Mac, which is iOS too: a click-and-drag rightward there is how a row
  * is carried, and the menu button and View ▸ Toggle Sidebar already open it.
  */
-const SWIPE_TO_OPEN = Platform.OS === 'ios' && !MAC;
+const SWIPE_TO_OPEN = DRAWER_PREMOUNTED && !MAC;
 const DETAIL_COLUMN_MIN_WIDTH = 320;
 const DETAIL_RESIZER_WIDTH = 11;
 /** Width of the task panel that slides over a narrow desktop window's list. */
@@ -320,84 +322,84 @@ function Layout() {
 
   return (
     <View style={styles.row} onLayout={handleRowLayout}>
-      <SideGutterProvider wide={wide}>
-        <DrawerSwipeArea>
-          <View style={styles.flex}>
+      <AndroidDrawerHost>
+        <SideGutterProvider wide={wide}>
+          <DrawerSwipeArea>
             <SafeAreaInsetsContext.Provider value={listInsets}>
               <Tabs />
               <UndoToast />
               {/* No column to give them, so the actions float over the list instead. */}
               {bulk && (!wide || cramped) && <BulkActions variant="bar" />}
             </SafeAreaInsetsContext.Provider>
-          </View>
-        </DrawerSwipeArea>
-        {showPane && (
-          <>
-            {DESKTOP_UI && (
-              <ResizeCursorView
-                style={styles.detailResizer}
-                accessibilityRole="adjustable"
-                accessibilityLabel="Resize task pane"
-                {...detailResizePan.panHandlers}
+          </DrawerSwipeArea>
+          {showPane && (
+            <>
+              {DESKTOP_UI && (
+                <ResizeCursorView
+                  style={styles.detailResizer}
+                  accessibilityRole="adjustable"
+                  accessibilityLabel="Resize task pane"
+                  {...detailResizePan.panHandlers}
+                >
+                  <View style={styles.detailResizerLine} />
+                </ResizeCursorView>
+              )}
+              <View
+                style={[
+                  styles.detailColumn,
+                  !DESKTOP_UI && styles.detailColumnBorder,
+                  // Wider by the inset rather than squeezed by it.
+                  !DESKTOP_UI && { width: DETAIL_COLUMN_WIDTH + insets.right, paddingRight: insets.right },
+                  // Clamped here as well as on resize: the sidebar widening takes from
+                  // the same row without the row's own width changing.
+                  DESKTOP_UI && { width: clampDetailColumnWidth(detailColumnWidth) },
+                ]}
               >
-                <View style={styles.detailResizerLine} />
-              </ResizeCursorView>
-            )}
+                <PaneEscape onClose={closeTask}>
+                  {bulk || !openTaskId ? (
+                    <BulkActions variant="pane" />
+                  ) : (
+                    // Opening from nothing has no earlier pane to keep showing.
+                    <TaskDetailView
+                      key={paneTaskId ?? openTaskId}
+                      taskId={paneTaskId ?? openTaskId}
+                      onClose={closeTask}
+                      variant="pane"
+                    />
+                  )}
+                </PaneEscape>
+              </View>
+            </>
+          )}
+        </SideGutterProvider>
+        {slideOver && (
+          <View style={styles.slideOverRoot}>
+            <Pressable
+              style={[StyleSheet.absoluteFill, styles.slideOverScrim]}
+              onPress={closeTask}
+              accessibilityLabel="Close task"
+            />
             <View
               style={[
-                styles.detailColumn,
-                !DESKTOP_UI && styles.detailColumnBorder,
-                // Wider by the inset rather than squeezed by it.
-                !DESKTOP_UI && { width: DETAIL_COLUMN_WIDTH + insets.right, paddingRight: insets.right },
-                // Clamped here as well as on resize: the sidebar widening takes from
-                // the same row without the row's own width changing.
-                DESKTOP_UI && { width: clampDetailColumnWidth(detailColumnWidth) },
+                styles.slideOverPanel,
+                {
+                  width:
+                    rowWidth.current && rowWidth.current < SLIDE_OVER_FULL_BELOW ? rowWidth.current : SLIDE_OVER_WIDTH,
+                },
               ]}
             >
               <PaneEscape onClose={closeTask}>
-                {bulk || !openTaskId ? (
-                  <BulkActions variant="pane" />
-                ) : (
-                  // Opening from nothing has no earlier pane to keep showing.
-                  <TaskDetailView
-                    key={paneTaskId ?? openTaskId}
-                    taskId={paneTaskId ?? openTaskId}
-                    onClose={closeTask}
-                    variant="pane"
-                  />
-                )}
+                <TaskDetailView
+                  key={paneTaskId ?? openTaskId}
+                  taskId={paneTaskId ?? openTaskId}
+                  onClose={closeTask}
+                  variant="pane"
+                />
               </PaneEscape>
             </View>
-          </>
-        )}
-      </SideGutterProvider>
-      {slideOver && (
-        <View style={styles.slideOverRoot}>
-          <Pressable
-            style={[StyleSheet.absoluteFill, styles.slideOverScrim]}
-            onPress={closeTask}
-            accessibilityLabel="Close task"
-          />
-          <View
-            style={[
-              styles.slideOverPanel,
-              {
-                width:
-                  rowWidth.current && rowWidth.current < SLIDE_OVER_FULL_BELOW ? rowWidth.current : SLIDE_OVER_WIDTH,
-              },
-            ]}
-          >
-            <PaneEscape onClose={closeTask}>
-              <TaskDetailView
-                key={paneTaskId ?? openTaskId}
-                taskId={paneTaskId ?? openTaskId}
-                onClose={closeTask}
-                variant="pane"
-              />
-            </PaneEscape>
           </View>
-        </View>
-      )}
+        )}
+      </AndroidDrawerHost>
       {!wide && !FINE_POINTER && <TaskDetailSheet />}
       <ServerSheet visible={serverOpen} onClose={closeServer} pairCode={serverPairCode} />
       <PairLinkHandler />
@@ -450,6 +452,8 @@ function PaneEscape({ onClose, children }: { onClose: () => void; children: Reac
  * starts.
  */
 function DrawerSwipeArea({ children }: { children: React.ReactNode }) {
+  const styles = useStyles();
+  const { drawerOpen } = useDrawerState();
   const { wide, openDrawer, drawerProgress } = useSidebar();
   // A task being carried across the screen is the same rightward motion this
   // gesture is looking for, and gesture-handler cancels the touches under a
@@ -475,16 +479,15 @@ function DrawerSwipeArea({ children }: { children: React.ReactNode }) {
    * it is in front — see `useClaimDrawerSwipe`. Being the whole screen is what
    * makes the gesture findable and also what makes it collide.
    *
-   * The detector has to be out here rather than on the drawer. The drawer is in
+   * The detector has to be out here rather than on the drawer. On iOS that is in
    * a window of its own, and a separate window cannot pass a touch it does not
    * want back to the app beneath it, so a catcher over there would swallow
    * whatever it covered. In the app's own tree gesture-handler can arbitrate,
    * which is what leaves scrolling and tapping alone.
    */
   const swipeOpen = Gesture.Pan()
-    // While open, the window overlay owns touches before they can reach this
-    // detector, so React does not need to subscribe the whole layout to the
-    // drawer's visibility merely to disable it.
+    // Nothing to do about an open drawer: it covers this area from outside it,
+    // so its touches never reach this detector.
     .enabled(SWIPE_TO_OPEN && !wide && !dragging)
     // Rightward only, so a row's own leftward swipe is never in the running.
     .activeOffsetX(SWIPE_ACTIVATE_X)
@@ -522,7 +525,45 @@ function DrawerSwipeArea({ children }: { children: React.ReactNode }) {
       });
     });
 
-  return <GestureDetector gesture={swipeOpen}>{children}</GestureDetector>;
+  return (
+    <GestureDetector gesture={swipeOpen}>
+      {/* Android only: a screen reader stays out of the app while the drawer covers it. */}
+      <View style={styles.flex} importantForAccessibility={drawerOpen ? 'no-hide-descendants' : 'auto'}>
+        {children}
+      </View>
+    </GestureDetector>
+  );
+}
+
+const PublishNavigationContext = createContext<(props: SidebarNavigationProps) => void>(() => {});
+
+/**
+ * Android only: draws the drawer over the whole layout.
+ *
+ * The drawer navigates with the tab navigator's own state, but drawn inside the
+ * navigator it would sit under the undo toast and the selection bar, and inside
+ * the swipe area, whose gesture would then fight the drawer's own. So the
+ * navigator hands its state out here, and the drawer is drawn last.
+ */
+function AndroidDrawerHost({ children }: { children: React.ReactNode }) {
+  const { wide, railOnly } = useSidebar();
+  const [props, publish] = useState<SidebarNavigationProps | null>(null);
+  const drawer = useSettled(!wide || railOnly);
+
+  return (
+    <PublishNavigationContext.Provider value={publish}>
+      {children}
+      {Platform.OS === 'android' && drawer && props && <SidebarDrawer {...props} />}
+    </PublishNavigationContext.Provider>
+  );
+}
+
+function PublishNavigation({ state, navigation }: SidebarNavigationProps) {
+  const publish = useContext(PublishNavigationContext);
+  useEffect(() => {
+    publish({ state, navigation } as SidebarNavigationProps);
+  }, [publish, state, navigation]);
+  return null;
 }
 
 /**
@@ -584,15 +625,16 @@ function AndroidTabs() {
     <AndroidTab.Navigator
       initialRouteName="ListsTab"
       backBehavior="firstRoute"
+      layout={({ children, state, navigation }) => (
+        <>
+          {children}
+          <PublishNavigation state={state} navigation={navigation} />
+        </>
+      )}
       screenLayout={insetTabLayout}
       tabBar={(props) => {
         if (wide) return <Sidebar {...props} />;
-        return (
-          <>
-            {!barHidden && <BottomTabBar {...props} />}
-            <SidebarDrawer state={props.state} navigation={props.navigation} />
-          </>
-        );
+        return barHidden ? null : <BottomTabBar {...props} />;
       }}
       screenOptions={{
         headerShown: false,

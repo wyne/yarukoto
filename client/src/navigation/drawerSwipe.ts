@@ -11,6 +11,9 @@ import { makeMutable } from 'react-native-reanimated';
  */
 export const drawerSwipeClaimed = makeMutable(false);
 
+/** How many claims stand. A menu can claim the swipe over a screen that already has. */
+let claims = 0;
+
 /**
  * Stands the swipe-to-open-drawer gesture down while this screen is the one in
  * front.
@@ -24,6 +27,9 @@ export const drawerSwipeClaimed = makeMutable(false);
  * Focus, not mount: tab screens stay mounted behind whichever one is showing, so
  * a screen that only gave the gesture back on unmount would hold it forever.
  *
+ * Also for a menu drawn inside the screen, which the drawer would otherwise
+ * slide out over and leave open underneath.
+ *
  * This stands the drawer's *response* down — the gesture may still recognize the
  * swipe and take the touch with it, which is fatal to a drag rather than merely
  * wrong. What keeps a drag safe is `DrawerSwipeArea` disabling the recognizer
@@ -32,9 +38,11 @@ export const drawerSwipeClaimed = makeMutable(false);
 export function useClaimDrawerSwipe() {
   useFocusEffect(
     useCallback(() => {
+      claims += 1;
       drawerSwipeClaimed.value = true;
       return () => {
-        drawerSwipeClaimed.value = false;
+        claims -= 1;
+        if (claims === 0) drawerSwipeClaimed.value = false;
       };
     }, [])
   );
