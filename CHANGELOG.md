@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.17.0](https://github.com/wyne/yarukoto/compare/v1.16.0...v1.17.0) (2027-01-01)
+
+
+### Features
+
+* connect AI assistants with their own tokens from Settings ([#368](https://github.com/wyne/yarukoto/issues/368)) ([a5b3e4f](https://github.com/wyne/yarukoto/commit/a5b3e4f8ffd405818aa3ab9531b4f470d27a7c3b))
+* slide the calendar's day range highlight with the Plan columns ([#363](https://github.com/wyne/yarukoto/issues/363)) ([13dba12](https://github.com/wyne/yarukoto/commit/13dba1248b933dc3315320d7f98290ecfd130155))
+* swipe right to open the sidebar on Android ([#366](https://github.com/wyne/yarukoto/issues/366)) ([3cf7583](https://github.com/wyne/yarukoto/commit/3cf7583997cd60dfb37a17de5c5b21b2dcfd8db3))
+
+
+### Bug Fixes
+
+* keep tab buttons in place when opening shortcut menus ([2519b2f](https://github.com/wyne/yarukoto/commit/2519b2f7802d9a60267c7aca7f8bc8d0768015c5))
+
+
+### Infrastructure
+
+* accept a Windows signing key with a trailing newline ([#367](https://github.com/wyne/yarukoto/issues/367)) ([149ce2c](https://github.com/wyne/yarukoto/commit/149ce2c073ff8a170e693a8d5142f1ee41eede86))
+
 ## [1.16.0](https://github.com/wyne/yarukoto/compare/v1.15.0...v1.16.0) (2026-12-31)
 
 
