@@ -190,6 +190,16 @@ describe('authenticated API requests', () => {
     ]);
   });
 
+  test('creates an assistant by name and hands back its one-time token', async () => {
+    const created = { device: { id: 'd-1', name: 'Hermes', kind: 'assistant' }, token: 'yk_secret' };
+    const fetcher = fetchOnce(created);
+    await expect(createApi('https://tasks.test', 'token').createAssistant('Hermes')).resolves.toEqual(created);
+    expect(fetcher).toHaveBeenCalledWith(
+      'https://tasks.test/api/v1/assistants',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ name: 'Hermes' }) })
+    );
+  });
+
   test('stages a photo for its task and reads it back with both ids escaped', async () => {
     const api = createApi('https://tasks.test', 'token');
     const upload = fetchOnce({ id: 'photo' });
