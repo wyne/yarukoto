@@ -9,8 +9,8 @@ import NewFolderSheet from '../pickers/NewFolderSheet';
 /**
  * The sheets the nav opens, mounted beside it rather than inside it.
  *
- * They cannot live in the sidebar. The drawer is a Modal, and these are
- * presented by a provider mounted above the navigator — outside it — so a sheet
+ * They cannot live in the sidebar. The drawer is drawn over the whole app, and
+ * these are presented by a provider mounted above the navigator, so a sheet
  * opened from the drawer is drawn behind the drawer: nothing visibly happens,
  * except that its text field takes focus and raises the keyboard over nothing.
  * Closing the drawer first only trades that for a worse bug, since it unmounts

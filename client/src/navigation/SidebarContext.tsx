@@ -70,12 +70,13 @@ export const TOUCH_PLAN_MIN_WIDTH = 600;
 /**
  * Whether the drawer exists before it is opened.
  *
- * iOS keeps it in a window overlay that is mounted for the life of the app, so
- * the panel is always there to be moved. Elsewhere it is a Modal that does not
- * exist until it opens, and nothing can be animated into a host that has not
- * been presented yet — that one has to wait to be told it is on screen.
+ * iOS keeps it in a window overlay and Android in a layer over the app, both
+ * mounted for the life of the app, so the panel is always there to be moved. On
+ * the web it is a Modal that does not exist until it opens, and nothing can be
+ * animated into a host that has not been presented yet — that one has to wait to
+ * be told it is on screen.
  */
-export const DRAWER_PREMOUNTED = Platform.OS === 'ios';
+export const DRAWER_PREMOUNTED = Platform.OS !== 'web';
 
 export const DRAWER_OPEN_MS = 280;
 export const DRAWER_CLOSE_MS = 220;
@@ -258,7 +259,7 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
    * down at the end of a close.
    */
   const startOpening = useCallback(() => {
-    // Not off iOS: there the drawer is a Modal that does not exist until it is
+    // Not on the web: there the drawer is a Modal that does not exist until it is
     // opened, and animating one before it has been presented is exactly the
     // wait this is trying to remove. It waits for `onShow` instead.
     if (!DRAWER_PREMOUNTED) return;

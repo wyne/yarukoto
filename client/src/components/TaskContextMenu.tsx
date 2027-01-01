@@ -11,6 +11,7 @@ import { hoverable } from '../theme/hover';
 import type { Task } from '../data/types';
 import { DATES, PRIORITIES, type TaskMenuCommand } from './taskMenuActions';
 import Popover, { PopoverAnchor } from './Popover';
+import { useClaimDrawerSwipe } from '../navigation/drawerSwipe';
 import { IconCheckBig, IconRepeat, IconStack, IconTag, IconTrash } from '../icons/Icons';
 
 interface Props {
@@ -126,6 +127,7 @@ function HoldMenu({ anchor, onClose, children }: {
   children: React.ReactNode;
 }) {
   const { top } = useSafeAreaInsets();
+  useClaimDrawerSwipe();
   const [frame, setFrame] = useState<PopoverAnchor | null>(null);
   useEffect(() => {
     const back = BackHandler.addEventListener('hardwareBackPress', () => {

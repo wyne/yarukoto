@@ -1,21 +1,24 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Modal, Platform, StyleSheet } from 'react-native';
+import { BackHandler, Keyboard, Modal, Platform, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FullWindowOverlay } from 'react-native-screens';
 import {
   DRAWER_CLOSE_EASING,
   DRAWER_CLOSE_MS,
   DRAWER_OPEN_EASING,
   DRAWER_OPEN_MS,
+  DRAWER_PREMOUNTED,
   useDrawerState,
   useSidebar,
 } from '../navigation/SidebarContext';
 import Sidebar, { SIDEBAR_WIDTH, SidebarNavigationProps } from './Sidebar';
 
 /**
- * iOS hosts the drawer in a window-level overlay; everywhere else it is a Modal.
+ * iOS hosts the drawer in a window-level overlay, Android in a layer over the
+ * app, and the web in a Modal.
  *
  * The overlay is the reason this component can feel immediate. A Modal is a view
  * controller, and presenting one is asynchronous — the drawer could not start
@@ -31,8 +34,14 @@ import Sidebar, { SIDEBAR_WIDTH, SidebarNavigationProps } from './Sidebar';
  * an interactive subview of its own (see `pointInside` in
  * RNSFullWindowOverlay.mm). Closed, the backdrop is `pointerEvents: none` and
  * the panel is translated off screen, so every touch falls through to the app.
+ *
+ * Android has no such window to borrow, and needs none: the app draws to every
+ * edge of its one window, so a layer mounted above everything else in the layout
+ * covers the same ground (see `AndroidDrawerHost`). What a Modal did for it and a
+ * plain view doesn't — answering Back, putting the keyboard away — is done below.
  */
 const IOS = Platform.OS === 'ios';
+const ANDROID = Platform.OS === 'android';
 
 const BACKDROP_OPACITY = 0.35;
 /** Points per second leftwards that close the drawer regardless of how far it is open. */
@@ -45,6 +54,10 @@ export default function SidebarDrawer(props: SidebarNavigationProps) {
   const { drawerOpen, closeDrawer } = useDrawerState();
   const { drawerProgress: progress } = useSidebar();
 
+  // The sidebar pads itself by the left inset, so the panel has that much further
+  // to go to be out of sight.
+  const panelWidth = SIDEBAR_WIDTH + useSafeAreaInsets().left;
+
   /** Where `progress` was when the current drag took hold. */
   const grabbed = useSharedValue(0);
 
@@ -52,18 +65,18 @@ export default function SidebarDrawer(props: SidebarNavigationProps) {
    * On screen or on its way off it.
    *
    * Outlives `drawerOpen` by the length of the closing animation: the panel has
-   * to stay interactive and, off iOS, mounted while it slides out.
+   * to stay interactive and, on the web, mounted while it slides out.
    */
   const [live, setLive] = useState(false);
   /**
    * Whether the host is actually presented and can be animated in.
    *
-   * Always true on iOS, where the overlay is never taken down. Off iOS it tracks
+   * Always true where the host is never taken down. On the web it tracks
    * the Modal, which reports itself through `onShow` — and reports once per
    * presentation, so reopening during a close has to drive the animation itself
    * rather than wait for a callback that will not come again.
    */
-  const presented = useRef(IOS);
+  const presented = useRef(DRAWER_PREMOUNTED);
   /** The destination a press asked for, run once the panel has finished leaving. */
   const pendingNavigation = useRef<(() => void) | null>(null);
 
@@ -97,7 +110,7 @@ export default function SidebarDrawer(props: SidebarNavigationProps) {
    * arrives.
    */
   const settled = useCallback(() => {
-    if (!IOS) presented.current = false;
+    if (!DRAWER_PREMOUNTED) presented.current = false;
     setLive(false);
     const navigate = pendingNavigation.current;
     pendingNavigation.current = null;
@@ -131,6 +144,16 @@ export default function SidebarDrawer(props: SidebarNavigationProps) {
     }
     close();
   }, [drawerOpen, open, close]);
+
+  useEffect(() => {
+    if (!ANDROID || !drawerOpen) return;
+    Keyboard.dismiss();
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      closeDrawer();
+      return true;
+    });
+    return () => back.remove();
+  }, [drawerOpen, closeDrawer]);
 
   const shown = useCallback(() => {
     presented.current = true;
@@ -206,7 +229,7 @@ export default function SidebarDrawer(props: SidebarNavigationProps) {
       grabbed.value = progress.value;
     })
     .onUpdate((e) => {
-      const next = grabbed.value + e.translationX / SIDEBAR_WIDTH;
+      const next = grabbed.value + e.translationX / panelWidth;
       progress.value = Math.min(1, Math.max(0, next));
     })
     .onEnd((e) => {
@@ -227,19 +250,15 @@ export default function SidebarDrawer(props: SidebarNavigationProps) {
   });
 
   const panel = useAnimatedStyle(() => ({
-    transform: [{ translateX: (progress.value - 1) * SIDEBAR_WIDTH }],
+    transform: [{ translateX: (progress.value - 1) * panelWidth }],
   }));
 
   const backdrop = useAnimatedStyle(() => ({
     opacity: progress.value * BACKDROP_OPACITY,
   }));
 
-  const content = (
-    // Gestures do not reach across into another window on their own, so the
-    // overlay needs a root of its own. `none` while shut is what keeps this
-    // full-screen view from becoming the interactive subview that would make
-    // the overlay claim every touch in the app.
-    <GestureHandlerRootView style={StyleSheet.absoluteFill} pointerEvents={live ? 'auto' : 'none'}>
+  const layers = (
+    <>
       <GestureDetector gesture={Gesture.Exclusive(drag, tap)}>
         <Animated.View style={[styles.backdrop, backdrop]} />
       </GestureDetector>
@@ -253,9 +272,31 @@ export default function SidebarDrawer(props: SidebarNavigationProps) {
         least able to afford it. Letting each change land where it happens
         spreads the same work over moments that are already still.
       */}
-      <Animated.View style={[styles.panel, panel]}>
+      <Animated.View style={[styles.panel, { width: panelWidth }, panel]}>
         <Sidebar {...props} onNavigate={closeThenNavigate} />
       </Animated.View>
+    </>
+  );
+
+  if (ANDROID) {
+    return (
+      <View
+        style={StyleSheet.absoluteFill}
+        pointerEvents={live ? 'auto' : 'none'}
+        importantForAccessibility={live ? 'auto' : 'no-hide-descendants'}
+      >
+        {layers}
+      </View>
+    );
+  }
+
+  const content = (
+    // Gestures do not reach across into another window on their own, so the
+    // overlay needs a root of its own. `none` while shut is what keeps this
+    // full-screen view from becoming the interactive subview that would make
+    // the overlay claim every touch in the app.
+    <GestureHandlerRootView style={StyleSheet.absoluteFill} pointerEvents={live ? 'auto' : 'none'}>
+      {layers}
     </GestureHandlerRootView>
   );
 
@@ -283,6 +324,5 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
     left: 0,
-    width: SIDEBAR_WIDTH,
   },
 });
